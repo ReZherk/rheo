@@ -35,6 +35,7 @@ cargo run -p rheoctl -- windows
 | `%APPDATA%\Rheo\config.toml` | Configuración del usuario, opcional |
 | `%LOCALAPPDATA%\Rheo\config.last-good.toml` | Última configuración válida |
 | `%LOCALAPPDATA%\Rheo\journal.toml` | Historial de arranques |
+| `%LOCALAPPDATA%\Rheo\windows.toml` | Posición original de las ventanas movidas; solo existe mientras las hay |
 | `%LOCALAPPDATA%\Rheo\logs\rheo.log` | Registro; rota a 1 MiB y conserva uno anterior |
 
 ## Problemas frecuentes

@@ -8,23 +8,23 @@ Que Rheo siempre pueda arrancar en un estado utilizable.
 
 ## Responsabilidades
 
-Journal de ejecuciones, modo seguro, cascada de configuración y su reparación.
+Journal de ejecuciones y de ventanas, modo seguro, cascada de configuración y su reparación.
 
 ## Límites
 
-No restaura ventanas, porque todavía nada las modifica. No vigila procesos.
+Guarda posiciones de ventanas, pero no las mueve: lo hacen el motor y `rheoctl` con `rheo-windows`. No vigila procesos.
 
 ## Arquitectura interna
 
-`journal` (presume el fallo), `config_store` (carga, recarga, reparación) y escritura atómica.
+`journal` (presume el fallo), `window_journal` (posiciones originales), `config_store` (carga, recarga, reparación) y escritura atómica.
 
 ## Dependencias
 
-`rheo-config`, `serde`, `toml`.
+`rheo-config`, `rheo-core`, `serde`, `toml`.
 
 ## Interfaz pública
 
-`Journal`, `RunState`, `load_config`, `reload_config`, `repair_config`, `STABLE_AFTER`, `FAILURE_LIMIT`.
+`Journal`, `RunState`, `WindowJournal`, `load_config`, `reload_config`, `repair_config`, `STABLE_AFTER`, `FAILURE_LIMIT`.
 
 ## Eventos
 
@@ -52,7 +52,7 @@ Unitarias con carpetas temporales, y extremo a extremo matando el motor real.
 
 ## Rendimiento
 
-Dos o tres escrituras pequeñas por ejecución.
+Dos o tres escrituras pequeñas por ejecución, más una por cada grupo de ventanas nuevas en mosaico.
 
 ## Seguridad
 
@@ -60,4 +60,4 @@ Solo escribe en las carpetas de Rheo.
 
 ## Estado y limitaciones
 
-Recuperación mínima de la fase 1. Pendiente: registro de posiciones de ventanas (requisito previo de la fase 2) y watchdog. Estrategia en el [ADR 0010](../adr/0010-estrategia-de-recuperacion.md).
+Cubre caídas, configuraciones rotas y ventanas movidas. Pendiente: watchdog. Estrategia en el [ADR 0010](../adr/0010-estrategia-de-recuperacion.md).

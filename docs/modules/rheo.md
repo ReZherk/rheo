@@ -16,7 +16,7 @@ Sin `unsafe` ni reglas de negocio. Sin interfaz gráfica.
 
 ## Arquitectura interna
 
-`main` (arranque, bucle, hilo de control), `service` (peticiones y conversión al protocolo), `logging` (consola y archivo con rotación).
+`main` (arranque, bucle, hilo de control), `service` (peticiones y conversión al protocolo), `mover` (único lugar que mueve ventanas, tras anotarlas), `logging` (consola y archivo con rotación).
 
 ## Dependencias
 
@@ -40,7 +40,7 @@ Descrita en [threading-model.md](../architecture/threading-model.md).
 
 ## Errores
 
-Degrada y avisa siempre que sea seguro. Sale con error si no puede crear el pipe o deja de recibir eventos.
+Degrada y avisa siempre que sea seguro. Si no puede anotar posiciones, apaga el tiling y no mueve nada. Sale con error si no puede crear el pipe o deja de recibir eventos.
 
 ## Restricciones
 
@@ -48,7 +48,7 @@ Una instancia por sesión y `RHEO_HOME`.
 
 ## Pruebas
 
-Extremo a extremo: ciclo de vida, instancia única, configuración rota y caídas repetidas.
+Extremo a extremo: ciclo de vida, instancia única, configuración rota, caídas repetidas y tiling con ventanas reales.
 
 ## Rendimiento
 

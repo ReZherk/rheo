@@ -8,7 +8,7 @@ Decidir, sin conocer Windows, qué hay en el escritorio y qué debe hacer Rheo c
 
 ## Responsabilidades
 
-Estado del escritorio, clasificación de ventanas, modo de funcionamiento y geometría.
+Estado del escritorio, clasificación de ventanas, modo, orden del mosaico, foco direccional y plan de colocación.
 
 ## Límites
 
@@ -16,19 +16,19 @@ No llama al sistema operativo, no lee archivos, no registra y no conoce el proto
 
 ## Arquitectura interna
 
-`geometry` (rectángulos, monitores), `window` (foto de una ventana), `classify` (reglas, gana la primera que coincide), `engine` (dueño del estado).
+`geometry` (monitores), `window` (foto y posición original), `classify` (reglas, gana la primera que coincide), `tiling` (ajustes y datos del mosaico), `engine` (dueño del estado).
 
 ## Dependencias
 
-Ninguna.
+`rheo-layout`.
 
 ## Interfaz pública
 
-`Engine`, trait `Platform`, `PlatformEvent`, `Rules`, `Disposition`, `Mode`, `WindowSnapshot`, `Monitor`, `Rect`.
+`Engine`, `Tiling`, `Placement`, `OriginalWindow`, trait `Platform`, `PlatformEvent`, `Rules`, `Disposition`, `Mode`, `WindowSnapshot`, `Monitor`, `Rect`.
 
 ## Eventos
 
-Recibe `PlatformEvent`. No emite: en la fase 2 devolverá las acciones que deba aplicar un ejecutor.
+Recibe `PlatformEvent`. No emite: `plan` devuelve las ventanas que deben moverse, y quien llama las mueve o las rechaza con `reject`.
 
 ## Ciclo de vida
 
@@ -52,7 +52,7 @@ Unitarias, con una plataforma falsa en memoria.
 
 ## Rendimiento
 
-Cada aviso cuesta una inspección; `resync`, una por ventana visible.
+Cada aviso cuesta una inspección; `resync`, una por ventana visible; `plan`, una por ventana en mosaico.
 
 ## Seguridad
 
@@ -60,4 +60,4 @@ Las fotos no incluyen títulos de ventana.
 
 ## Estado y limitaciones
 
-Completo para la fase 1. `pause` solo cambia el modo, porque todavía no hay acciones que suspender. La pantalla completa aún no se distingue.
+Tiling funcional. El layout es común a todos los monitores. No se contemplan tamaños mínimos, proporciones por ventana ni reglas para flotar por aplicación. Salir de pantalla completa no se detecta hasta el siguiente aviso.

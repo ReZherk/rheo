@@ -6,15 +6,15 @@ Aspiraciones, no garantías.
 
 | Métrica | Objetivo | Medido (2026-12-15) |
 |---|---|---|
-| Memoria del motor | < 20 MB | 1,4 MB privada · 8,7 MB working set |
+| Memoria del motor | < 20 MB | 1,4 MB privada · 8,8 MB working set |
 | Memoria del entorno residente completo | < 80 MB | No aplica: solo existe el motor |
 | CPU en reposo | ≈ 0 % | 0 ms de CPU en 60 s |
-| Inicio del motor | < 500 ms | 12 ms mediana · 16 ms máximo (10 arranques) |
-| Cálculo de layouts | < 16 ms | Sin implementar (fase 2) |
+| Inicio del motor | < 500 ms | 13 ms mediana · 13 ms máximo (10 arranques) |
+| Cálculo de layouts | < 16 ms | ≈ 1,5 µs el más lento, con 100 ventanas |
 | Animaciones propias | 60–144 FPS | Sin implementar |
 | Paleta de comandos visible | < 100 ms | Sin implementar |
 
-**Lectura honesta:** el motor aún no aplica layouts, no dibuja ni intercepta teclado. Estas cifras son la base para detectar regresiones, no una comparación con otros productos.
+**Lectura honesta:** medido con el tiling apagado; el motor aún no dibuja ni intercepta teclado. Estas cifras son la base para detectar regresiones, no una comparación con otros productos.
 
 ## Método
 
@@ -31,4 +31,4 @@ Condiciones de la medida registrada: i5-12450H, Windows 11 Home 26200, dos monit
 
 - Registrar aquí solo resultados ejecutados, con fecha y condiciones.
 - Medir antes y después de añadir una dependencia, un hilo o una suscripción a eventos.
-- Los layouts tendrán benchmark propio en la fase 2; la herramienta se elegirá entonces.
+- Layouts: `cargo run --release -p rheo-layout --example bench`. Mide solo el cálculo, no el tiempo que tarda cada aplicación en moverse y repintarse, que no depende de Rheo y está sin medir.

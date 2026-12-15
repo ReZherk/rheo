@@ -89,6 +89,7 @@ dependencies = [
 name = "rheo-config"
 version = "0.1.0"
 dependencies = [
+ "rheo-layout",
  "serde",
  "toml",
 ]
@@ -96,6 +97,9 @@ dependencies = [
 [[package]]
 name = "rheo-core"
 version = "0.1.0"
+dependencies = [
+ "rheo-layout",
+]
 
 [[package]]
 name = "rheo-ipc"
@@ -106,10 +110,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "rheo-layout"
+version = "0.1.0"
+
+[[package]]
 name = "rheo-recovery"
 version = "0.1.0"
 dependencies = [
  "rheo-config",
+ "rheo-core",
  "serde",
  "toml",
 ]
@@ -127,6 +136,7 @@ name = "rheoctl"
 version = "0.1.0"
 dependencies = [
  "rheo-config",
+ "rheo-core",
  "rheo-ipc",
  "rheo-recovery",
  "rheo-windows",

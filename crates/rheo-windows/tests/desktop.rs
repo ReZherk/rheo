@@ -1,61 +1,35 @@
 //! Observes a real window owned by another process. Needs an interactive
 //! desktop; the window is small, harmless and never takes the focus.
 
-#![allow(unsafe_code, clippy::unwrap_used)]
+#![allow(clippy::unwrap_used)]
 
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Child, Command, Stdio};
-use std::ptr::{null, null_mut};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use rheo_core::{Disposition, Platform, PlatformEvent, Rules, WindowId};
 use rheo_windows::{Desktop, EventSource, SourceEvent, enable_dpi_awareness};
-use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DestroyWindow, SW_SHOWNOACTIVATE, ShowWindow, WS_OVERLAPPEDWINDOW,
-};
 
-const HELPER: &str = "RHEO_TEST_WINDOW";
-
-/// Not a test: the other process of `follows_the_life_of_a_window`, which
-/// re-runs this executable. Obeys one command per line on stdin.
-#[test]
-fn window_helper() {
-    if std::env::var_os(HELPER).is_none() {
-        return;
-    }
-    let class: Vec<u16> = "STATIC\0".encode_utf16().collect();
-    // SAFETY: the class name is null-terminated and is a system class.
-    let window = unsafe {
-        CreateWindowExW(
-            0,
-            class.as_ptr(),
-            null(),
-            WS_OVERLAPPEDWINDOW,
-            40,
-            40,
-            300,
-            200,
-            null_mut(),
-            null_mut(),
-            null_mut(),
-            null(),
-        )
-    };
-    println!("\nwindow={}", window as isize);
-    for line in std::io::stdin().lines() {
-        match line.unwrap().as_str() {
-            // SAFETY: the window belongs to this thread.
-            "show" => unsafe { ShowWindow(window, SW_SHOWNOACTIVATE) },
-            // SAFETY: as above.
-            _ => unsafe { DestroyWindow(window) },
-        };
-    }
-}
-
-struct Helper(Child);
+struct Helper(Child, WindowId);
 
 impl Helper {
+    /// Starts `examples/test_window.rs`, which `cargo test` builds.
+    fn start() -> Self {
+        let tests = std::env::current_exe().unwrap();
+        let target = tests.ancestors().nth(2).unwrap();
+        let mut child = Command::new(target.join("examples/test_window.exe"))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut line = String::new();
+        BufReader::new(child.stdout.take().unwrap())
+            .read_line(&mut line)
+            .unwrap();
+        Self(child, WindowId(line.trim().parse().unwrap()))
+    }
+
     fn command(&mut self, command: &str) {
         writeln!(self.0.stdin.as_mut().unwrap(), "{command}").unwrap();
     }
@@ -87,20 +61,8 @@ fn follows_the_life_of_a_window() {
     })
     .unwrap();
 
-    let mut child = Command::new(std::env::current_exe().unwrap())
-        .args(["--exact", "window_helper", "--nocapture"])
-        .env(HELPER, "1")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .unwrap();
-    let output = BufReader::new(child.stdout.take().unwrap());
-    let mut helper = Helper(child);
-    let id = output
-        .lines()
-        .find_map(|line| line.unwrap().strip_prefix("window=")?.parse().ok())
-        .map(WindowId)
-        .unwrap();
+    let mut helper = Helper::start();
+    let id = helper.1;
     assert_eq!(Desktop.inspect(id), None, "hidden windows are not reported");
 
     helper.command("show");

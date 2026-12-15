@@ -6,9 +6,12 @@
 mod classify;
 mod engine;
 mod geometry;
+mod tiling;
 mod window;
 
 pub use classify::{Disposition, FloatReason, IgnoreReason, Rules};
 pub use engine::{Engine, Mode, Platform, PlatformEvent};
-pub use geometry::{Monitor, MonitorId, Rect};
-pub use window::{WindowId, WindowSnapshot};
+pub use geometry::{Monitor, MonitorId};
+pub use rheo_layout::{Direction, Layout, Rect};
+pub use tiling::{Placement, Tiling};
+pub use window::{OriginalWindow, WindowId, WindowSnapshot};

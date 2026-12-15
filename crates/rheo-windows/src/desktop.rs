@@ -7,8 +7,8 @@ use windows_sys::Win32::Graphics::Dwm::{
     DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute,
 };
 use windows_sys::Win32::Graphics::Gdi::{
-    EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITOR_DEFAULTTONEAREST, MONITORINFOEXW,
-    MonitorFromWindow,
+    EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITOR_DEFAULTTONEAREST, MONITORINFO,
+    MONITORINFOEXW, MonitorFromWindow,
 };
 use windows_sys::Win32::System::Threading::{
     OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
@@ -31,7 +31,7 @@ const SHELL_CLASSES: [&str; 4] = [
     "Shell_SecondaryTrayWnd",
 ];
 
-/// The real Windows desktop of the current session. Read-only.
+/// The real Windows desktop of the current session.
 ///
 /// Call [`crate::enable_dpi_awareness`] first; otherwise Windows reports
 /// scaled coordinates.
@@ -83,11 +83,12 @@ impl Platform for Desktop {
                 IsZoomed(hwnd) != 0,
             )
         };
+        let frame = frame(hwnd)?;
         Some(WindowSnapshot {
             id,
             pid,
             process: process_name(pid),
-            frame: frame(hwnd)?,
+            frame,
             monitor: MonitorId(monitor as isize),
             cloaked: is_cloaked(hwnd),
             system_surface: SHELL_CLASSES.contains(&class.as_str()),
@@ -99,6 +100,7 @@ impl Platform for Desktop {
             resizable: style & WS_THICKFRAME != 0,
             minimized,
             maximized,
+            fullscreen: !maximized && !minimized && monitor_bounds(monitor) == Some(frame),
         })
     }
 
@@ -140,7 +142,7 @@ unsafe extern "system" fn collect_monitor(
     1
 }
 
-fn rect(r: RECT) -> Rect {
+pub(crate) fn rect(r: RECT) -> Rect {
     Rect::from_edges(r.left, r.top, r.right, r.bottom)
 }
 
@@ -153,7 +155,7 @@ fn class_name(hwnd: HWND) -> String {
 }
 
 /// Reads a plain-data DWM attribute.
-fn dwm_attribute<T: Copy>(hwnd: HWND, attribute: i32, mut value: T) -> Option<T> {
+pub(crate) fn dwm_attribute<T: Copy>(hwnd: HWND, attribute: i32, mut value: T) -> Option<T> {
     // SAFETY: pointer and size describe `value`; callers pass the type that the
     // attribute is documented to have.
     let result = unsafe {
@@ -201,6 +203,15 @@ fn process_name(pid: u32) -> String {
     }
     let path = from_wide(&buffer);
     path.rsplit('\\').next().unwrap_or_default().to_owned()
+}
+
+fn monitor_bounds(handle: HMONITOR) -> Option<Rect> {
+    let mut info = MONITORINFO {
+        cbSize: size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
+    // SAFETY: `info` is live and announces its own size.
+    (unsafe { GetMonitorInfoW(handle, &mut info) } != 0).then(|| rect(info.rcMonitor))
 }
 
 fn monitor(handle: HMONITOR) -> Option<Monitor> {

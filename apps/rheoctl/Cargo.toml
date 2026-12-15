@@ -14,3 +14,6 @@ rheo-config.workspace = true
 rheo-ipc.workspace = true
 rheo-recovery.workspace = true
 rheo-windows.workspace = true
+
+[dev-dependencies]
+rheo-core.workspace = true

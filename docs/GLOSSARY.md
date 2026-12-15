@@ -14,6 +14,7 @@
 | **Layout** | Algoritmo que reparte un área entre ventanas |
 | **Modo seguro** | Arranque con valores predeterminados y en pausa |
 | **Motor** | El proceso residente `rheo.exe` |
+| **Plan** | Ventanas que deben moverse y dónde; lo calcula el motor y lo ejecuta `Mover` |
 | **Resync** | Reconstruir la imagen del escritorio desde cero |
 | **SUPER** | La tecla Windows cuando la usa Rheo |
 | **UIPI** | Aislamiento que impide a un proceso sin elevar actuar sobre ventanas elevadas |

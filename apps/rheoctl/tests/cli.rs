@@ -3,8 +3,14 @@
 #![allow(clippy::unwrap_used)]
 
 use std::fs;
+use std::io::{BufRead, BufReader};
 use std::path::PathBuf;
-use std::process::Command;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+use rheo_core::{Rect, WindowId};
+use rheo_recovery::WindowJournal;
+use rheo_windows::{capture, place};
 
 struct Home(PathBuf);
 
@@ -65,4 +71,42 @@ fn doctor_finds_a_broken_configuration_and_recover_fixes_it() {
     assert_eq!(code, Some(0), "{report}");
     let (code, report) = home.run(&["recover"]);
     assert_eq!((code, report.trim()), (Some(0), "Nothing to repair"));
+}
+
+#[test]
+fn recover_returns_windows_left_by_a_crashed_engine() {
+    let home = Home::new("windows");
+    rheo_windows::enable_dpi_awareness().unwrap();
+    let program = PathBuf::from(env!("CARGO_BIN_EXE_rheoctl"));
+    let program = program.with_file_name("examples").join("test_window.exe");
+    let mut helper = Command::new(program)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut line = String::new();
+    BufReader::new(helper.stdout.take().unwrap())
+        .read_line(&mut line)
+        .unwrap();
+    let id = WindowId(line.trim().parse().unwrap());
+
+    // What the engine does before dying.
+    let original = capture(id).unwrap();
+    let (mut journal, _) = WindowJournal::open(&home.0.join("windows.toml"));
+    journal.record([original]).unwrap();
+    place(id, Rect::from_edges(0, 0, 900, 700)).unwrap();
+    let wait_until = |restored: bool| {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while (capture(id) == Some(original)) != restored {
+            assert!(Instant::now() < deadline, "{:?}", capture(id));
+        }
+    };
+    wait_until(false);
+
+    let (code, report) = home.run(&["recover"]);
+    assert_eq!(code, Some(0), "{report}");
+    wait_until(true);
+    assert_eq!(home.run(&["recover"]).1.trim(), "Nothing to repair");
+    helper.kill().unwrap();
+    helper.wait().unwrap();
 }

@@ -2,14 +2,15 @@
 
 mod doctor;
 
+use std::fs;
 use std::io;
 use std::process::ExitCode;
 use std::time::Duration;
 
 use rheo_config::Paths;
-use rheo_ipc::{Monitor, Rect, Request, Response, Status, Window};
-use rheo_recovery::{RunState, repair_config};
-use rheo_windows::{call, pipe_name};
+use rheo_ipc::{Direction, Monitor, Rect, Request, Response, Status, Window};
+use rheo_recovery::{RunState, WindowJournal, repair_config};
+use rheo_windows::{allow_focus_change, call, pipe_name, restore};
 
 const USAGE: &str = "\
 Usage: rheoctl <command>
@@ -21,11 +22,21 @@ Engine:
   pause      Stop acting on the desktop
   resume     Resume after a pause
   reload     Apply changes to the configuration file
-  stop       Shut the engine down
+  stop       Return every window to its place and shut the engine down
+
+Windows:
+  tiling on|off                  Start or stop arranging windows
+  layout list                    List the layouts
+  layout set <name>              Change the layout
+  focus left|right|up|down       Focus the next window in a direction
+  move left|right|up|down        Move the focused window
+  float                          Take the focused window out of the layout,
+                                 or put it back
 
 With or without an engine:
   doctor     Check the system, the configuration and the last run
-  recover    Repair a broken configuration and leave safe mode
+  recover    Repair a broken configuration, leave safe mode and return
+             windows that a crashed engine left out of place
   --version  Print the version
 
 Exit codes: 0 success, 1 failure, 2 wrong usage, 3 engine not running";
@@ -54,6 +65,35 @@ fn main() -> ExitCode {
         ["resume"] => Request::Resume,
         ["reload"] => Request::Reload,
         ["stop"] => Request::Stop,
+        ["tiling", "on"] => Request::Tiling { enabled: true },
+        ["tiling", "off"] => Request::Tiling { enabled: false },
+        ["layout", "list"] => Request::Layouts,
+        ["layout", "set", name] => Request::SetLayout { name: name.into() },
+        ["focus", "left"] => Request::Focus {
+            direction: Direction::Left,
+        },
+        ["focus", "right"] => Request::Focus {
+            direction: Direction::Right,
+        },
+        ["focus", "up"] => Request::Focus {
+            direction: Direction::Up,
+        },
+        ["focus", "down"] => Request::Focus {
+            direction: Direction::Down,
+        },
+        ["move", "left"] => Request::Move {
+            direction: Direction::Left,
+        },
+        ["move", "right"] => Request::Move {
+            direction: Direction::Right,
+        },
+        ["move", "up"] => Request::Move {
+            direction: Direction::Up,
+        },
+        ["move", "down"] => Request::Move {
+            direction: Direction::Down,
+        },
+        ["float"] => Request::ToggleFloating,
         ["doctor"] => return finish(with_paths(doctor::run)),
         ["recover"] => return finish(with_paths(recover)),
         ["--version"] => {
@@ -69,6 +109,9 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    if matches!(request, Request::Focus { .. }) {
+        allow_focus_change();
+    }
     finish(with_paths(|paths| {
         ask(paths, &request).map(|response| print(&response))
     }))
@@ -126,6 +169,7 @@ fn recover(paths: &Paths) -> Result<(), Failure> {
             changed = true;
         }
         Err(Failure::NotRunning) => {
+            changed |= return_windows(paths)?;
             let reset = RunState::reset(&paths.journal)
                 .map_err(|e| format!("cannot reset the run journal: {e}"))?;
             if reset {
@@ -141,6 +185,29 @@ fn recover(paths: &Paths) -> Result<(), Failure> {
     Ok(())
 }
 
+/// Returns the windows that a crashed engine left arranged.
+fn return_windows(paths: &Paths) -> Result<bool, Failure> {
+    let (mut journal, opened) = WindowJournal::open(&paths.windows);
+    if let Err(error) = opened {
+        println!("The record of window positions is damaged and was discarded: {error}");
+        fs::remove_file(&paths.windows).map_err(|e| format!("cannot discard it: {e}"))?;
+        return Ok(true);
+    }
+    if journal.windows().is_empty() {
+        return Ok(false);
+    }
+    for window in journal.windows() {
+        if let Err(error) = restore(window) {
+            println!("A window could not be returned to its place: {error}");
+        }
+    }
+    journal
+        .retain(|_| false)
+        .map_err(|e| format!("cannot update the window journal: {e}"))?;
+    println!("Windows returned to their original place");
+    Ok(true)
+}
+
 fn print(response: &Response) {
     match response {
         Response::Done => println!("Done"),
@@ -148,6 +215,11 @@ fn print(response: &Response) {
         Response::Status(status) => print_status(status),
         Response::Windows { windows } => print_windows(windows),
         Response::Monitors { monitors } => print_monitors(monitors),
+        Response::Layouts { current, available } => {
+            for layout in available {
+                println!("{} {layout}", if layout == current { '*' } else { ' ' });
+            }
+        }
     }
 }
 
@@ -155,6 +227,11 @@ fn print_status(status: &Status) {
     let safe = if status.safe_mode { " (safe mode)" } else { "" };
     println!("Rheo {}  pid {}", status.version, status.pid);
     println!("Mode      {}{safe}", status.mode);
+    println!(
+        "Tiling    {} ({})",
+        if status.tiling { "on" } else { "off" },
+        status.layout
+    );
     println!(
         "Uptime    {} s (ready in {} ms)",
         status.uptime_seconds, status.startup_ms

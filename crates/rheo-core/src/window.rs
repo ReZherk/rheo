@@ -1,4 +1,6 @@
-use crate::{MonitorId, Rect};
+use rheo_layout::Rect;
+
+use crate::MonitorId;
 
 /// Opaque window identifier (an `HWND` on Windows).
 ///
@@ -43,6 +45,26 @@ pub struct WindowSnapshot {
     pub minimized: bool,
     /// Maximized.
     pub maximized: bool,
+    /// Covers its whole monitor, taskbar included, without being maximized.
+    pub fullscreen: bool,
+}
+
+/// Where a window was before Rheo moved it, and how to recognize it later.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OriginalWindow {
+    /// Window identifier. May belong to another window by the time it is used.
+    pub id: WindowId,
+    /// Owning process.
+    pub pid: u32,
+    /// Start time of that process, in system units. Together with `pid` it
+    /// identifies the process for good.
+    pub process_started: u64,
+    /// Full bounds, invisible borders included.
+    pub bounds: Rect,
+    /// Bounds to return to when leaving the maximized state.
+    pub normal: Rect,
+    /// Was maximized.
+    pub maximized: bool,
 }
 
 #[cfg(test)]
@@ -65,6 +87,7 @@ impl WindowSnapshot {
             resizable: true,
             minimized: false,
             maximized: false,
+            fullscreen: false,
         }
     }
 }

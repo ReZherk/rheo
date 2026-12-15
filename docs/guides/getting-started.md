@@ -1,6 +1,6 @@
 # Guía de uso
 
-Rheo está en pre-alfa: por ahora **solo observa**. Sirve para comprobar cómo clasificará tus ventanas cuando llegue el tiling.
+Rheo está en pre-alfa. Organiza ventanas en mosaico desde la terminal; los atajos de teclado llegarán en la fase 3.
 
 ## Arrancar y parar
 
@@ -18,10 +18,34 @@ Sin ventana de consola: `Start-Process rheo -WindowStyle Hidden`.
 
 | Clasificación | Significado |
 |---|---|
-| `tile` | Participará en el mosaico |
+| `tile` | Participa en el mosaico |
 | `float:owned` | Diálogo o emergente de otra ventana |
 | `float:fixed-size` | La aplicación no permite redimensionarla |
-| `ignore:<motivo>` | Rheo no la tocará |
+| `float:fullscreen` | Ocupa toda la pantalla; no se toca |
+| `float:user` | La sacaste con `rheoctl float` |
+| `ignore:<motivo>` | Rheo no la toca |
+
+## Organizar ventanas
+
+El tiling viene apagado. Al encenderlo, Rheo recoloca **todas** las ventanas marcadas como `tile`:
+
+```powershell
+rheoctl tiling on
+rheoctl layout list              # master-stack, bsp, columns, rows, grid, monocle, floating
+rheoctl layout set grid
+rheoctl focus right              # también left, up, down
+rheoctl move right               # intercambia, o lleva la ventana a un monitor vacío
+rheoctl float                    # saca del mosaico la ventana enfocada, o la devuelve
+rheoctl tiling off               # todo vuelve a su sitio
+```
+
+`float` y `move` actúan sobre la ventana enfocada, que suele ser la propia terminal.
+
+Para probar con cautela, limita Rheo a unas pocas aplicaciones con `only_processes = ["notepad.exe"]` en la sección `[windows]`.
+
+Rheo anota dónde estaba cada ventana antes de moverla. Si el motor se cierra de golpe, las ventanas vuelven al arrancarlo de nuevo o con `rheoctl recover`.
+
+Limitaciones actuales: el mismo layout para todos los monitores, no se puede cambiar el tamaño de los huecos arrastrando, y una aplicación con un tamaño mínimo mayor que su hueco se solapa con la vecina.
 
 ## Configurar
 
@@ -30,7 +54,7 @@ No hace falta ningún archivo. Para cambiar algo, copia [rheo.example.toml](../.
 ## Si algo va mal
 
 1. `rheoctl doctor` revisa el sistema, la configuración y la última ejecución.
-2. `rheoctl recover` aparta una configuración rota (sin borrarla), restaura la última válida y sale del modo seguro. Se puede repetir sin riesgo.
+2. `rheoctl recover` aparta una configuración rota (sin borrarla), restaura la última válida, devuelve las ventanas a su sitio y sale del modo seguro. Se puede repetir sin riesgo.
 3. El registro está en `%LOCALAPPDATA%\Rheo\logs\rheo.log`.
 
 Tras tres fallos seguidos, Rheo arranca en modo seguro: valores predeterminados y en pausa.

@@ -8,15 +8,15 @@ Ser el único punto de contacto con Win32, con una interfaz segura.
 
 ## Responsabilidades
 
-Leer ventanas y monitores, escuchar eventos, transportar el IPC y consultar el sistema.
+Leer, mover y restaurar ventanas, leer monitores, escuchar eventos, transportar el IPC y consultar el sistema.
 
 ## Límites
 
-No toma decisiones ni conoce la configuración. Hoy no modifica ninguna ventana.
+No toma decisiones ni conoce la configuración. Mueve lo que se le pide; anotar antes es responsabilidad de quien llama.
 
 ## Arquitectura interna
 
-`desktop` (implementa `Platform`), `events` (hilo con bucle de mensajes), `pipe` (E/S solapada con plazos), `system` (DPI, versión, procesos, privilegios, consola).
+`desktop` (implementa `Platform`), `placement` (capturar, colocar, restaurar, enfocar), `events` (hilo con bucle de mensajes), `pipe` (E/S solapada con plazos), `system` (DPI, versión, procesos, privilegios, consola).
 
 ## Dependencias
 
@@ -24,7 +24,7 @@ No toma decisiones ni conoce la configuración. Hoy no modifica ninguna ventana.
 
 ## Interfaz pública
 
-`Desktop`, `EventSource`, `SourceEvent`, `PipeServer`, `Stopper`, `call`, `pipe_name` y funciones de sistema.
+`Desktop`, `capture`, `place`, `restore`, `still_exists`, `focus`, `EventSource`, `SourceEvent`, `PipeServer`, `Stopper`, `call`, `pipe_name` y funciones de sistema.
 
 ## Eventos
 
@@ -52,7 +52,7 @@ Integración contra Windows real; necesitan una sesión interactiva.
 
 ## Rendimiento
 
-Las ventanas ocultas se descartan con la primera llamada. Se abre cada proceso para leer su nombre, sin caché.
+Las ventanas ocultas se descartan con la primera llamada. Se abre cada proceso para leer su nombre, sin caché. `place` no espera a la aplicación, salvo hasta 150 ms para que una ventana deje de estar maximizada.
 
 ## Seguridad
 
@@ -60,4 +60,4 @@ Las ventanas ocultas se descartan con la primera llamada. Se abre cada proceso p
 
 ## Estado y limitaciones
 
-Completo para la fase 1. Maximizar o mover por programa no genera aviso. Las aplicaciones UWP aparecerán como `ApplicationFrameHost.exe`. Los avisos de pantalla, energía y fin de sesión no se han probado con cambios reales.
+Maximizar o mover por programa no genera aviso. Las aplicaciones UWP aparecerán como `ApplicationFrameHost.exe`. Los avisos de pantalla, energía y fin de sesión no se han probado con cambios reales, ni la colocación con DPI mixto.

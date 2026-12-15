@@ -1,0 +1,232 @@
+//! Moving windows of other applications, and undoing it.
+//!
+//! Requests are posted to the owner of each window instead of waiting for it,
+//! so an application that stopped responding cannot stop Rheo.
+
+use std::io;
+use std::mem::size_of;
+use std::ptr::null_mut;
+use std::thread;
+use std::time::{Duration, Instant};
+
+use rheo_core::{OriginalWindow, Rect, WindowId};
+use windows_sys::Win32::Foundation::{CloseHandle, FILETIME, HWND, RECT};
+use windows_sys::Win32::Graphics::Dwm::DWMWA_EXTENDED_FRAME_BOUNDS;
+use windows_sys::Win32::Graphics::Gdi::{
+    MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTONULL, MonitorFromRect, MonitorFromWindow,
+};
+use windows_sys::Win32::System::Threading::{
+    GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
+};
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    ASFW_ANY, AllowSetForegroundWindow, GetForegroundWindow, GetWindowPlacement, GetWindowRect,
+    GetWindowThreadProcessId, IsIconic, IsZoomed, SW_SHOWMAXIMIZED, SW_SHOWMINNOACTIVE,
+    SW_SHOWNOACTIVATE, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_NOZORDER,
+    SetForegroundWindow, SetWindowPlacement, SetWindowPos, ShowWindowAsync, WINDOWPLACEMENT,
+    WPF_ASYNCWINDOWPLACEMENT, WPF_RESTORETOMAXIMIZED,
+};
+
+use crate::desktop::{dwm_attribute, rect};
+
+/// How long to wait for a window to leave the maximized state. Its borders
+/// cannot be measured before.
+const UNMAXIMIZE_WAIT: Duration = Duration::from_millis(150);
+
+/// Records where a window is. `None` if it is gone or cannot be identified,
+/// in which case it must not be moved.
+pub fn capture(id: WindowId) -> Option<OriginalWindow> {
+    let hwnd = id.0 as HWND;
+    let (pid, process_started) = identity(hwnd)?;
+    let placement = window_placement(hwnd)?;
+    Some(OriginalWindow {
+        id,
+        pid,
+        process_started,
+        bounds: bounds(hwnd)?,
+        normal: rect(placement.rcNormalPosition),
+        maximized: is_maximized(hwnd),
+    })
+}
+
+/// Whether the recorded window still exists and is the same one.
+pub fn still_exists(window: &OriginalWindow) -> bool {
+    identity(window.id.0 as HWND) == Some((window.pid, window.process_started))
+}
+
+/// Moves a window so that what is *seen* of it fills `frame`. Leaves the
+/// maximized state if needed. Does not activate it or change its depth.
+pub fn place(id: WindowId, frame: Rect) -> io::Result<()> {
+    let hwnd = id.0 as HWND;
+    if is_maximized(hwnd) {
+        // SAFETY: any handle value is accepted.
+        unsafe { ShowWindowAsync(hwnd, SW_SHOWNOACTIVATE) };
+        let deadline = Instant::now() + UNMAXIMIZE_WAIT;
+        while is_maximized(hwnd) && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(2));
+        }
+    }
+    let outer = bounds(hwnd).ok_or_else(io::Error::last_os_error)?;
+    let seen = dwm_attribute(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, RECT::default())
+        .map(rect)
+        .filter(|seen| !seen.is_empty())
+        .unwrap_or(outer);
+    // Invisible resize borders, different in every application.
+    let target = Rect::from_edges(
+        frame.x - (seen.x - outer.x),
+        frame.y - (seen.y - outer.y),
+        frame.right() + (outer.right() - seen.right()),
+        frame.bottom() + (outer.bottom() - seen.bottom()),
+    );
+    set_bounds(hwnd, target)
+}
+
+/// Returns a window to its recorded place and state. Does nothing if the
+/// window no longer exists.
+pub fn restore(window: &OriginalWindow) -> io::Result<()> {
+    if !still_exists(window) {
+        return Ok(());
+    }
+    let hwnd = window.id.0 as HWND;
+    // SAFETY: any handle value is accepted.
+    let minimized = unsafe { IsIconic(hwnd) } != 0;
+    let bounds = to_rect(window.bounds);
+    // SAFETY: `bounds` is a live local.
+    let on_screen = !unsafe { MonitorFromRect(&bounds, MONITOR_DEFAULTTONULL) }.is_null();
+    if !minimized && !window.maximized && on_screen {
+        if is_maximized(hwnd) {
+            // SAFETY: as above.
+            unsafe { ShowWindowAsync(hwnd, SW_SHOWNOACTIVATE) };
+        }
+        // Exact, also for windows snapped to a side of the screen, whose
+        // "normal" position is a different one.
+        return set_bounds(hwnd, window.bounds);
+    }
+    // Windows corrects positions that are no longer visible.
+    let mut flags = WPF_ASYNCWINDOWPLACEMENT;
+    if minimized && window.maximized {
+        flags |= WPF_RESTORETOMAXIMIZED;
+    }
+    let state = match (minimized, window.maximized) {
+        (true, _) => SW_SHOWMINNOACTIVE,
+        (false, true) => SW_SHOWMAXIMIZED,
+        (false, false) => SW_SHOWNOACTIVATE,
+    };
+    let placement = WINDOWPLACEMENT {
+        length: size_of::<WINDOWPLACEMENT>() as u32,
+        flags,
+        showCmd: state as u32,
+        rcNormalPosition: to_rect(window.normal),
+        ..Default::default()
+    };
+    // SAFETY: `placement` is live and announces its own size.
+    check(unsafe { SetWindowPlacement(hwnd, &placement) })
+}
+
+/// Gives a window the foreground. Windows may refuse, e.g. while the user is
+/// typing elsewhere.
+pub fn focus(id: WindowId) -> io::Result<()> {
+    let hwnd = id.0 as HWND;
+    // SAFETY: any handle value is accepted.
+    let accepted = unsafe { SetForegroundWindow(hwnd) } != 0;
+    // SAFETY: no arguments.
+    if accepted || unsafe { GetForegroundWindow() } == hwnd {
+        Ok(())
+    } else {
+        Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "Windows did not allow changing the focus",
+        ))
+    }
+}
+
+/// Lets the engine change the focus on behalf of this process, if this process
+/// may do it itself.
+pub fn allow_focus_change() {
+    // SAFETY: plain value. Failing only means that `focus` may be refused.
+    unsafe { AllowSetForegroundWindow(ASFW_ANY) };
+}
+
+fn set_bounds(hwnd: HWND, target: Rect) -> io::Result<()> {
+    let area = to_rect(target);
+    // SAFETY: any handle value is accepted; `area` is a live local.
+    let changes_monitor = unsafe {
+        MonitorFromRect(&area, MONITOR_DEFAULTTONEAREST)
+            != MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST)
+    };
+    // Entering a monitor with another scale makes the application resize
+    // itself, so the second request has the last word.
+    for _ in 0..if changes_monitor { 2 } else { 1 } {
+        // SAFETY: as above.
+        check(unsafe {
+            SetWindowPos(
+                hwnd,
+                null_mut(),
+                target.x,
+                target.y,
+                target.width,
+                target.height,
+                SWP_ASYNCWINDOWPOS | SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOOWNERZORDER,
+            )
+        })?;
+    }
+    Ok(())
+}
+
+fn check(succeeded: i32) -> io::Result<()> {
+    if succeeded == 0 {
+        Err(io::Error::last_os_error())
+    } else {
+        Ok(())
+    }
+}
+
+fn to_rect(rect: Rect) -> RECT {
+    RECT {
+        left: rect.x,
+        top: rect.y,
+        right: rect.right(),
+        bottom: rect.bottom(),
+    }
+}
+
+fn is_maximized(hwnd: HWND) -> bool {
+    // SAFETY: any handle value is accepted.
+    unsafe { IsZoomed(hwnd) != 0 }
+}
+
+fn bounds(hwnd: HWND) -> Option<Rect> {
+    let mut bounds = RECT::default();
+    // SAFETY: `bounds` is a live local.
+    (unsafe { GetWindowRect(hwnd, &mut bounds) } != 0).then(|| rect(bounds))
+}
+
+fn window_placement(hwnd: HWND) -> Option<WINDOWPLACEMENT> {
+    let mut placement = WINDOWPLACEMENT {
+        length: size_of::<WINDOWPLACEMENT>() as u32,
+        ..Default::default()
+    };
+    // SAFETY: `placement` is live and announces its own size.
+    (unsafe { GetWindowPlacement(hwnd, &mut placement) } != 0).then_some(placement)
+}
+
+/// Process id and start time of the owner of a window.
+fn identity(hwnd: HWND) -> Option<(u32, u64)> {
+    let mut pid = 0;
+    // SAFETY: any handle value is accepted; `pid` is a live local.
+    if unsafe { GetWindowThreadProcessId(hwnd, &mut pid) } == 0 {
+        return None;
+    }
+    // SAFETY: plain values; returns null on failure.
+    let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
+    if process.is_null() {
+        return None;
+    }
+    let mut started = FILETIME::default();
+    let (mut a, mut b, mut c) = (started, started, started);
+    // SAFETY: `process` is open and the outputs are live locals.
+    let read = unsafe { GetProcessTimes(process, &mut started, &mut a, &mut b, &mut c) };
+    // SAFETY: opened above and not used afterwards.
+    unsafe { CloseHandle(process) };
+    let time = u64::from(started.dwHighDateTime) << 32 | u64::from(started.dwLowDateTime);
+    (read != 0).then_some((pid, time))
+}

@@ -8,6 +8,9 @@
 | Monitores, foco | Windows | Memoria |
 | Modo (`compatible`, `paused`) | Motor | Memoria; al arrancar es `compatible`, o `paused` en modo seguro |
 | Reglas | `config.toml` | Memoria, se renueva con `reload` |
+| Orden, monitor asignado y flotantes | Motor | Memoria; se pierden al parar |
+| Tiling activo y layout | `config.toml` al arrancar; después, la CLI | Memoria |
+| Posiciones originales | `windows.toml` | Disco, mientras haya ventanas movidas |
 | Historial de ejecuciones | `journal.toml` | Disco |
 
 ## Reglas
@@ -18,4 +21,6 @@
 - Los identificadores de ventana y de monitor no son estables. Nunca se escriben en disco como identidad.
 - Los archivos se sustituyen de forma atómica (temporal, sincronizar, renombrar).
 
-Cuando la fase 2 necesite estado propio (árbol de layouts, orden de ventanas), vivirá en `Engine` y `resync` deberá conciliarlo en lugar de borrarlo.
+`resync` reconstruye la foto, pero **conserva** el orden del mosaico y las ventanas flotantes. El monitor asignado a una ventana no sigue a su posición: una ventana demasiado grande para su hueco asomaría en el monitor vecino y saltaría entre ambos.
+
+`reload` solo cambia el tiling si la sección `[tiling]` ha cambiado, para no deshacer lo elegido con la CLI.

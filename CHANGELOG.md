@@ -6,7 +6,11 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y [versio
 
 ### Añadido
 
-- Motor residente `rheo`: observa ventanas, foco y monitores mediante eventos y clasifica cada ventana. No modifica ninguna.
+- Tiling, apagado de forma predeterminada: layouts `master-stack`, `bsp`, `columns`, `rows`, `grid`, `monocle` y `floating`, en varios monitores y con separación configurable.
+- `rheoctl`: `tiling on|off`, `layout list|set`, `focus`, `move` y `float`.
+- Posición original de cada ventana guardada antes de moverla, y restaurada al apagar, pausar, parar, volver a arrancar tras una caída o con `rheoctl recover`.
+- Sección `[tiling]` y opción `windows.only_processes` en la configuración.
+- Motor residente `rheo`: observa ventanas, foco y monitores mediante eventos y clasifica cada ventana.
 - CLI `rheoctl`: `status`, `windows`, `monitors`, `pause`, `resume`, `reload`, `stop`, `doctor` y `recover`.
 - Configuración TOML versionada, validada, opcional y con copia de la última válida.
 - Modo seguro automático tras tres ejecuciones fallidas seguidas, o manual con `rheo --safe-mode`.

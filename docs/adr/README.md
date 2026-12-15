@@ -21,3 +21,4 @@ Para crear uno, copia [template.md](template.md) con el siguiente número y añ�
 | [0013](0013-barra-superior.md) | Barra como AppBar | Propuesta |
 | [0014](0014-politica-de-dependencias.md) | Dependencias mínimas y auditadas | Aceptada |
 | [0015](0015-politica-de-documentacion.md) | Docs as Code, en español | Aceptada |
+| [0016](0016-colocacion-de-ventanas.md) | Planificar, anotar y después mover | Aceptada |

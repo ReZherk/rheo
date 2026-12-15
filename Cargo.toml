@@ -10,6 +10,7 @@ publish = false
 
 [workspace.dependencies]
 rheo-core = { path = "crates/rheo-core" }
+rheo-layout = { path = "crates/rheo-layout" }
 rheo-config = { path = "crates/rheo-config" }
 rheo-ipc = { path = "crates/rheo-ipc" }
 rheo-windows = { path = "crates/rheo-windows" }

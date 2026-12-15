@@ -20,7 +20,7 @@ No contiene lógica del motor.
 
 ## Dependencias
 
-`rheo-config`, `rheo-ipc`, `rheo-recovery`, `rheo-windows`.
+`rheo-config`, `rheo-ipc`, `rheo-recovery`, `rheo-windows`; `rheo-core` solo en pruebas.
 
 ## Interfaz pública
 
@@ -60,4 +60,4 @@ Irrelevante: no es residente.
 
 ## Estado y limitaciones
 
-Sin salida en JSON. Faltan `workspace`, `layout` y `session`, que llegarán con sus fases. No puede terminar un motor bloqueado.
+Sin salida en JSON. Faltan `workspace` y `session`, que llegarán con sus fases. No puede terminar un motor bloqueado.

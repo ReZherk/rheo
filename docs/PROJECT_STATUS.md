@@ -2,27 +2,29 @@
 
 Actualizado: 2026-12-15. Se actualiza en cada cambio relevante.
 
-**Fase actual:** 0 y 1 implementadas, con verificaciones manuales pendientes. **Siguiente: fase 2, Tiling Engine.**
+**Fase actual:** 2, Tiling Engine. Núcleo terminado y probado con ventanas de prueba; falta usarlo con aplicaciones reales y completar los extras. Fases 0 y 1 implementadas.
 
 ## Implementado
 
-- Workspace con cinco crates y dos ejecutables ([módulos](modules/README.md)).
-- Motor: ciclo de vida, eventos, estado, enumeración y clasificación de ventanas, monitores, foco.
+- Workspace con seis crates y dos ejecutables ([módulos](modules/README.md)).
+- Motor: ciclo de vida, eventos, estado, clasificación de ventanas, monitores, foco.
+- **Tiling** en varios monitores, apagado de forma predeterminada: siete layouts, separación, foco direccional, mover, flotar, pantalla completa respetada.
+- **Reversión:** la posición original se anota antes de mover y se restaura siempre, también tras matar el motor.
 - Configuración, registro con rotación, IPC, CLI, diagnóstico, modo seguro y reparación.
-- Documentación, 15 ADR, validación local y definición de CI.
+- Documentación, 16 ADR, validación local y definición de CI.
 
-**Rheo todavía no modifica ninguna ventana.** `pause` y `resume` cambian el modo, pero aún no hay acciones que suspender.
+Todo se maneja con `rheoctl`: aún no hay atajos, workspaces ni interfaz gráfica.
 
-## Próximas tareas (fase 2, en este orden)
+## Próximas tareas
 
-1. **Registro de posiciones de ventanas** en `rheo-recovery` ([ADR 0006](adr/0006-reversibilidad.md)): guardar posición y estado originales antes del primer cambio, y restaurarlos en `pause`, `stop`, arranque y `rheoctl recover`. Identidad: `HWND` + proceso + hora de inicio. Nada que mueva ventanas se integra antes.
-2. Crate `rheo-layout`: geometría pura. Empezar por Master Stack, Columns, Rows, Grid y Monocle; después BSP. Pruebas por propiedades.
-3. Ejecutor en `rheo-windows`: posicionar sin bloquearse con ventanas colgadas y compensar los bordes invisibles.
-4. Integración: `Engine` devuelve las posiciones deseadas; conciliar con `resync` en vez de borrar.
-5. Órdenes `rheoctl layout list|set`, foco direccional, flotantes y gaps.
-6. Decidir cómo enterarse de cambios de posición ajenos ([eventos excluidos](architecture/event-system.md)).
-
-Conviene que el tiling esté **desactivado hasta que se pida** mientras madura, para no reorganizar por sorpresa el escritorio de quien lo prueba.
+1. **Probar el tiling con aplicaciones reales** ([lista](TESTING.md#solo-a-mano)) y corregir lo que aparezca. Es lo más valioso ahora.
+2. Fase 3, teclado: prototipo del hook según el [ADR 0008](adr/0008-motor-de-teclado.md). Sin atajos, el tiling no es cómodo a diario, así que conviene adelantarla a los extras.
+3. Extras pendientes de la fase 2:
+   - Proporciones ajustables, por orden y arrastrando; intercambiar al soltar una ventana sobre otra.
+   - Reglas por aplicación para flotar o elegir monitor; ventanas siempre visibles.
+   - Respetar tamaños mínimos en vez de solapar.
+   - Bordes de la ventana enfocada, si DWM los permite entre procesos.
+   - Scrolling, layouts personalizados y animaciones opcionales.
 
 ## Decisiones pendientes
 
@@ -35,7 +37,9 @@ Conviene que el tiling esté **desactivado hasta que se pida** mientras madura, 
 
 ## Problemas conocidos
 
-- Maximizar o mover una ventana por programa no actualiza el estado hasta el siguiente aviso; `rheoctl windows` sí es exacto.
+- Maximizar, mover por programa o salir de pantalla completa no actualiza el estado hasta el siguiente aviso; `rheoctl windows` sí es exacto.
+- Una aplicación cuyo tamaño mínimo supera su hueco se solapa con la vecina.
+- Al restaurar una ventana que estaba maximizada, Windows la activa.
 - Un motor bloqueado, no caído, hay que terminarlo a mano.
 - Las aplicaciones UWP no se distinguen entre sí por nombre de proceso.
 
@@ -43,13 +47,16 @@ Conviene que el tiling esté **desactivado hasta que se pida** mientras madura, 
 
 Realizadas el 2026-12-15 en Windows 11 Home 26200, dos monitores al 100 %:
 
-- `scripts/check.ps1` completo: formato, Clippy sin avisos, 49 pruebas, documentación y dependencias.
+- `scripts/check.ps1` completo: formato, Clippy sin avisos, 84 pruebas (más una bajo demanda, que toma el foco), documentación y dependencias.
+- Tiling con ventanas reales de otro proceso: activar, pausar, parar, **matar el motor**, aplicación colgada, abrir, cerrar, minimizar, maximizar, mover, flotar y foco. Sin fallos en 12 repeticiones.
 - Motor en *release* sobre un escritorio real: 19 ventanas, clasificadas como se esperaba, y dos monitores con coordenadas negativas.
 - [Rendimiento](PERFORMANCE.md) del motor medido.
 - Sondas de atajos reservados y de *cloak* entre procesos ([resultados](WINDOWS_COMPATIBILITY.md)).
 
 Pendientes:
 
+- **Tiling con aplicaciones reales:** no se ha activado sobre el escritorio del usuario.
+- Ventanas elevadas: el rechazo solo está probado con una plataforma simulada.
 - CI en GitHub Actions: definida, **nunca ejecutada** porque el repositorio no se ha publicado.
 - Todas las [comprobaciones manuales](TESTING.md#solo-a-mano): monitores en caliente, suspensión, cierre de sesión, Ctrl+C, ventanas elevadas.
 - Escalados distintos del 100 %, DPI mixto, ARM64 y otras versiones de Windows 11.

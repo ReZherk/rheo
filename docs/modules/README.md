@@ -3,6 +3,7 @@
 | Módulo | Propósito |
 |---|---|
 | [rheo-core](rheo-core.md) | Decidir, sin conocer Windows, qué hay en el escritorio y qué debe hacer Rheo con ello. |
+| [rheo-layout](rheo-layout.md) | Repartir un área entre ventanas y encontrar la vecina en una dirección. |
 | [rheo-config](rheo-config.md) | Definir qué se puede configurar y dónde están los archivos. |
 | [rheo-ipc](rheo-ipc.md) | Definir el contrato entre el motor y sus clientes. |
 | [rheo-recovery](rheo-recovery.md) | Que Rheo siempre pueda arrancar en un estado utilizable. |

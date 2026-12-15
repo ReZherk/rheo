@@ -25,8 +25,43 @@ pub enum Request {
     Resume,
     /// Read the configuration file again.
     Reload,
+    /// Start or stop arranging windows.
+    Tiling {
+        /// Whether to arrange them.
+        enabled: bool,
+    },
+    /// Available layouts and the current one.
+    Layouts,
+    /// Change the layout.
+    SetLayout {
+        /// Name, as listed by [`Request::Layouts`].
+        name: String,
+    },
+    /// Focus the next window in a direction.
+    Focus {
+        /// Where to look.
+        direction: Direction,
+    },
+    /// Move the focused window in a direction.
+    Move {
+        /// Where to go.
+        direction: Direction,
+    },
+    /// Take the focused window out of the layout, or put it back.
+    ToggleFloating,
     /// Shut the engine down cleanly.
     Stop,
+}
+
+/// Direction on the screen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+#[allow(missing_docs)]
+pub enum Direction {
+    Left,
+    Right,
+    Up,
+    Down,
 }
 
 /// The engine's answer.
@@ -52,6 +87,13 @@ pub enum Response {
         /// Connected monitors.
         monitors: Vec<Monitor>,
     },
+    /// Answer to [`Request::Layouts`].
+    Layouts {
+        /// Layout in use.
+        current: String,
+        /// Every layout.
+        available: Vec<String>,
+    },
 }
 
 /// Engine summary.
@@ -63,6 +105,10 @@ pub struct Status {
     pub pid: u32,
     /// `compatible` or `paused`.
     pub mode: String,
+    /// Windows are being arranged.
+    pub tiling: bool,
+    /// Layout in use, or to be used when tiling is on.
+    pub layout: String,
     /// Started with default settings after repeated failures.
     pub safe_mode: bool,
     /// Seconds since the engine started.

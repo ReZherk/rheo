@@ -7,6 +7,7 @@ mod paths;
 
 use std::fmt;
 
+use rheo_layout::Layout;
 use serde::Deserialize;
 
 pub use paths::Paths;
@@ -22,8 +23,10 @@ pub struct Config {
     pub schema_version: i64,
     /// Logging options.
     pub log: Log,
-    /// Window management options.
+    /// Which windows to manage.
     pub windows: Windows,
+    /// How to arrange them.
+    pub tiling: Tiling,
 }
 
 impl Default for Config {
@@ -32,6 +35,7 @@ impl Default for Config {
             schema_version: SCHEMA_VERSION,
             log: Log::default(),
             windows: Windows::default(),
+            tiling: Tiling::default(),
         }
     }
 }
@@ -63,10 +67,44 @@ pub enum LogLevel {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Windows {
+    /// When not empty, the only executables Rheo may manage.
+    pub only_processes: Vec<String>,
     /// Executable names Rheo must never manage.
     pub ignore_processes: Vec<String>,
     /// Window classes Rheo must never manage.
     pub ignore_classes: Vec<String>,
+}
+
+/// `[tiling]` section.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Tiling {
+    /// Arrange windows as soon as Rheo starts.
+    pub enabled: bool,
+    /// Name of the layout.
+    pub layout: String,
+    /// Separation between windows, in logical units.
+    pub gap: i32,
+    /// Share of the main window in `master-stack`.
+    pub master_percent: u8,
+}
+
+impl Default for Tiling {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            layout: Layout::default().name().into(),
+            gap: 8,
+            master_percent: 50,
+        }
+    }
+}
+
+impl Tiling {
+    /// The layout, which validation guarantees to exist.
+    pub fn layout(&self) -> Layout {
+        Layout::from_name(&self.layout).unwrap_or_default()
+    }
 }
 
 /// Why a configuration was rejected.
@@ -119,27 +157,49 @@ impl Config {
     }
 
     fn validate(&self) -> Result<(), ConfigError> {
-        for (key, values) in [
-            ("windows.ignore_processes", &self.windows.ignore_processes),
-            ("windows.ignore_classes", &self.windows.ignore_classes),
+        let invalid = |message: String| Err(ConfigError::Invalid(message));
+        let Windows {
+            only_processes,
+            ignore_processes,
+            ignore_classes,
+        } = &self.windows;
+        for (key, values, are_files) in [
+            ("windows.only_processes", only_processes, true),
+            ("windows.ignore_processes", ignore_processes, true),
+            ("windows.ignore_classes", ignore_classes, false),
         ] {
-            if values.iter().any(|value| value.trim().is_empty()) {
-                return Err(ConfigError::Invalid(format!(
-                    "{key} contains an empty name"
-                )));
+            for value in values {
+                if value.trim().is_empty() {
+                    return invalid(format!("{key} contains an empty name"));
+                }
+                if are_files && value.contains(['\\', '/']) {
+                    return invalid(format!(
+                        "{key} expects file names such as \"app.exe\", not paths: {value}"
+                    ));
+                }
             }
         }
-        match self
-            .windows
-            .ignore_processes
-            .iter()
-            .find(|name| name.contains(['\\', '/']))
-        {
-            Some(path) => Err(ConfigError::Invalid(format!(
-                "windows.ignore_processes expects file names such as \"app.exe\", not paths: {path}"
-            ))),
-            None => Ok(()),
+        let Tiling {
+            layout,
+            gap,
+            master_percent,
+            ..
+        } = &self.tiling;
+        if Layout::from_name(layout).is_none() {
+            let names = Layout::ALL.map(Layout::name).join(", ");
+            return invalid(format!(
+                "tiling.layout: unknown layout {layout:?}; use one of {names}"
+            ));
         }
+        if !(0..=200).contains(gap) {
+            return invalid(format!("tiling.gap must be between 0 and 200, not {gap}"));
+        }
+        if !(10..=90).contains(master_percent) {
+            return invalid(format!(
+                "tiling.master_percent must be between 10 and 90, not {master_percent}"
+            ));
+        }
+        Ok(())
     }
 }
 
@@ -197,6 +257,27 @@ mod tests {
             "ignore_processes = ['C:\\a\\app.exe']",
         ] {
             let text = format!("[windows]\n{invalid}");
+            assert!(
+                matches!(Config::parse(&text), Err(ConfigError::Invalid(_))),
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn tiling_values_are_checked() {
+        let config = Config::parse("[tiling]\nlayout = \"grid\"\ngap = 0").unwrap();
+        assert_eq!(
+            (config.tiling.layout(), config.tiling.gap),
+            (Layout::Grid, 0)
+        );
+        for invalid in [
+            "layout = \"spiral\"",
+            "gap = -1",
+            "gap = 201",
+            "master_percent = 95",
+        ] {
+            let text = format!("[tiling]\n{invalid}");
             assert!(
                 matches!(Config::parse(&text), Err(ConfigError::Invalid(_))),
                 "{text}"

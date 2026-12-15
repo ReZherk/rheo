@@ -20,7 +20,7 @@ No lee ni escribe archivos de configuración: recibe texto. De eso se encarga [r
 
 ## Dependencias
 
-`serde`, `toml`.
+`rheo-layout` (nombres de layouts), `serde`, `toml`.
 
 ## Interfaz pública
 

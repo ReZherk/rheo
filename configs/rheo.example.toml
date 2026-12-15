@@ -8,7 +8,21 @@ schema_version = 1
 # error | warn | info | debug   (takes effect the next time Rheo starts)
 level = "info"
 
+[tiling]
+# Arrange windows as soon as Rheo starts. `rheoctl tiling on|off` changes it
+# until the next start.
+enabled = false
+# master-stack | bsp | columns | rows | grid | monocle | floating
+layout = "master-stack"
+# Separation between windows; scales with the monitor. 0 to 200.
+gap = 8
+# Width of the main window in master-stack. 10 to 90.
+master_percent = 50
+
 [windows]
-# Windows Rheo must never manage. `rheoctl windows` shows both names.
+# `rheoctl windows` shows the process and class of each window.
+# When not empty, Rheo manages these applications and no others.
+only_processes = []   # e.g. ["notepad.exe"], case-insensitive
+# Windows Rheo must never manage.
 ignore_processes = [] # e.g. ["obs64.exe"], case-insensitive
 ignore_classes = []   # exact match

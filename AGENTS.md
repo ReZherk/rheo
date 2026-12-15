@@ -14,7 +14,7 @@ La [visión](docs/VISION.md) y la [especificación](docs/SPECIFICATION.md) dicen
 ## Reglas que no se negocian
 
 - `unsafe` solo en `rheo-windows`, siempre con un comentario `// SAFETY:`.
-- `rheo-core` no conoce Windows. Las dependencias permitidas están en [dependency-rules.md](docs/architecture/dependency-rules.md).
+- `rheo-core` y `rheo-layout` no conocen Windows. Las dependencias permitidas están en [dependency-rules.md](docs/architecture/dependency-rules.md).
 - Nada que modifique el sistema o ventanas ajenas sin una reversión escrita **antes** de aplicar el cambio ([ADR 0006](docs/adr/0006-reversibilidad.md)).
 - Nunca se registran pulsaciones de teclado ni títulos de ventana.
 - Sin APIs privadas, inyección en otros procesos, drivers ni permisos de administrador permanentes.
@@ -37,4 +37,6 @@ Operaciones destructivas, cambios persistentes en el sistema operativo, publicar
 
 - Documentación en español; código, comentarios, mensajes de la CLI y registros en inglés ([ADR 0015](docs/adr/0015-politica-de-documentacion.md)).
 - Para probar sin tocar los datos reales del usuario, define `RHEO_HOME` con una carpeta temporal: aísla configuración, estado, registro y pipe.
-- Las pruebas de `rheo-windows` necesitan una sesión interactiva de Windows y muestran una ventana pequeña un instante.
+- Solo `apps/rheo/src/mover.rs` mueve ventanas, y siempre tras anotarlas ([ADR 0016](docs/adr/0016-colocacion-de-ventanas.md)).
+- Nunca actives el tiling sobre el escritorio real del usuario para probar: usa `windows.only_processes` con `test_window.exe`.
+- Las pruebas de integración necesitan una sesión interactiva de Windows y muestran ventanas propias un instante, detrás de las demás.

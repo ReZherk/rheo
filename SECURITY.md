@@ -12,7 +12,7 @@ No abras un issue público. Usa *Security → Report a vulnerability* en GitHub 
 | Red | Ninguna conexión. Sin telemetría |
 | Datos | No lee títulos de ventana, contenido ni teclado. El registro local contiene nombres de evento e identificadores |
 | IPC | Pipe con nombre, acceso solo para el usuario actual y SYSTEM, clientes remotos rechazados, tamaños y tiempos limitados |
-| Otros procesos | Solo consulta su nombre de ejecutable; no inyecta código ni lee memoria |
+| Otros procesos | Consulta su nombre y hora de inicio, y mueve sus ventanas si el tiling está activo; no inyecta código ni lee memoria |
 | Sistema | No cambia el registro de Windows, ni servicios, ni inicio automático |
 
 Fuera del modelo: un atacante que ya ejecuta código como el mismo usuario puede controlar Rheo, igual que cualquier otro programa suyo.

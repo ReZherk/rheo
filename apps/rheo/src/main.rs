@@ -1,6 +1,7 @@
 //! Rheo's resident engine.
 
 mod logging;
+mod mover;
 mod service;
 
 use std::io;
@@ -11,7 +12,7 @@ use std::time::Instant;
 
 use rheo_config::{Config, Paths};
 use rheo_ipc::{Request, Response};
-use rheo_recovery::{Journal, LoadedConfig, STABLE_AFTER, Source, load_config};
+use rheo_recovery::{Journal, LoadedConfig, STABLE_AFTER, Source, WindowJournal, load_config};
 use rheo_windows::{
     EventSource, PipeServer, SourceEvent, enable_dpi_awareness, on_console_close, pipe_name,
 };
@@ -106,7 +107,11 @@ fn run(started: Instant, safe_mode_requested: bool) -> Result<(), String> {
     let on_event = sender.clone();
     let source = EventSource::start(move |event| drop(on_event.send(Message::Source(event))))
         .map_err(|e| format!("cannot observe the desktop: {e}"))?;
-    let mut service = Service::new(paths, loaded, safe_mode, started);
+    let (windows, opened) = WindowJournal::open(&paths.windows);
+    if let Err(error) = opened {
+        warn!(%error, "cannot read the window journal; some windows may be out of place");
+    }
+    let mut service = Service::new(paths, loaded, windows, safe_mode, started);
 
     let stopper = server.stopper();
     let control = thread::Builder::new()
@@ -115,6 +120,7 @@ fn run(started: Instant, safe_mode_requested: bool) -> Result<(), String> {
         .map_err(|e| format!("cannot start the control thread: {e}"))?;
 
     let outcome = run_loop(&mut service, &messages, &journal, started);
+    service.shut_down();
     // Recorded first: if Windows is ending the session, time is short.
     if outcome.is_ok()
         && let Err(error) = journal.finish()
