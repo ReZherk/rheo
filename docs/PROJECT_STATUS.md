@@ -51,9 +51,10 @@ De los workspaces de la especificación faltan el icono y la previsualización (
 
 Realizadas el 2026-12-15 en Windows 11 Home 26200, dos monitores al 100 %:
 
-- `scripts/check.ps1` completo: formato, Clippy sin avisos, @@ pruebas (más 8 bajo demanda, que toman el foco o pulsan la tecla Windows), documentación y dependencias.
+- `scripts/check.ps1` completo: formato, Clippy sin avisos, 205 pruebas (más 10 bajo demanda, que toman el foco o pulsan la tecla Windows), documentación y dependencias.
 - Tiling con ventanas reales de otro proceso: activar, pausar, parar, **matar el motor**, aplicación colgada, abrir, cerrar, minimizar, maximizar, mover, flotar, foco, tamaño mínimo, arrastrar, pantalla completa y ventanas con más privilegios. Sin fallos en 30 repeticiones del conjunto y 300 de la prueba que fallaba a veces, tras corregir dos carreras que dejaban ventanas con un tamaño equivocado.
 - Workspaces con ventanas reales de otro proceso: cambiar, enviar, pausar, parar, **matar el motor y su árbol de procesos**, arrancar otro en el acto, falta del vigilante, aplicación colgada, ventana fuera de los monitores, minimizada, maximizada y con más privilegios, y envío entre los dos monitores. Las pruebas del motor, 40 repeticiones sin fallos.
+- Barra en los dos monitores: reservar y devolver el espacio, cerrar, reabrir, matar la barra, **matar el motor**, clic, UI Automation, teclado y pantalla completa con una ventana de prueba. 8 repeticiones sin fallos.
 - Atajos con pulsaciones simuladas: solo se oculta lo configurado, Inicio no se abre, el foco cambia con el equipo en uso, y pausar, parar o matar el motor devuelve el teclado.
 - Motor en *release* sobre un escritorio real: 19 ventanas, clasificadas como se esperaba, y dos monitores con coordenadas negativas.
 - [Rendimiento](PERFORMANCE.md) del motor medido.
@@ -61,11 +62,13 @@ Realizadas el 2026-12-15 en Windows 11 Home 26200, dos monitores al 100 %:
 
 Pendientes:
 
-- **Tiling con más aplicaciones reales:** el usuario lo activó con Edge, ChatGPT, dos Exploradores y Orca. Apareció un solape porque no cabían en una columna; corregido, y el usuario confirmó que ya se ve bien. Señaló también que arrastrar al lado izquierdo no añadía la ventana; corregido, pendiente de que lo repita.
+- **Tiling con más aplicaciones reales:** el usuario lo activó con Edge, ChatGPT, dos Exploradores y Orca. Apareció un solape porque no cabían en una columna; corregido, y el usuario confirmó que ya se ve bien. Señaló también que arrastrar al lado izquierdo no añadía la ventana; corregido, y lo dio por bueno.
 - Ventanas elevadas reales y juegos reales: solo se han probado equivalentes simulados.
 - **Atajos con un teclado físico**, incluidos AltGr, Win+L y una ventana elevada enfocada.
 - Que el hook se recupere tras retirarlo Windows: la reinstalación periódica no se ha visto actuar en un caso real.
 - **Desconectar un monitor de verdad:** probado solo con una plataforma simulada.
+- **Abrir una aplicación desde el buscador:** solo se ha comprobado que Windows reconoce los destinos.
+- **Barra:** Narrador, contraste alto, modo claro, texto ampliado, reinicio de Explorer y escalas distintas. La accesibilidad se ha comprobado con un cliente de UI Automation propio, no con un lector de pantalla.
 - **Workspaces con aplicaciones reales**, sobre todo UWP, Office y las de la bandeja.
 - Arrastrar con el ratón de verdad: las pruebas mueven la ventana y generan los avisos que Windows emite al agarrar y soltar, sin ratón.
 - CI en GitHub Actions: definida, **nunca ejecutada** porque el repositorio no se ha publicado.

@@ -14,6 +14,9 @@ private = { ignore = true }
 multiple-versions = "deny"
 wildcards = "deny"
 allow-wildcard-paths = true
+skip = [
+  { crate = "syn@2", reason = "only while compiling: windows-implement still uses it, and serde_derive uses version 3" },
+]
 
 [sources]
 unknown-registry = "deny"

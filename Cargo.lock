@@ -145,6 +145,15 @@ name = "rheo-render"
 version = "0.1.0"
 
 [[package]]
+name = "rheo-search"
+version = "0.1.0"
+dependencies = [
+ "rheo-ipc",
+ "rheo-layout",
+ "rheo-windows",
+]
+
+[[package]]
 name = "rheo-windows"
 version = "0.1.0"
 dependencies = [

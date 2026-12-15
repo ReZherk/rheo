@@ -27,9 +27,9 @@ Dependencias directas admitidas:
 | `serde_json` | IPC |
 | `tracing`, `tracing-subscriber` | Registro estructurado, con las funciones mínimas |
 | `windows-sys` | Win32 |
-| `windows`, `windows-core` | Interfaces COM, que `windows-sys` no cubre: Direct2D, DirectWrite y UI Automation |
+| `windows`, `windows-core` | COM, que `windows-sys` no cubre ([ADR 0002](0002-apis-publicas-de-windows.md)): Direct2D, DirectWrite, UI Automation y la lista de aplicaciones instaladas. Solo en `rheo-windows` y con las funciones imprescindibles |
 
-Todo lo demás se escribe si es pequeño (argumentos de la CLI, rotación del registro, errores). Una dependencia nueva exige justificarla aquí o en otro ADR, desactivar sus funciones innecesarias y medir. `cargo-deny` comprueba vulnerabilidades, licencias, duplicados y origen.
+Todo lo demás se escribe si es pequeño (argumentos de la CLI, rotación del registro, errores). Una dependencia nueva exige justificarla aquí o en otro ADR, desactivar sus funciones innecesarias y medir. `cargo-deny` comprueba vulnerabilidades, licencias, duplicados y origen. Única excepción a los duplicados: `syn` 2, que usan los generadores de código de `windows` mientras `serde` ya usa la 3; solo interviene al compilar.
 
 ## Justificación
 
