@@ -1,5 +1,6 @@
-//! The configuration changed from outside of its file, and the window that does
-//! it. The window takes the focus when it opens, so that test only runs on demand.
+//! The configuration changed from outside of its file, and the windows that do
+//! it: the settings and the control center. They take the focus when they open,
+//! so those tests only run on demand.
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
@@ -13,7 +14,7 @@ use common::Home;
 use common::windows::{setup, wait};
 use rheo_core::{Platform, WindowId};
 use rheo_ipc::{Request, Response, ThemeName};
-use rheo_windows::{Desktop, SETTINGS_CLASS};
+use rheo_windows::{Desktop, PANEL_CLASS, SETTINGS_CLASS};
 
 fn configure(key: &str, value: Option<&str>) -> Request {
     Request::Configure {
@@ -69,11 +70,15 @@ fn a_setting_is_saved_and_applied_without_undoing_the_rest() {
     engine.stop();
 }
 
-/// The window, if it is in sight.
-fn window() -> Option<WindowId> {
+/// The window of a class, if it is in sight.
+fn find(class: &str) -> Option<WindowId> {
     let mut windows = Desktop.windows().into_iter();
-    let found = windows.find(|window| window.class == SETTINGS_CLASS);
+    let found = windows.find(|window| window.class == class);
     found.map(|window| window.id)
+}
+
+fn window() -> Option<WindowId> {
+    find(SETTINGS_CLASS)
 }
 
 /// Does something to the window. Returns what the helper printed.
@@ -140,6 +145,55 @@ fn the_window_changes_the_file_and_shows_what_it_says() {
     // Escape.
     reader(window, &["keys", "27"]);
     wait("the window to close", || self::window().is_none());
+    if let Some(before) = before {
+        let _ = rheo_windows::focus(before);
+    }
+    engine.stop();
+}
+
+/// It never touches the sound, the screen or the radios of whoever runs this.
+#[test]
+#[ignore = "opens a window that takes the focus"]
+fn the_control_center_opens_without_a_bar_and_remains_open() {
+    let (_guard, home) = setup("");
+    let before = Desktop.foreground();
+    let engine = home.start();
+    assert_eq!(engine.ask(Request::Control), Response::Done);
+    wait("the panel", || find(PANEL_CLASS).is_some());
+    let panel = find(PANEL_CLASS).unwrap();
+
+    wait("the state of the tiling", || {
+        button(panel, "Tiling: off|Tiling: apagado").is_some()
+    });
+    press(panel, "Tiling: ");
+    wait("the tiling", || engine.status().tiling);
+    wait("the new state", || {
+        button(panel, "Tiling: on|Tiling: encendido").is_some()
+    });
+
+    let dark = "Theme Dark: off|Tema Oscuro: apagado";
+    press(panel, dark);
+    wait("the theme", || engine.status().theme == ThemeName::Dark);
+    assert!(file(&home).contains("theme = \"dark\""));
+    wait("the mark", || button(panel, dark).is_none());
+
+    // Without speakers there is no mixer.
+    let mixer = "Volume of each|Volumen por";
+    if button(panel, mixer).is_some() {
+        press(panel, mixer);
+        let back = "Control center|Centro de control";
+        wait("the mixer", || button(panel, back).is_some());
+        press(panel, back);
+        wait("the way back", || button(panel, "Tiling: ").is_some());
+    }
+
+    assert_eq!(engine.ask(Request::Control), Response::Done);
+    wait("the panel to close", || find(PANEL_CLASS).is_none());
+    // Escape.
+    assert_eq!(engine.ask(Request::Control), Response::Done);
+    wait("the panel again", || find(PANEL_CLASS).is_some());
+    reader(panel, &["keys", "27"]);
+    wait("the panel to close again", || find(PANEL_CLASS).is_none());
     if let Some(before) = before {
         let _ = rheo_windows::focus(before);
     }

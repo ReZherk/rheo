@@ -545,6 +545,10 @@ impl Service {
                 Ok(()) => Response::Done,
                 Err(error) => failure(&format!("cannot open the launcher: {error}")),
             },
+            Request::Control => match self.ui.toggle_control() {
+                Ok(()) => Response::Done,
+                Err(error) => failure(&format!("cannot open the control center: {error}")),
+            },
             Request::Settings => match self.ui.open_settings() {
                 Ok(()) => Response::Done,
                 Err(error) => failure(&format!("cannot open the settings: {error}")),

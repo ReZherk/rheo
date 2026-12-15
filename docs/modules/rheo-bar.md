@@ -25,6 +25,8 @@ No dibuja, no habla con el motor, no cambia el equipo y no conoce Windows.
 | Workspace | Clic derecho o tecla Menú | Sus aplicaciones, ir a él y enviarle la ventana en uso |
 | Layout | Layout | Los siete, con el actual marcado |
 | Sonido | Volumen | Deslizador, silenciar, mezclador y dispositivos |
+| Centro de control | Su símbolo, SUPER+A, `rheoctl control` o el lanzador | Resumen del equipo, red, Bluetooth, tiling, atajos, pausa, volumen, brillo, multimedia, tema y accesos |
+| Volumen por aplicación | Centro de control | Deslizador y silenciar de cada una |
 | Red, Bluetooth | Su símbolo | Conexión; encender o apagar Bluetooth y dispositivos conectados |
 | Multimedia | Lo que suena | Pausar, anterior y siguiente |
 
@@ -76,4 +78,4 @@ Completo para la fase 5, con estos límites:
 - Las notificaciones las muestra Windows: leerlas exige un programa empaquetado.
 - La «previsualización» de un workspace es la lista de sus aplicaciones: Windows no ofrece miniaturas de ventanas ocultas.
 - No integra los menús de cada aplicación ni automatizaciones.
-- Volumen por aplicación, brillo y no molestar pertenecen al centro de control (fase 7).
+- El brillo solo alcanza a la pantalla integrada, y no molestar lo cambia Configuración ([ADR 0022](../adr/0022-centro-de-control.md)).

@@ -169,11 +169,15 @@ pub fn app_name(id: WindowId) -> Option<String> {
     let mut pid = 0;
     // SAFETY: any handle value is accepted; `pid` is a live local.
     unsafe { GetWindowThreadProcessId(id.0 as HWND, &mut pid) };
-    let path = process_path(pid)?;
-    let described = description(&path).filter(|name| !name.trim().is_empty());
-    described.or_else(|| {
-        let file = path.rsplit('\\').next()?;
-        Some(file.strip_suffix(".exe").unwrap_or(file).to_owned())
+    Some(program_name(&process_path(pid)?))
+}
+
+/// Name of an application, from the path of its executable.
+pub(crate) fn program_name(path: &str) -> String {
+    let described = description(path).filter(|name| !name.trim().is_empty());
+    described.unwrap_or_else(|| {
+        let file = path.rsplit('\\').next().unwrap_or(path);
+        file.strip_suffix(".exe").unwrap_or(file).to_owned()
     })
 }
 

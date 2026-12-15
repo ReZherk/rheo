@@ -14,6 +14,46 @@ pub struct Computer {
     pub media: Option<Media>,
     /// Work of the computer.
     pub load: Option<Load>,
+    /// Light of the screen.
+    pub brightness: Option<Brightness>,
+    /// Volume of each application that uses the speakers.
+    pub apps: Option<Vec<AppVolume>>,
+}
+
+/// Light of the screen built into the computer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Brightness {
+    /// No screen lets Windows change it.
+    Fixed,
+    /// From 0 to 100.
+    Percent(u8),
+}
+
+/// What an application has chosen for itself. It adds to the general volume.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AppVolume {
+    /// Tells it apart from the others while it is there. 0 is Windows itself.
+    pub id: u32,
+    /// Its name, or empty for Windows.
+    pub name: String,
+    /// Its volume.
+    pub volume: Volume,
+}
+
+impl Computer {
+    /// This one, completed with what only `other` knows.
+    #[must_use]
+    pub fn or(self, other: Self) -> Self {
+        Self {
+            volume: self.volume.or(other.volume),
+            network: self.network.or(other.network),
+            bluetooth: self.bluetooth.or(other.bluetooth),
+            media: self.media.or(other.media),
+            load: self.load.or(other.load),
+            brightness: self.brightness.or(other.brightness),
+            apps: self.apps.or(other.apps),
+        }
+    }
 }
 
 /// Volume of the speakers or headphones in use.
@@ -90,6 +130,12 @@ pub enum Order {
     Volume(u8),
     /// Silence it, or stop doing so.
     Mute(bool),
+    /// Set the volume of an application, from 0 to 100.
+    AppVolume(u32, u8),
+    /// Silence an application, or stop doing so.
+    AppMute(u32, bool),
+    /// Set the light of the screen, from 0 to 100.
+    Brightness(u8),
     /// Turn Bluetooth on or off.
     Bluetooth(bool),
     /// Play, or pause.

@@ -341,6 +341,7 @@ impl Settings {
             BarModule::Bluetooth => "Bluetooth",
             BarModule::Volume => self.say("Volume", "Volumen"),
             BarModule::Battery => self.say("Battery", "Batería"),
+            BarModule::Control => self.say("Control center", "Centro de control"),
             BarModule::Clock => self.say("Clock", "Reloj"),
         }
     }

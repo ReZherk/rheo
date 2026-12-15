@@ -96,7 +96,9 @@ pub(super) struct Anchor {
     pub(super) point: (i32, i32),
     /// Of the monitor.
     pub(super) bounds: Rect,
-    /// Pixels per unit.
+    /// Pixels per unit, if it fits under the button.
+    pub(super) most: f32,
+    /// Pixels per unit in use.
     pub(super) scale: f32,
     /// Width of the panel, in units.
     pub(super) width: f32,
@@ -245,6 +247,7 @@ impl OpenPanel {
             id: 0,
             point: (room.x + room.width / 2, room.y + room.height / 2),
             bounds: room,
+            most: scale,
             scale,
             width,
         });
@@ -424,9 +427,13 @@ impl OpenPanel {
             }
             // Where there are several it would not be clear which one moves.
             Notice::Wheel(steps, ..) if self.frame.is_none() => {
-                let mut all = self.scene.iter().flat_map(|scene| &scene.elements);
-                let slider = all.find(|element| matches!(element.role, Role::Slider(_)));
-                if let Some(id) = slider.map(|element| element.id) {
+                let all = self.scene.iter().flat_map(|scene| &scene.elements);
+                let mut sliders = all.filter(|element| matches!(element.role, Role::Slider(_)));
+                let only = sliders.next().filter(|_| sliders.next().is_none());
+                let only = only.map(|element| element.id);
+                let pointed = self.attention.hovered;
+                let pointed = pointed.filter(|id| self.amount(*id).is_some());
+                if let Some(id) = pointed.or(only) {
                     self.push(id, steps.saturating_mul(WHEEL), app);
                 }
             }
@@ -459,7 +466,16 @@ impl OpenPanel {
                 app.press(id);
                 return true;
             }
+            let before = app.panel_name();
             app.press(id);
+            if app.panel_name() != before {
+                // Another panel, with other buttons in the same places.
+                let keyboard = self.attention.focused.is_some();
+                self.attention = Attention::default();
+                let scene = app.panel(self.attention).filter(|_| keyboard);
+                self.attention.focused = scene.and_then(|scene| scene.step(None, Step::First));
+                look(&self.view).name = app.panel_name();
+            }
         }
         self.draw(app, painter);
         chosen.is_some()
@@ -526,7 +542,7 @@ impl OpenPanel {
 
     /// Draws it again if what it shows has changed.
     pub(super) fn draw(&mut self, app: &impl PanelApp, painter: &Painter) {
-        let Some(anchor) = self.anchor else {
+        let Some(mut anchor) = self.anchor else {
             return;
         };
         let Some(mut scene) = app.panel(self.attention) else {
@@ -542,6 +558,13 @@ impl OpenPanel {
         }
         if self.scene.as_ref() == Some(&scene) {
             return;
+        }
+        if self.frame.is_none() {
+            // A long panel on a small screen has to be smaller.
+            let room = anchor.bounds.bottom() - anchor.point.1;
+            anchor.scale = anchor.most.min(room as f32 / (length(&scene) + 2.0 * GAP));
+            look(&self.view).scale = anchor.scale;
+            self.anchor = Some(anchor);
         }
         if self.paint(&scene, anchor, painter).is_err() {
             // The next change tries again.
@@ -560,10 +583,9 @@ impl OpenPanel {
             width,
             ..
         } = anchor;
-        let bottoms = scene.elements.iter().map(|element| element.area.bottom());
         let height = match &self.frame {
             Some(frame) => frame.shape.height,
-            None => bottoms.fold(0.0, f32::max) + MARGIN,
+            None => length(scene),
         };
         let pixels = |units: f32| (units * scale).round() as i32;
         let size = (pixels(width), pixels(height));
@@ -671,7 +693,13 @@ fn fit(shape: WindowShape, monitor: &Monitor) -> f32 {
         .min(room.height as f32 / (shape.height + TITLE))
 }
 
-fn holds(area: Rect, (x, y): (i32, i32)) -> bool {
+/// Height of a panel, in units.
+fn length(scene: &Scene) -> f32 {
+    let bottoms = scene.elements.iter().map(|element| element.area.bottom());
+    bottoms.fold(0.0, f32::max) + MARGIN
+}
+
+pub(super) fn holds(area: Rect, (x, y): (i32, i32)) -> bool {
     (area.x..area.right()).contains(&x) && (area.y..area.bottom()).contains(&y)
 }
 

@@ -105,6 +105,18 @@ impl Ui {
         Ok(())
     }
 
+    /// Opens the control center, or closes it.
+    pub(crate) fn toggle_control(&mut self) -> io::Result<()> {
+        self.run()?;
+        // As with the settings: it also opens without the bar.
+        self.launcher = true;
+        allow_focus_change();
+        if let Some(signals) = &self.signals {
+            signals.control.raise();
+        }
+        Ok(())
+    }
+
     /// The configuration has changed, whoever is looking at it.
     pub(crate) fn announce(&self) {
         if let Some(signals) = &self.signals {
@@ -120,6 +132,7 @@ impl Ui {
                 changed: Signal::create(&pipe, "changed")?,
                 launcher: Signal::create(&pipe, "launcher")?,
                 settings: Signal::create(&pipe, "settings")?,
+                control: Signal::create(&pipe, "control")?,
             });
         }
         if !self.bar && !self.launcher {

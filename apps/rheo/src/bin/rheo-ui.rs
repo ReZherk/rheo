@@ -8,9 +8,9 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use rheo_bar::{Action, Battery, Content, HEIGHT, PANEL_WIDTH, Panel};
+use rheo_bar::{Action, Battery, CONTROL, Content, HEIGHT, PANEL_WIDTH, Panel};
 use rheo_config::{Config, Paths};
-use rheo_core::{Layout, Platform, Rect, WindowId};
+use rheo_core::{Computer, Layout, Platform, Rect, WindowId};
 use rheo_ipc::{BarModule, Request, Response, Status, ThemeName, decode, encode};
 use rheo_launcher::{Choice, FIELD, Launcher, WIDTH};
 use rheo_recovery::{load_usage, save_usage};
@@ -56,6 +56,7 @@ fn run(pid: u32) -> Result<(), String> {
         changed: Signal::open(&pipe, "changed").map_err(say)?,
         launcher: Signal::open(&pipe, "launcher").map_err(say)?,
         settings: Signal::open(&pipe, "settings").map_err(say)?,
+        control: Signal::open(&pipe, "control").map_err(say)?,
     };
     // Without it everything would be blurred, but still useful.
     let _ = enable_dpi_awareness();
@@ -74,7 +75,9 @@ fn run(pid: u32) -> Result<(), String> {
         content: None,
         app: (0, String::new()),
         computer: None,
+        details: None,
         panel: None,
+        from_control: false,
         launcher: Launcher::new(language(), &layouts, usage, today()),
         monitor: None,
         usage: paths.launcher,
@@ -154,6 +157,23 @@ fn theme(status: &Status) -> Theme {
     }
 }
 
+/// Follows some parts of the computer, unless it already does.
+fn follow(pipe: &str, watch: &mut Option<(Parts, ComputerWatch)>, parts: Parts) {
+    if watch.as_ref().is_some_and(|(now, _)| *now == parts) {
+        return;
+    }
+    *watch = None;
+    if parts == Parts::default() {
+        return;
+    }
+    let Ok(changed) = Signal::open(pipe, "changed") else {
+        return;
+    };
+    // Without it those parts are missing, and the rest works.
+    let started = ComputerWatch::start(parts, move || changed.raise());
+    *watch = started.ok().map(|started| (parts, started));
+}
+
 struct App {
     /// The window of the settings.
     adjust: Adjust,
@@ -164,8 +184,12 @@ struct App {
     app: (isize, String),
     /// Follows the parts of the computer that the bar shows.
     computer: Option<(Parts, ComputerWatch)>,
+    /// Follows the rest of what the control center shows, while it is open.
+    details: Option<(Parts, ComputerWatch)>,
     /// Panel under a bar, and the monitor of that bar.
     panel: Option<(Panel, String)>,
+    /// The panel is the control center, or comes from it.
+    from_control: bool,
     launcher: Launcher,
     /// Monitor of the launcher.
     monitor: Option<String>,
@@ -307,7 +331,7 @@ impl App {
         }
     }
 
-    /// Follows what the bar shows, and nothing else.
+    /// Follows what is in sight, and nothing else.
     fn follow_computer(&mut self, bar: bool, modules: &[BarModule]) {
         let shown = |module| bar && modules.contains(&module);
         let parts = Parts {
@@ -316,20 +340,57 @@ impl App {
             bluetooth: shown(BarModule::Bluetooth),
             media: shown(BarModule::Media),
             load: shown(BarModule::Performance),
+            ..Parts::default()
         };
-        if self.computer.as_ref().is_some_and(|(now, _)| *now == parts) {
-            return;
-        }
-        self.computer = None;
-        if parts == Parts::default() {
-            return;
-        }
-        let Ok(changed) = Signal::open(&self.pipe, "changed") else {
-            return;
+        // Apart, so that the bar does not blink when the panel opens.
+        let details = if self.from_control {
+            Parts {
+                volume: true,
+                network: true,
+                bluetooth: true,
+                media: true,
+                load: true,
+                brightness: true,
+                apps: true,
+            }
+            .without(parts)
+        } else {
+            Parts::default()
         };
-        // Without it those modules are missing, and the rest works.
-        let watch = ComputerWatch::start(parts, move || changed.raise());
-        self.computer = watch.ok().map(|watch| (parts, watch));
+        follow(&self.pipe, &mut self.computer, parts);
+        follow(&self.pipe, &mut self.details, details);
+    }
+
+    /// What is known about the computer.
+    fn computer(&self) -> Computer {
+        let state = |watch: &Option<(Parts, ComputerWatch)>| {
+            let watch = watch.as_ref();
+            watch.map(|(_, watch)| watch.state()).unwrap_or_default()
+        };
+        state(&self.computer).or(state(&self.details))
+    }
+
+    /// Changes the panel that fills the window of the panels.
+    fn show(&mut self, panel: Panel, monitor: String, from_control: bool) {
+        self.panel = Some((panel, monitor));
+        self.from_control = from_control;
+        if let Some(status) = self.content.as_ref().map(|content| &content.status) {
+            let (bar, modules) = (status.bar, status.bar_modules.clone());
+            self.follow_computer(bar, &modules);
+        }
+        let (apps, computer) = (self.apps_in_panel(), self.computer());
+        if let Some(content) = &mut self.content {
+            content.apps = apps;
+            content.computer = computer;
+            content.from_control = from_control;
+        }
+        for (_, watch) in self.watches() {
+            watch.look();
+        }
+    }
+
+    fn watches(&self) -> impl Iterator<Item = &(Parts, ComputerWatch)> {
+        self.computer.iter().chain(&self.details)
     }
 
     /// Names of the applications in the workspace whose panel is open.
@@ -357,7 +418,7 @@ impl App {
     /// Does what a button of the bar or of a panel is for.
     fn perform(&self, action: Action) {
         match action {
-            Action::Ask(request) => {
+            Action::Ask(request) | Action::Adjust(request) => {
                 if request.moves_focus() {
                     allow_focus_change();
                 }
@@ -366,7 +427,8 @@ impl App {
                 let _ = self.ask(&request);
             }
             Action::Order(order) => {
-                if let Some((_, watch)) = &self.computer {
+                // Only the one that follows that part obeys.
+                for (_, watch) in self.watches() {
                     watch.order(order);
                 }
             }
@@ -426,11 +488,8 @@ impl StripApp for App {
             app: self.app_in_use(),
             layouts: Layout::ALL.map(|layout| layout.name().to_owned()).into(),
             apps: self.apps_in_panel(),
-            computer: self
-                .computer
-                .as_ref()
-                .map(|(_, watch)| watch.state())
-                .unwrap_or_default(),
+            computer: self.computer(),
+            from_control: self.from_control,
             battery: power().map(|power| Battery {
                 percent: power.percent,
                 charging: power.plugged,
@@ -468,14 +527,7 @@ impl StripApp for App {
         self.panel = None;
         match action {
             Some(Action::Show(panel)) => {
-                self.panel = Some((panel, strip.monitor.clone()));
-                let apps = self.apps_in_panel();
-                if let Some(content) = &mut self.content {
-                    content.apps = apps;
-                }
-                if let Some((_, watch)) = &self.computer {
-                    watch.look();
-                }
+                self.show(panel, strip.monitor.clone(), panel == Panel::Control);
                 true
             }
             Some(action) => {
@@ -491,6 +543,18 @@ impl StripApp for App {
         if let Some(action) = content.and_then(|content| content.wheel(id, steps)) {
             self.perform(action);
         }
+    }
+
+    fn control(&mut self, monitor: &str) -> u32 {
+        self.show(Panel::Control, monitor.into(), true);
+        CONTROL
+    }
+
+    fn panel_closed(&mut self) {
+        self.panel = None;
+        self.from_control = false;
+        // Nobody looks at it any more.
+        self.details = None;
     }
 }
 
@@ -520,17 +584,24 @@ impl PanelApp for App {
     }
 
     fn press(&mut self, id: u32) {
-        if let Some(action) = self.panel_action(id) {
-            self.perform(action);
+        match self.panel_action(id) {
+            Some(Action::Show(panel)) => {
+                if let Some((_, monitor)) = self.panel.take() {
+                    self.show(panel, monitor, self.from_control);
+                }
+            }
+            Some(action) => self.perform(action),
+            None => {}
         }
     }
 
-    fn slide(&mut self, _: u32, amount: u8, _: bool) {
-        let Some((panel, _)) = &self.panel else {
+    fn slide(&mut self, id: u32, amount: u8, _: bool) {
+        let Some((panel, monitor)) = &self.panel else {
             return;
         };
         let content = self.content.as_ref();
-        if let Some(action) = content.and_then(|content| content.panel_amount(*panel, amount)) {
+        let action = content.and_then(|content| content.panel_amount(*panel, monitor, id, amount));
+        if let Some(action) = action {
             self.perform(action);
         }
     }

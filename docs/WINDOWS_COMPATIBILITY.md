@@ -97,6 +97,10 @@ Consecuencias en el [ADR 0009](adr/0009-estrategia-de-workspaces.md) y el [ADR 0
 | `Windows.Devices.Radios` permite a un programa de escritorio leer Bluetooth y pide permiso para cambiarlo | Comprobado: permiso concedido sin preguntar. Apagar y encender, por verificar | Botón en el panel |
 | `NetworkInformation` da el nombre, el tipo y las barras de señal sin permisos | Comprobado con cable; con Wi-Fi, por verificar | Módulo de red |
 | `GlobalSystemMediaTransportControlsSessionManager` funciona sin empaquetar | Comprobado que responde; con música sonando, por verificar | Módulo multimedia |
+| `WmiMonitorBrightness` lee y cambia el brillo sin permisos de administrador, solo en la pantalla integrada | Comprobado pidiendo el mismo brillo que había; [documentado](https://learn.microsoft.com/windows/win32/wmicoreprov/wmisetbrightness-method-in-class-wmimonitorbrightnessmethods). Ver el cambio, por verificar | Deslizador en el centro de control |
+| Core Audio da el volumen de cada aplicación (`IAudioSessionManager2`) | Comprobado que se lee; cambiarlo, por verificar | Volumen por aplicación |
+| No hay API pública para activar «No molestar» | Documentado por omisión | El botón abre Configuración |
+| `SUPER+A` abre el panel rápido de Windows | [Documentado](https://support.microsoft.com/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec) | Con los atajos de Rheo abre el centro de control; se puede devolver |
 | `UserNotificationListener` exige identidad de paquete | [Documentado](https://learn.microsoft.com/windows/apps/design/shell/tiles-and-notifications/notification-listener) | Las notificaciones las muestra Windows |
 | `ms-actioncenter:` está registrado | Comprobado en el registro; abrirlo, por verificar | Lo abre la fecha de la barra |
 

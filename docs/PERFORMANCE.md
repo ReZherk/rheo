@@ -21,6 +21,7 @@ Aspiraciones, no garantías.
 | Paleta de comandos visible | < 100 ms | **Sin medir** en *release* |
 | Abrir el lanzador | < 100 ms | 29 ms mediana · 44 ms máximo en 5 aperturas, incluido arrancar `rheoctl`. La primera, 152 ms |
 | Ventana de ajustes | Dentro de los 80 MB | `rheo-ui` con ella abierta y sin barra, 12,8 MB privada, estable tras abrirla 5 veces; 16 ms de CPU en 30 s. Visible en 26 a 258 ms desde `rheoctl`; la primera vez, 406 ms |
+| Centro de control | Dentro de los 80 MB | `rheo-ui` sin barra, de 17,6 a 19,5 MB privada en 60 aperturas, sin crecer; 31 ms de CPU en 30 s abierto. Visible en 23 a 37 ms desde `rheoctl`; la primera vez, 476 ms |
 | Guardar y aplicar un ajuste | Sin objetivo | 57 ms mediana · 81 ms máximo en 20 cambios con `rheoctl`, sin ventanas que recolocar |
 | Lanzador en reserva, sin barra | Dentro de los 80 MB | 5,5 MB privada · 0 ms de CPU en 60 s. Arrancar y listar las aplicaciones, 330 ms de CPU una vez |
 

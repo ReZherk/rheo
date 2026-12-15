@@ -104,6 +104,8 @@ pub enum Request {
         /// What to do.
         request: Box<Request>,
     },
+    /// Open the control center, or close it.
+    Control,
     /// Open the window of the settings, or bring it to the front.
     Settings,
     /// Change the configuration file, and apply it.
@@ -149,6 +151,7 @@ impl Request {
                 enabled: switch(enabled)?,
             },
             ["launcher"] => Self::Launcher,
+            ["control"] => Self::Control,
             ["settings"] => Self::Settings,
             ["config", "set", key, value] => Self::Configure {
                 key: key.into(),
@@ -217,6 +220,7 @@ impl Request {
                 | Self::MoveToWorkspace { .. }
                 | Self::FocusBar
                 | Self::Launcher
+                | Self::Control
                 | Self::Settings
         )
     }
@@ -413,12 +417,13 @@ pub enum BarModule {
     Bluetooth,
     Volume,
     Battery,
+    Control,
     Clock,
 }
 
 impl BarModule {
     /// Every module, in the usual order.
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Media,
         Self::Performance,
         Self::Layout,
@@ -428,6 +433,7 @@ impl BarModule {
         Self::Bluetooth,
         Self::Volume,
         Self::Battery,
+        Self::Control,
         Self::Clock,
     ];
 
@@ -443,6 +449,7 @@ impl BarModule {
             Self::Bluetooth => "bluetooth",
             Self::Volume => "volume",
             Self::Battery => "battery",
+            Self::Control => "control",
             Self::Clock => "clock",
         }
     }

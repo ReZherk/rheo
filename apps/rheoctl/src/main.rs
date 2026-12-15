@@ -52,6 +52,9 @@ Launcher:
   launcher                       Open it, or close it: type to search, arrows to
                                  choose, Enter to open
 
+Control center:
+  control                        Open it, or close it
+
 Settings:
   settings                       Open the window of the settings
   config set <key> <value>       Change the configuration file and apply it,

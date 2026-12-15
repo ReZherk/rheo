@@ -30,6 +30,7 @@ const LOGO: char = '\u{E700}';
 const MUSIC: char = '\u{E8D6}';
 const CHIP: char = '\u{E950}';
 const SHIELD: char = '\u{EA18}';
+const SWITCHES: char = '\u{E9E9}';
 
 // Workspaces use their own number as identifier.
 const APP: u32 = 100;
@@ -46,6 +47,8 @@ const NETWORK: u32 = 110;
 const BLUETOOTH: u32 = 111;
 const VOLUME: u32 = 112;
 const OUT_OF_REACH: u32 = 113;
+/// The button of the control center.
+pub const CONTROL: u32 = 114;
 
 /// The first to go when there is no room for everything. The volume, the clock
 /// and whatever is needed to resume are always there.
@@ -87,6 +90,8 @@ pub struct Content {
     pub apps: Vec<String>,
     /// State of the computer.
     pub computer: Computer,
+    /// The panel that is open comes from the control center, and goes back to it.
+    pub from_control: bool,
     /// `None` without a battery.
     pub battery: Option<Battery>,
     /// Date and time, as the user prefers them.
@@ -343,6 +348,10 @@ impl Content {
                     format!("{title} {text}{state}"),
                 )
             }
+            BarModule::Control => {
+                let name = self.panel_name(Panel::Control).into();
+                part(CONTROL, Role::Button, "", Some(SWITCHES), name)
+            }
             BarModule::Clock => {
                 let open = self.say(
                     "Open the notifications and the calendar",
@@ -363,6 +372,7 @@ impl Content {
             VOLUME => return Some(Action::Show(Panel::Volume)),
             NETWORK => return Some(Action::Show(Panel::Network)),
             BLUETOOTH => return Some(Action::Show(Panel::Bluetooth)),
+            CONTROL => return Some(Action::Show(Panel::Control)),
             MEDIA => return Some(Action::Show(Panel::Media)),
             OUT_OF_REACH => return Some(Action::Show(Panel::OutOfReach)),
             // Only Windows can show its notifications.
@@ -591,6 +601,7 @@ pub(crate) mod tests {
                     BarModule::Bluetooth,
                     BarModule::Volume,
                     BarModule::Battery,
+                    BarModule::Control,
                     BarModule::Clock,
                 ],
                 launcher: false,
@@ -611,6 +622,7 @@ pub(crate) mod tests {
                 }),
                 ..Computer::default()
             },
+            from_control: false,
             battery: Some(Battery {
                 percent: 84,
                 charging: true,

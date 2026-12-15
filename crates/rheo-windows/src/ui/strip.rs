@@ -40,7 +40,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 use super::automation::{self, Shared, View, look};
 use super::paint::{Canvas, Painter};
 use super::palette::{self, OpenPalette, PaletteApp, PaletteShape};
-use super::panel::{Anchor, OpenPanel, PanelApp, WindowShape};
+use super::panel::{Anchor, OpenPanel, PanelApp, WindowShape, holds};
 use super::preferences::preferences;
 use crate::{Desktop, Process, Signal, focus, wide};
 
@@ -75,6 +75,11 @@ pub trait StripApp {
     fn activate(&mut self, strip: &Strip, id: u32, menu: bool) -> bool;
     /// The user turned the wheel of the mouse over a button. Up is positive.
     fn wheel(&mut self, strip: &Strip, id: u32, steps: i32);
+    /// The engine wants the control center on a monitor, with a bar or without
+    /// it. [`PanelApp`] fills it. Returns the button it would hang from.
+    fn control(&mut self, monitor: &str) -> u32;
+    /// The panel is no longer open.
+    fn panel_closed(&mut self);
 }
 
 /// Has the contents of the window of the settings.
@@ -103,6 +108,8 @@ pub struct Signals {
     pub changed: Signal,
     /// The launcher has to open, or to close.
     pub launcher: Signal,
+    /// The control center has to open, or to close.
+    pub control: Signal,
     /// The window of the settings has to open.
     pub settings: Signal,
 }
@@ -210,8 +217,8 @@ impl Surfaces {
         signals: &Signals,
         engine: &Process,
     ) -> io::Result<()> {
-        let (mut refresh, mut toggle, mut settings) = (true, false, false);
-        let mut bars = false;
+        let (mut refresh, mut toggle, mut settings, mut control) = (true, false, false, false);
+        let (mut bars, mut panel_open) = (false, false);
         loop {
             let mut rebuild = false;
             while let Some((window, notice)) = NOTICES.with_borrow_mut(VecDeque::pop_front) {
@@ -238,7 +245,8 @@ impl Surfaces {
                     Wanted::Launcher => false,
                     Wanted::Bars => true,
                 };
-                if !bars {
+                // Without bars, a panel may still be open by itself.
+                if !bars && !self.strips.is_empty() {
                     self.panel.hide();
                     close_all(&mut self.strips);
                 }
@@ -255,6 +263,9 @@ impl Surfaces {
                 app.window_opening();
                 self.window.open_window(app.window(), &self.painter);
             }
+            if control {
+                self.toggle_control(app);
+            }
             if toggle {
                 self.palette.toggle(app, &self.painter);
             }
@@ -266,18 +277,24 @@ impl Surfaces {
                 self.panel.draw(app, &self.painter);
                 self.window.draw(app.window(), &self.painter);
             }
-            (refresh, toggle, settings) = match wait(signals, engine, !self.strips.is_empty())? {
-                Woken::EngineEnded => return Ok(()),
-                Woken::Changed => {
-                    thread::sleep(GATHER);
-                    (true, false, false)
-                }
-                // It asks by itself for what it needs.
-                Woken::Launcher => (false, true, false),
-                Woken::Settings => (true, false, true),
-                Woken::Minute => (true, false, false),
-                Woken::Message => (false, false, false),
-            };
+            let was_open = std::mem::replace(&mut panel_open, self.panel.anchor().is_some());
+            if was_open && !panel_open {
+                app.panel_closed();
+            }
+            (refresh, toggle, settings, control) =
+                match wait(signals, engine, !self.strips.is_empty())? {
+                    Woken::EngineEnded => return Ok(()),
+                    Woken::Changed => {
+                        thread::sleep(GATHER);
+                        (true, false, false, false)
+                    }
+                    // It asks by itself for what it needs.
+                    Woken::Launcher => (false, true, false, false),
+                    Woken::Settings => (true, false, true, false),
+                    Woken::Control => (true, false, false, true),
+                    Woken::Minute => (true, false, false, false),
+                    Woken::Message => (false, false, false, false),
+                };
             dispatch();
         }
     }
@@ -312,21 +329,8 @@ impl Surfaces {
             self.panel.hide();
             return true;
         }
-        let Some(area) = strip.scene.as_ref().and_then(|scene| scene.element(id)) else {
+        let Some(anchor) = strip.anchor(id, self.panel_width) else {
             return true;
-        };
-        let (area, scale) = (area.area, strip.place.scale);
-        let (x, y) = look(&strip.view).origin;
-        let anchor = Anchor {
-            strip: window,
-            id,
-            point: (
-                x + ((area.left + area.width / 2.0) * scale) as i32,
-                y + strip.place.height,
-            ),
-            bounds: strip.place.bounds,
-            scale: scale.min(strip.place.bounds.width as f32 / self.panel_width),
-            width: self.panel_width,
         };
         let keyboard = strip.attention.focused.is_some();
         strip.remember_focus();
@@ -335,6 +339,54 @@ impl Surfaces {
             .open(app, &self.painter, anchor, before, keyboard);
         true
     }
+}
+
+impl Surfaces {
+    /// Opens the control center where the mouse is, or closes it.
+    fn toggle_control(&mut self, app: &mut (impl StripApp + PanelApp)) {
+        let cursor = Desktop.cursor();
+        let places = wanted(self.height);
+        let mut all = places.iter();
+        let here = all.find(|place| cursor.is_some_and(|point| holds(place.bounds, point)));
+        let Some(place) = here.or(places.first()) else {
+            return;
+        };
+        let open = self.panel.anchor();
+        let button = app.control(&place.monitor);
+        if open.is_some_and(|(_, id)| id == button) {
+            self.panel.close();
+            return;
+        }
+        let mut strips = self.strips.iter_mut();
+        let strip = strips.find(|strip| strip.place.monitor == place.monitor);
+        let mut before = Desktop.foreground().filter(|id| !is_ours(*id));
+        let mut top = place.bounds.y;
+        let mut anchor = None;
+        if let Some(strip) = strip {
+            strip.remember_focus();
+            before = strip.before;
+            top = look(&strip.view).origin.1 + strip.place.height;
+            anchor = strip.anchor(button, self.panel_width);
+        }
+        // Without its button, in the corner where it would be.
+        let anchor = anchor.unwrap_or(Anchor {
+            strip: 0,
+            id: button,
+            point: (place.bounds.right(), top),
+            bounds: place.bounds,
+            most: place
+                .scale
+                .min(place.bounds.width as f32 / self.panel_width),
+            scale: place.scale,
+            width: self.panel_width,
+        });
+        self.panel.open(app, &self.painter, anchor, before, true);
+    }
+}
+
+/// Whether a window belongs to the bar or to anything that opens from it.
+fn is_ours(id: WindowId) -> bool {
+    VIEWS.with_borrow(|views| views.contains_key(&id.0))
 }
 
 /// What the user did to a button of a bar.
@@ -349,6 +401,7 @@ enum Woken {
     Changed,
     Launcher,
     Settings,
+    Control,
     Minute,
     Message,
 }
@@ -359,12 +412,14 @@ fn wait(signals: &Signals, engine: &Process, clock: bool) -> io::Result<Woken> {
     const CHANGED: u32 = WAIT_OBJECT_0 + 1;
     const LAUNCHER: u32 = WAIT_OBJECT_0 + 2;
     const SETTINGS: u32 = WAIT_OBJECT_0 + 3;
-    const MESSAGE: u32 = WAIT_OBJECT_0 + 4;
+    const CONTROL: u32 = WAIT_OBJECT_0 + 4;
+    const MESSAGE: u32 = WAIT_OBJECT_0 + 5;
     let handles = [
         engine.handle(),
         signals.changed.handle(),
         signals.launcher.handle(),
         signals.settings.handle(),
+        signals.control.handle(),
     ];
     // Every time zone in use differs from this clock in whole minutes.
     let now = SystemTime::now().duration_since(UNIX_EPOCH);
@@ -390,6 +445,7 @@ fn wait(signals: &Signals, engine: &Process, clock: bool) -> io::Result<Woken> {
         CHANGED => Ok(Woken::Changed),
         LAUNCHER => Ok(Woken::Launcher),
         SETTINGS => Ok(Woken::Settings),
+        CONTROL => Ok(Woken::Control),
         MESSAGE => Ok(Woken::Message),
         WAIT_FAILED => Err(io::Error::last_os_error()),
         _ => Ok(Woken::Minute),
@@ -531,6 +587,26 @@ impl OpenStrip {
         })
     }
 
+    /// Where a panel hangs from a button, if it is in sight.
+    fn anchor(&self, id: u32, width: f32) -> Option<Anchor> {
+        let area = self.scene.as_ref()?.element(id)?.area;
+        let scale = self.place.scale;
+        let (x, y) = look(&self.view).origin;
+        let most = scale.min(self.place.bounds.width as f32 / width);
+        Some(Anchor {
+            strip: self.window as isize,
+            id,
+            point: (
+                x + ((area.left + area.width / 2.0) * scale) as i32,
+                y + self.place.height,
+            ),
+            bounds: self.place.bounds,
+            most,
+            scale: most,
+            width,
+        })
+    }
+
     fn tell_shell(&self, message: u32, data: &mut APPBARDATA) {
         data.cbSize = size_of::<APPBARDATA>() as u32;
         data.hWnd = self.window;
@@ -661,7 +737,7 @@ impl OpenStrip {
         let Some(current) = Desktop.foreground() else {
             return;
         };
-        if !VIEWS.with_borrow(|views| views.contains_key(&current.0)) {
+        if !is_ours(current) {
             self.before = Some(current);
         }
     }

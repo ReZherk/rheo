@@ -187,6 +187,7 @@ impl Default for Bar {
                 BarModule::Bluetooth,
                 BarModule::Volume,
                 BarModule::Battery,
+                BarModule::Control,
                 BarModule::Clock,
             ],
         }

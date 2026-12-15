@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::Duration;
 
-use rheo_core::{Bluetooth, Computer, Link, Load, Media, Network, Order, Volume};
+use rheo_core::{Bluetooth, Brightness, Computer, Link, Load, Media, Network, Order, Volume};
 use windows::Devices::Bluetooth::{BluetoothConnectionStatus, BluetoothDevice, BluetoothLEDevice};
 use windows::Devices::Enumeration::DeviceInformation;
 use windows::Devices::Radios::{Radio, RadioAccessStatus, RadioKind, RadioState};
@@ -23,7 +23,7 @@ use windows::Win32::Media::Audio::Endpoints::{
     IAudioEndpointVolume, IAudioEndpointVolumeCallback, IAudioEndpointVolumeCallback_Impl,
 };
 use windows::Win32::Media::Audio::{
-    AUDIO_VOLUME_NOTIFICATION_DATA, DEVICE_STATE, EDataFlow, ERole, IMMDeviceEnumerator,
+    AUDIO_VOLUME_NOTIFICATION_DATA, DEVICE_STATE, EDataFlow, ERole, IMMDevice, IMMDeviceEnumerator,
     IMMNotificationClient, IMMNotificationClient_Impl, MMDeviceEnumerator, eMultimedia, eRender,
 };
 use windows::Win32::System::Com::{CLSCTX_ALL, CoCreateInstance};
@@ -33,10 +33,15 @@ use windows_sys::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUn
 use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
 use windows_sys::Win32::System::Threading::GetSystemTimes;
 
+use crate::brightness::{Backlight, BrightnessNotice};
+use crate::mixer::Mixer;
+
 /// Changes come in bursts, and one look is enough for all of them.
 const GATHER: Duration = Duration::from_millis(30);
 /// The work of the computer is the only thing that Windows does not announce.
 const LOAD_EVERY: Duration = Duration::from_secs(3);
+/// Its first measure needs two looks, and somebody may be waiting for it.
+const FIRST_LOAD: Duration = Duration::from_millis(500);
 
 /// Parts of the computer to follow.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -48,6 +53,25 @@ pub struct Parts {
     pub media: bool,
     /// Has to be measured every few seconds.
     pub load: bool,
+    pub brightness: bool,
+    /// Volume of each application.
+    pub apps: bool,
+}
+
+impl Parts {
+    /// These ones, except for those in `other`.
+    #[must_use]
+    pub fn without(self, other: Self) -> Self {
+        Self {
+            volume: self.volume && !other.volume,
+            network: self.network && !other.network,
+            bluetooth: self.bluetooth && !other.bluetooth,
+            media: self.media && !other.media,
+            load: self.load && !other.load,
+            brightness: self.brightness && !other.brightness,
+            apps: self.apps && !other.apps,
+        }
+    }
 }
 
 enum Message {
@@ -59,6 +83,11 @@ enum Message {
     /// Another application is the one that plays.
     Session,
     Media,
+    Brightness,
+    /// An application started or stopped using the speakers.
+    Apps,
+    /// An application has another volume.
+    AppVolume,
     /// Somebody is looking: read what is not announced.
     Look,
     Do(Order),
@@ -168,6 +197,8 @@ struct Watcher {
     radio: Option<(Radio, i64)>,
     sessions: Option<(Sessions, i64)>,
     session: Option<(Session, [i64; 2])>,
+    backlight: Option<(Backlight, Option<BrightnessNotice>)>,
+    mixer: Option<Mixer>,
     /// Idle and total time of the processor when it was last measured.
     times: Option<(u64, u64)>,
 }
@@ -184,13 +215,15 @@ impl Watcher {
             radio: None,
             sessions: None,
             session: None,
+            backlight: None,
+            mixer: None,
             times: None,
         }
     }
 
     fn follow(mut self, inbox: &Receiver<Message>, publish: &dyn Fn(Computer)) {
         // What cannot be followed is not shown, and the rest still works.
-        if self.parts.volume {
+        if self.parts.volume || self.parts.apps {
             self.devices = self.follow_devices().ok();
             self.handle(Message::Device);
         }
@@ -211,6 +244,17 @@ impl Watcher {
             self.measure();
         }
         publish(self.computer.clone());
+        if self.parts.brightness {
+            self.backlight = Backlight::open().ok().map(|backlight| {
+                let sender = self.messages.clone();
+                let notice = BrightnessNotice::start(move || {
+                    let _ = sender.send(Message::Brightness);
+                });
+                (backlight, notice)
+            });
+            self.handle(Message::Brightness);
+            publish(self.computer.clone());
+        }
         // The slowest, and the least urgent.
         if self.parts.bluetooth {
             self.radio = self.follow_radio().ok();
@@ -223,7 +267,10 @@ impl Watcher {
                 publish(self.computer.clone());
             }
             let first = if self.parts.load {
-                inbox.recv_timeout(LOAD_EVERY)
+                inbox.recv_timeout(match self.computer.load {
+                    Some(_) => LOAD_EVERY,
+                    None => FIRST_LOAD,
+                })
             } else {
                 inbox.recv().map_err(|_| RecvTimeoutError::Disconnected)
             };
@@ -260,13 +307,30 @@ impl Watcher {
         }
     }
 
-    fn follow_speakers(&self) -> Result<(IAudioEndpointVolume, IAudioEndpointVolumeCallback)> {
+    /// The speakers or headphones in use.
+    fn device(&self) -> Result<IMMDevice> {
         let (devices, _) = self.devices.as_ref().ok_or_else(missing)?;
+        // SAFETY: a COM call with plain arguments.
+        unsafe { devices.GetDefaultAudioEndpoint(eRender, eMultimedia) }
+    }
+
+    fn follow_apps(&self) -> Result<Mixer> {
+        let sender = self.messages.clone();
+        Mixer::open(&self.device()?, move |list| {
+            let message = if list {
+                Message::Apps
+            } else {
+                Message::AppVolume
+            };
+            let _ = sender.send(message);
+        })
+    }
+
+    fn follow_speakers(&self) -> Result<(IAudioEndpointVolume, IAudioEndpointVolumeCallback)> {
         let callback: IAudioEndpointVolumeCallback = VolumeChanged(self.messages.clone()).into();
         // SAFETY: as above; `leave_speakers` ends the registration.
         unsafe {
-            let device = devices.GetDefaultAudioEndpoint(eRender, eMultimedia)?;
-            let speakers: IAudioEndpointVolume = device.Activate(CLSCTX_ALL, None)?;
+            let speakers: IAudioEndpointVolume = self.device()?.Activate(CLSCTX_ALL, None)?;
             speakers.RegisterControlChangeNotify(&callback)?;
             Ok((speakers, callback))
         }
@@ -332,8 +396,14 @@ impl Watcher {
         match message {
             Message::Device => {
                 self.leave_speakers();
-                self.speakers = self.follow_speakers().ok();
-                self.handle(Message::Volume);
+                if self.parts.volume {
+                    self.speakers = self.follow_speakers().ok();
+                    self.handle(Message::Volume);
+                }
+                if self.parts.apps {
+                    self.mixer = self.follow_apps().ok();
+                    self.show_apps();
+                }
             }
             Message::Volume => {
                 let speakers = self.speakers.as_ref();
@@ -360,6 +430,19 @@ impl Watcher {
                 let session = self.session.as_ref();
                 self.computer.media = session.and_then(|(it, _)| media(it).ok());
             }
+            Message::Brightness => {
+                let backlight = self.backlight.as_ref();
+                let percent = backlight.and_then(|(it, _)| it.read().ok());
+                let state = percent.map_or(Brightness::Fixed, Brightness::Percent);
+                self.computer.brightness = Some(state);
+            }
+            Message::Apps => {
+                if let Some(mixer) = &mut self.mixer {
+                    let _ = mixer.list();
+                }
+                self.show_apps();
+            }
+            Message::AppVolume => self.show_apps(),
             Message::Look => {
                 if self.parts.network {
                     self.handle(Message::Network);
@@ -373,6 +456,11 @@ impl Watcher {
             Message::Do(order) => drop(self.obey(order)),
             Message::Stop => {}
         }
+    }
+
+    fn show_apps(&mut self) {
+        let apps = self.mixer.as_ref().map(Mixer::state);
+        self.computer.apps = Some(apps.unwrap_or_default());
     }
 
     fn obey(&mut self, order: Order) -> Result<()> {
@@ -395,6 +483,20 @@ impl Watcher {
             Order::Mute(muted) => unsafe {
                 speakers.ok_or_else(missing)?.SetMute(muted, nobody)?;
             },
+            Order::AppVolume(id, percent) => {
+                self.mixer.as_ref().ok_or_else(missing)?.set(id, percent)?;
+                self.show_apps();
+            }
+            Order::AppMute(id, muted) => {
+                self.mixer.as_ref().ok_or_else(missing)?.mute(id, muted)?;
+                self.show_apps();
+            }
+            Order::Brightness(percent) => {
+                let (backlight, _) = self.backlight.as_ref().ok_or_else(missing)?;
+                backlight.set(percent)?;
+                // The screen takes a moment to get there.
+                self.computer.brightness = Some(Brightness::Percent(percent.min(100)));
+            }
             Order::Bluetooth(on) => {
                 let (radio, _) = self.radio.as_ref().ok_or_else(missing)?;
                 let state = if on { RadioState::On } else { RadioState::Off };
@@ -421,7 +523,10 @@ impl Watcher {
         let Some((idle, total)) = processor_times() else {
             return;
         };
-        let (idle_before, total_before) = self.times.replace((idle, total)).unwrap_or_default();
+        let Some((idle_before, total_before)) = self.times.replace((idle, total)) else {
+            // Since Windows started, which is not what anybody wants to know.
+            return;
+        };
         let processor = busy(
             idle.saturating_sub(idle_before),
             total.saturating_sub(total_before),
@@ -456,9 +561,12 @@ fn gather(messages: Vec<Message>) -> Vec<Message> {
     let mut kept: Vec<Message> = Vec::new();
     for message in messages {
         let same = |other: &Message| match (other, &message) {
-            (Message::Do(a), Message::Do(b)) => {
-                matches!((a, b), (Order::Volume(_), Order::Volume(_)))
-            }
+            (Message::Do(a), Message::Do(b)) => match (a, b) {
+                (Order::Volume(_), Order::Volume(_))
+                | (Order::Brightness(_), Order::Brightness(_)) => true,
+                (Order::AppVolume(a, _), Order::AppVolume(b, _)) => a == b,
+                _ => false,
+            },
             (a, b) => std::mem::discriminant(a) == std::mem::discriminant(b),
         };
         // Only if it was the last one, so that the order is kept.
@@ -579,6 +687,9 @@ mod tests {
             Message::Do(Order::Next),
             Message::Volume,
             Message::Volume,
+            Message::Do(Order::AppVolume(1, 5)),
+            Message::Do(Order::AppVolume(2, 5)),
+            Message::Do(Order::AppVolume(2, 6)),
             Message::Do(Order::Volume(30)),
         ];
         let kept: Vec<_> = gather(all)
@@ -590,7 +701,17 @@ mod tests {
             .collect();
         let (twenty, thirty) = (Order::Volume(20), Order::Volume(30));
         let next = Some(Order::Next);
-        assert_eq!(kept, [Some(twenty), next, next, None, Some(thirty)]);
+        let apps = [(1, 5), (2, 6)].map(|(id, percent)| Some(Order::AppVolume(id, percent)));
+        let expected = [
+            Some(twenty),
+            next,
+            next,
+            None,
+            apps[0],
+            apps[1],
+            Some(thirty),
+        ];
+        assert_eq!(kept, expected);
     }
 
     #[test]
@@ -608,16 +729,24 @@ mod tests {
             bluetooth: true,
             media: true,
             load: true,
+            brightness: true,
+            apps: true,
         };
         let watch = ComputerWatch::start(parts, move || {
             let _ = sender.send(());
         })
         .unwrap();
-        inbox.recv_timeout(Duration::from_secs(20)).unwrap();
-        let state = watch.state();
-        assert!(state.load.is_some_and(|load| load.memory > 0));
-        // Also without a connection.
-        assert!(state.network.is_some());
+        let complete = |state: &Computer| {
+            // Also without a connection, sound or a screen that allows it.
+            state.network.is_some() && state.apps.is_some() && state.brightness.is_some()
+        };
+        loop {
+            inbox.recv_timeout(Duration::from_secs(20)).unwrap();
+            let state = watch.state();
+            if complete(&state) && state.load.is_some_and(|load| load.memory > 0) {
+                break;
+            }
+        }
         drop(watch);
         // The sender is gone with the thread.
         while inbox.recv_timeout(Duration::from_secs(20)).is_ok() {}

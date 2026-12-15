@@ -12,7 +12,9 @@ mod window;
 mod workspace;
 
 pub use classify::{Disposition, FloatReason, IgnoreReason, Rules};
-pub use computer::{Bluetooth, Computer, Link, Load, Media, Network, Order, Volume};
+pub use computer::{
+    AppVolume, Bluetooth, Brightness, Computer, Link, Load, Media, Network, Order, Volume,
+};
 pub use engine::{Engine, Mode, Platform, PlatformEvent};
 pub use geometry::{Monitor, MonitorId};
 pub use rheo_layout::{Axis, Direction, Layout, Rect};

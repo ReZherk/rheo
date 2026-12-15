@@ -176,6 +176,19 @@ pub fn commands<S: AsRef<str>>(layouts: &[S]) -> Vec<Command> {
         Request::Reload,
     );
     add(
+        "Centro de control",
+        "Control center",
+        &[
+            "volumen",
+            "brillo",
+            "ajustes rápidos",
+            "volume",
+            "brightness",
+            "quick settings",
+        ],
+        Request::Control,
+    );
+    add(
         "Ajustes de Rheo",
         "Rheo settings",
         &[
@@ -289,6 +302,7 @@ mod tests {
             | Request::ToggleMaximized
             | Request::Close
             | Request::FocusBar
+            | Request::Control
             | Request::Settings
             | Request::Stop => 1,
             Request::Tiling { .. } | Request::Keyboard { .. } | Request::Bar { .. } | Request::CycleWorkspace { .. } => 2,
@@ -316,7 +330,7 @@ mod tests {
         }
         assert_eq!(
             all.len(),
-            11 + 4 * 2 + 3 * 4 + 2 * 9 + 2 * Layout::ALL.len()
+            12 + 4 * 2 + 3 * 4 + 2 * 9 + 2 * Layout::ALL.len()
         );
     }
 

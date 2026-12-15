@@ -94,13 +94,19 @@ Un panel se cierra con Escape, con un clic fuera o con el mismo botón.
 
 Con los atajos encendidos, SUPER+Shift+B lleva el teclado a la barra: flechas para moverte, Enter para activar, tecla Menú para el clic derecho y Escape para volver.
 
-Para tenerla siempre al arrancar Rheo, en `config.toml`:
+### Centro de control
+
+El símbolo de los deslizadores, junto a la fecha, reúne lo que se cambia a menudo: red, Bluetooth, tiling, atajos, pausa, volumen general y de cada aplicación, brillo, lo que suena y tema. Con los atajos encendidos se abre con **SUPER+A**; también con `rheoctl control` o desde el lanzador, aunque no haya barra.
+
+El brillo solo funciona con la pantalla del portátil: Windows no ofrece el de los monitores externos. «No molestar», «Pantallas» y «Energía» abren Configuración.
+
+Para tener la barra siempre al arrancar Rheo, en `config.toml`:
 
 ```toml
 [bar]
 enabled = true
 # Lo que se ve a la derecha, en orden. También existe "performance".
-modules = ["media", "layout", "network", "volume", "battery", "clock"]
+modules = ["media", "layout", "network", "volume", "battery", "control", "clock"]
 
 [workspaces.2]
 name = "Web"
@@ -161,6 +167,7 @@ rheoctl keys         # lista completa
 | SUPER+V | Sacar del mosaico, o volver | SUPER+Shift+P | Pausar Rheo |
 | SUPER+Espacio | Lanzador | | |
 | SUPER+T | Siguiente layout | SUPER+Shift+B | Usar la barra con el teclado |
+| SUPER+A | Centro de control | | |
 | | | **Ctrl+Alt+Win+P** | **Pausar o reanudar, siempre** |
 
 Los demás atajos de Windows siguen igual, y todos vuelven al pausar, parar o cerrarse Rheo. Mientras está en pausa, SUPER+Shift+P no existe: reanuda con Ctrl+Alt+Win+P o `rheoctl resume`.

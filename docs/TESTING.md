@@ -42,6 +42,7 @@ Repetir antes de publicar una versión; anotar el resultado en [PROJECT_STATUS.m
 - [ ] Lanzador con Narrador, con tildes y `ñ`, y con un método de entrada.
 - [ ] Barra con Narrador: lee cada botón y avisa al mover el foco.
 - [ ] Panel de sonido: arrastrar el deslizador, rueda sobre el altavoz, silenciar, y cambiar de auriculares a altavoces con el panel abierto.
+- [ ] Centro de control: SUPER+A en cada monitor, con barra y sin ella; volumen de una aplicación; brillo con el deslizador y con las teclas del portátil; tema; ir a un panel y volver.
 - [ ] Panel de Bluetooth: apagar y encender; que aparezca un dispositivo al conectarlo.
 - [ ] Multimedia con Spotify y con el navegador: título, pausar, anterior y siguiente.
 - [ ] Red con Wi-Fi, con cable y sin conexión.

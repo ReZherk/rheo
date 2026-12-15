@@ -6,6 +6,7 @@
 #![allow(unsafe_code)]
 
 mod apps;
+mod brightness;
 mod computer;
 mod desktop;
 mod events;
@@ -13,6 +14,7 @@ mod files;
 mod icons;
 mod keyboard;
 mod launch;
+mod mixer;
 mod pipe;
 mod placement;
 mod process;
