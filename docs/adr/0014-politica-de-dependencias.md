@@ -27,6 +27,7 @@ Dependencias directas admitidas:
 | `serde_json` | IPC |
 | `tracing`, `tracing-subscriber` | Registro estructurado, con las funciones mínimas |
 | `windows-sys` | Win32 |
+| `windows` | COM, que `windows-sys` no ofrece ([ADR 0002](0002-apis-publicas-de-windows.md)). Solo en `rheo-windows` y con las funciones imprescindibles. La primera necesidad es listar las aplicaciones instaladas |
 
 Todo lo demás se escribe si es pequeño (argumentos de la CLI, rotación del registro, errores). Una dependencia nueva exige justificarla aquí o en otro ADR, desactivar sus funciones innecesarias y medir. `cargo-deny` comprueba vulnerabilidades, licencias, duplicados y origen.
 

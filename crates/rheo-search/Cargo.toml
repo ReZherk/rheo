@@ -1,0 +1,17 @@
+[package]
+name = "rheo-search"
+description = "Finds entries by what the user types, and the Rheo commands to find"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+rheo-ipc.workspace = true
+
+[dev-dependencies]
+rheo-layout.workspace = true
+rheo-windows.workspace = true

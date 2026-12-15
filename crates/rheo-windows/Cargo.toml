@@ -13,6 +13,14 @@ workspace = true
 rheo-core.workspace = true
 rheo-input.workspace = true
 
+# For COM, which `windows-sys` only declares as raw pointers.
+[dependencies.windows]
+workspace = true
+features = [
+  "Win32_System_Com",
+  "Win32_UI_Shell",
+]
+
 [dependencies.windows-sys]
 workspace = true
 features = [

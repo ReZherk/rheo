@@ -5,6 +5,7 @@
 
 #![allow(unsafe_code)]
 
+mod apps;
 mod desktop;
 mod events;
 mod keyboard;
@@ -14,6 +15,7 @@ mod placement;
 mod process;
 mod system;
 
+pub use apps::{App, installed_apps};
 pub use desktop::Desktop;
 pub use events::{EventSource, SourceEvent};
 pub use keyboard::{Keyboard, KeyboardRelease};

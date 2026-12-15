@@ -7,6 +7,7 @@
 | [rheo-input](rheo-input.md) | Decidir qué teclas forman un atajo y cuáles pasan intactas. |
 | [rheo-config](rheo-config.md) | Definir qué se puede configurar y dónde están los archivos. |
 | [rheo-ipc](rheo-ipc.md) | Definir el contrato entre el motor y sus clientes. |
+| [rheo-search](rheo-search.md) | Encontrar aplicaciones y comandos con lo que el usuario lleva escrito. |
 | [rheo-recovery](rheo-recovery.md) | Que Rheo siempre pueda arrancar en un estado utilizable. |
 | [rheo-windows](rheo-windows.md) | Ser el único punto de contacto con Win32, con una interfaz segura. |
 | [rheo](rheo.md) | El motor residente: une los crates y mantiene el proceso vivo. |

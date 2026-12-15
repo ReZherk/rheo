@@ -16,12 +16,14 @@ rheo-ipc = { path = "crates/rheo-ipc" }
 rheo-input = { path = "crates/rheo-input" }
 rheo-windows = { path = "crates/rheo-windows" }
 rheo-recovery = { path = "crates/rheo-recovery" }
+rheo-search = { path = "crates/rheo-search" }
 
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1"
 toml = "1.2"
 tracing = { version = "0.1.45", default-features = false, features = ["std"] }
 tracing-subscriber = { version = "0.3.24", default-features = false, features = ["fmt", "std"] }
+windows = { version = "0.101", default-features = false, features = ["std"] }
 windows-sys = "0.101"
 
 [workspace.lints.rust]

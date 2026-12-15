@@ -56,6 +56,15 @@ Versión mínima: Windows 11, build 22000. No se ha probado en otras builds, en 
 
 Consecuencias en el [ADR 0009](adr/0009-estrategia-de-workspaces.md) y el [ADR 0018](adr/0018-workspaces-y-watchdog.md).
 
+## Aplicaciones instaladas
+
+| Hecho | Origen | Consecuencia |
+|---|---|---|
+| La carpeta [`AppsFolder`](https://learn.microsoft.com/windows/win32/shell/knownfolderid) contiene las aplicaciones clásicas y las de la Store, con su nombre en el idioma del usuario | Comprobado | Una sola fuente para el lanzador |
+| `shell:AppsFolder\<identificador>` designa cada una de ellas | Comprobado: los 166 destinos del equipo se resuelven al mismo nombre | Es lo que recibe `launch`; abrirlos de verdad está por verificar |
+| El identificador no siempre es un AppUserModelID con `!`: también hay rutas y direcciones | Comprobado | Se trata como texto opaco |
+| Enumerar la carpeta cuesta más de medio segundo, también al repetirlo y con `IShellFolder` | Comprobado | Se lista en segundo plano y se conserva el resultado |
+
 ## Barra y shell
 
 | Hecho | Origen | Consecuencia |
