@@ -47,8 +47,14 @@ Versión mínima: Windows 11, build 22000. No se ha probado en otras builds, en 
 |---|---|
 | `DWMWA_CLOAK` sobre una ventana de otro proceso devuelve `E_ACCESSDENIED` (0x80070005) | Comprobado |
 | `IVirtualDesktopManager` solo consulta el escritorio de una ventana y la mueve; no crea, enumera ni cambia escritorios, y Microsoft desaconseja cambiar al usuario automáticamente | [Documentado](https://learn.microsoft.com/windows/win32/api/shobjidl_core/nn-shobjidl_core-ivirtualdesktopmanager) |
+| `SW_HIDE` y `SW_SHOWNA` funcionan sobre ventanas ajenas, conservan posición, maximizado y minimizado, y mostrar no activa | Comprobado |
+| Una ventana oculta se puede mover; si queda fuera de los monitores, sigue fuera al mostrarla | Comprobado. Al mostrar, Rheo la acerca |
+| Una ventana situada fuera de los monitores que se maximiza reaparece en uno de ellos | Comprobado |
+| Una ventana maximizada ignora `SetWindowPlacement` hacia otro monitor si no deja antes de estarlo | Comprobado |
+| Terminar el árbol de procesos no alcanza a un proceso cuyo padre ya terminó | Comprobado con `taskkill /T` |
+| Si Windows recoloca las ventanas ocultas al perder un monitor | Por verificar; no se depende de ello |
 
-Consecuencias en [ADR 0009](adr/0009-estrategia-de-workspaces.md).
+Consecuencias en el [ADR 0009](adr/0009-estrategia-de-workspaces.md) y el [ADR 0018](adr/0018-workspaces-y-watchdog.md).
 
 ## Barra y shell
 

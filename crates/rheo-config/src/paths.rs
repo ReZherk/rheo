@@ -10,8 +10,10 @@ pub struct Paths {
     pub last_good: PathBuf,
     /// Run journal used to detect crash loops.
     pub journal: PathBuf,
-    /// Original position of the windows that Rheo has moved.
+    /// Original position of the windows that Rheo has moved, and those it hides.
     pub windows: PathBuf,
+    /// Workspace of each window and monitor, for the next run.
+    pub workspaces: PathBuf,
     /// Engine log.
     pub log: PathBuf,
     /// Set when `RHEO_HOME` isolates this instance from the user's real one.
@@ -48,6 +50,7 @@ impl Paths {
             last_good: state_dir.join("config.last-good.toml"),
             journal: state_dir.join("journal.toml"),
             windows: state_dir.join("windows.toml"),
+            workspaces: state_dir.join("workspaces.toml"),
             log: state_dir.join("logs").join("rheo.log"),
             isolated_home,
         }

@@ -35,10 +35,12 @@ cargo run -p rheoctl -- windows
 | `%APPDATA%\Rheo\config.toml` | Configuración del usuario, opcional |
 | `%LOCALAPPDATA%\Rheo\config.last-good.toml` | Última configuración válida |
 | `%LOCALAPPDATA%\Rheo\journal.toml` | Historial de arranques |
-| `%LOCALAPPDATA%\Rheo\windows.toml` | Posición original de las ventanas movidas; solo existe mientras las hay |
+| `%LOCALAPPDATA%\Rheo\windows.toml` | Posición original de las ventanas movidas y lista de las ocultas; solo existe mientras las hay |
+| `%LOCALAPPDATA%\Rheo\workspaces.toml` | Workspace de cada monitor y ventana, para el siguiente arranque |
 | `%LOCALAPPDATA%\Rheo\logs\rheo.log` | Registro; rota a 1 MiB y conserva uno anterior |
 
 ## Problemas frecuentes
 
 - **`cargo build` no puede reemplazar `rheo.exe`:** el motor sigue en marcha. `rheoctl stop`.
+- **`cannot hide windows safely`:** falta `rheo-watchdog.exe` junto a `rheo.exe`; `cargo build -p rheo` crea los dos.
 - **`already running`:** hay otro motor en la sesión con el mismo `RHEO_HOME`.

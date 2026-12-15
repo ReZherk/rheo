@@ -8,6 +8,8 @@
     clippy::panic
 )]
 
+pub mod windows;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -120,4 +122,27 @@ pub fn press(chord: &str) -> bool {
         "seen" => false,
         other => panic!("unexpected output: {other:?}"),
     }
+}
+
+/// Copies the engine and its watchdog to `home`, to run below the usual
+/// integrity level. Returns the engine.
+pub fn low_integrity(home: &Home) -> PathBuf {
+    let label = |path: &Path, level: &str| {
+        let mut icacls = Command::new("icacls");
+        icacls
+            .arg(path)
+            .args(["/setintegritylevel", level])
+            .stdout(Stdio::null());
+        assert!(icacls.status().unwrap().success());
+    };
+    label(&home.0, "(OI)(CI)L");
+    for original in [
+        env!("CARGO_BIN_EXE_rheo-watchdog"),
+        env!("CARGO_BIN_EXE_rheo"),
+    ] {
+        let copy = home.0.join(Path::new(original).file_name().unwrap());
+        fs::copy(original, &copy).unwrap();
+        label(&copy, "L");
+    }
+    home.0.join("rheo.exe")
 }

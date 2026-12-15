@@ -16,7 +16,7 @@ No lee ni escribe archivos de configuración: recibe texto. De eso se encarga [r
 
 ## Arquitectura interna
 
-`lib` (esquema y validación), `keyboard` (atajos predeterminados y acciones) y `paths` (ubicaciones y `RHEO_HOME`).
+`lib` (esquema y validación), `keyboard` (atajos predeterminados y acciones), `workspaces` y `paths` (ubicaciones y `RHEO_HOME`).
 
 ## Dependencias
 
@@ -24,7 +24,7 @@ No lee ni escribe archivos de configuración: recibe texto. De eso se encarga [r
 
 ## Interfaz pública
 
-`Config::parse`, `Config` y sus secciones, `Action`, `Binding`, `ConfigError`, `Paths`, `SCHEMA_VERSION`.
+`Config::parse`, `Config` y sus secciones, `Workspace`, `Action`, `Binding`, `ConfigError`, `Paths`, `SCHEMA_VERSION`.
 
 ## Eventos
 
@@ -60,4 +60,4 @@ El archivo es del usuario y no contiene secretos.
 
 ## Estado y limitaciones
 
-Solo hay versión 1, sin migraciones. `log.level` requiere reiniciar.
+Solo hay versión 1, sin migraciones. `log.level` requiere reiniciar. Los workspaces no admiten icono, fondo ni perfil hasta que exista quien los use.

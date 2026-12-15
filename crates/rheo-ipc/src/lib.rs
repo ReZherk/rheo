@@ -64,6 +64,23 @@ pub enum Request {
     ToggleMaximized,
     /// Ask the focused window to close.
     Close,
+    /// Every workspace.
+    Workspaces,
+    /// Go to a workspace.
+    ShowWorkspace {
+        /// Its number, from 1.
+        number: u8,
+    },
+    /// Go to the next workspace with windows out of sight.
+    CycleWorkspace {
+        /// To the next one instead of the previous one.
+        forward: bool,
+    },
+    /// Send the focused window to a workspace.
+    MoveToWorkspace {
+        /// Its number, from 1.
+        number: u8,
+    },
     /// Start or stop using the shortcuts.
     Keyboard {
         /// Whether to use them.
@@ -90,6 +107,7 @@ impl Request {
             "off" => Some(false),
             _ => None,
         };
+        let workspace = |name: &str| name.parse().ok().filter(|number| (1..=9).contains(number));
         Some(match *words {
             ["status"] => Self::Status,
             ["windows"] => Self::Windows,
@@ -131,6 +149,15 @@ impl Request {
                     _ => return None,
                 },
             },
+            ["workspace", "list"] => Self::Workspaces,
+            ["workspace", "next"] => Self::CycleWorkspace { forward: true },
+            ["workspace", "previous"] => Self::CycleWorkspace { forward: false },
+            ["workspace", "move", number] => Self::MoveToWorkspace {
+                number: workspace(number)?,
+            },
+            ["workspace", number] => Self::ShowWorkspace {
+                number: workspace(number)?,
+            },
             ["float"] => Self::ToggleFloating,
             ["maximize"] => Self::ToggleMaximized,
             ["close"] => Self::Close,
@@ -138,11 +165,27 @@ impl Request {
         })
     }
 
+    /// Whether it may change which window has the focus.
+    pub fn moves_focus(&self) -> bool {
+        matches!(
+            self,
+            Self::Focus { .. }
+                | Self::ShowWorkspace { .. }
+                | Self::CycleWorkspace { .. }
+                | Self::MoveToWorkspace { .. }
+        )
+    }
+
     /// Whether it does something, rather than ask.
     pub fn is_action(&self) -> bool {
         !matches!(
             self,
-            Self::Status | Self::Windows | Self::Monitors | Self::Layouts | Self::Keys
+            Self::Status
+                | Self::Windows
+                | Self::Monitors
+                | Self::Layouts
+                | Self::Keys
+                | Self::Workspaces
         )
     }
 }
@@ -199,6 +242,11 @@ pub enum Response {
         /// Every layout.
         available: Vec<String>,
     },
+    /// Answer to [`Request::Workspaces`].
+    Workspaces {
+        /// Every workspace, in order.
+        workspaces: Vec<Workspace>,
+    },
     /// Answer to [`Request::Keys`].
     Keys {
         /// The shortcuts are in use.
@@ -223,6 +271,8 @@ pub struct Status {
     pub tiling: bool,
     /// Layout of the monitor in use, also when tiling is off.
     pub layout: String,
+    /// Number of the workspace in use.
+    pub workspace: u8,
     /// Shortcuts are in use.
     pub keyboard: bool,
     /// Started with default settings after repeated failures.
@@ -256,7 +306,7 @@ pub struct Rect {
     pub height: i32,
 }
 
-/// A visible window. Titles are never sent.
+/// A window that is visible, or that Rheo is hiding. Titles are never sent.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Window {
     /// Window handle value.
@@ -271,8 +321,31 @@ pub struct Window {
     pub monitor: String,
     /// `tile`, `float:<reason>` or `ignore:<reason>`.
     pub disposition: String,
+    /// Workspace it belongs to, if Rheo manages it.
+    pub workspace: Option<u8>,
+    /// Out of sight, because its workspace is.
+    pub hidden: bool,
     /// Has the foreground.
     pub focused: bool,
+}
+
+/// A workspace.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Workspace {
+    /// Number, from 1.
+    pub number: u8,
+    /// Name from the configuration, or empty.
+    pub name: String,
+    /// Monitor that shows it, or that last did.
+    pub monitor: Option<String>,
+    /// Some monitor is showing it.
+    pub visible: bool,
+    /// It is the one in use.
+    pub current: bool,
+    /// Windows in it.
+    pub windows: usize,
+    /// Its layout, also when tiling is off.
+    pub layout: String,
 }
 
 /// A connected display.
@@ -290,6 +363,8 @@ pub struct Monitor {
     pub primary: bool,
     /// Layout, also when tiling is off.
     pub layout: String,
+    /// Workspace on it.
+    pub workspace: Option<u8>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -346,6 +421,27 @@ mod tests {
     fn other_versions_are_refused_even_with_unknown_contents() {
         let error = decode::<Request>(b"{\"version\":9,\"body\":{\"type\":\"new\"}}").unwrap_err();
         assert!(error.contains("version mismatch"), "{error}");
+    }
+
+    #[test]
+    fn workspaces_go_from_one_to_nine() {
+        let parse = |text: &str| Request::from_words(&text.split(' ').collect::<Vec<_>>());
+        assert_eq!(
+            parse("workspace 9"),
+            Some(Request::ShowWorkspace { number: 9 })
+        );
+        assert_eq!(
+            parse("workspace move 1"),
+            Some(Request::MoveToWorkspace { number: 1 })
+        );
+        for wrong in [
+            "workspace 0",
+            "workspace 10",
+            "workspace move",
+            "workspace x",
+        ] {
+            assert_eq!(parse(wrong), None, "{wrong}");
+        }
     }
 
     #[test]

@@ -6,16 +6,18 @@ Aspiraciones, no garantías.
 
 | Métrica | Objetivo | Medido (2026-12-15) |
 |---|---|---|
-| Memoria del motor | < 20 MB | 1,6 MB privada · 9,9 MB working set |
-| Memoria del entorno residente completo | < 80 MB | No aplica: solo existe el motor |
+| Memoria del motor | < 20 MB | 1,6 MB privada · 10 MB working set |
+| Memoria del entorno residente completo | < 80 MB | Motor más vigilante, si se usan workspaces: 2,7 MB privada |
 | CPU en reposo | ≈ 0 % | Entre 0 y 16 ms de CPU en 60 s (0,03 %), el límite de la medida |
-| Inicio del motor | < 500 ms | 15 ms mediana · 19 ms máximo (10 arranques) |
+| Inicio del motor | < 500 ms | 14 ms mediana · 15 ms máximo (10 arranques) |
 | Cálculo de layouts | < 16 ms | ≈ 0,11 ms el más lento (`bsp`), con 100 ventanas |
+| Cambiar de workspace | Sin objetivo | 66 ms mediana · 108 ms máximo con 10 ventanas, incluidos unos 21 ms de `rheoctl`. La primera vez, 246 ms: arranca el vigilante |
+| Recuperar ventanas tras matar el motor | Sin objetivo | 36 ms hasta ver las 10 (una medida) |
 | Decidir sobre un atajo | < 1 s, límite de Windows | 0,9 ms la más lenta observada, en compilación de desarrollo |
 | Animaciones propias | 60–144 FPS | Sin implementar |
 | Paleta de comandos visible | < 100 ms | Sin implementar |
 
-**Lectura honesta:** medido con el tiling y los atajos apagados; el motor aún no dibuja. Estas cifras son la base para detectar regresiones, no una comparación con otros productos.
+**Lectura honesta:** memoria, CPU e inicio del motor, medidos con el tiling y los atajos apagados. Los cambios de workspace, con ventanas de prueba sencillas: una aplicación pesada puede tardar más en repintarse; el motor aún no dibuja. Estas cifras son la base para detectar regresiones, no una comparación con otros productos.
 
 ## Método
 

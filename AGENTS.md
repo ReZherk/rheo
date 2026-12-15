@@ -37,6 +37,6 @@ Operaciones destructivas, cambios persistentes en el sistema operativo, publicar
 
 - Documentación en español; código, comentarios, mensajes de la CLI y registros en inglés ([ADR 0015](docs/adr/0015-politica-de-documentacion.md)).
 - Para probar sin tocar los datos reales del usuario, define `RHEO_HOME` con una carpeta temporal: aísla configuración, estado, registro y pipe.
-- Solo `apps/rheo/src/mover.rs` mueve ventanas, y siempre tras anotarlas ([ADR 0016](docs/adr/0016-colocacion-de-ventanas.md)).
+- Solo `apps/rheo/src/mover.rs` mueve u oculta ventanas, y siempre tras anotarlas ([ADR 0016](docs/adr/0016-colocacion-de-ventanas.md), [ADR 0018](docs/adr/0018-workspaces-y-watchdog.md)).
 - Nunca actives el tiling sobre el escritorio real del usuario para probar: usa `windows.only_processes` con `test_window.exe`.
 - Las pruebas de integración necesitan una sesión interactiva de Windows y muestran ventanas propias un instante, detrás de las demás.

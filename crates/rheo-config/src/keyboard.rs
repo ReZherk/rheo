@@ -5,7 +5,7 @@ use rheo_ipc::Request;
 use serde::Deserialize;
 
 /// Shortcuts that exist unless the configuration says otherwise.
-const DEFAULTS: [(&str, &str); 16] = [
+const DEFAULTS: [(&str, &str); 34] = [
     ("super+enter", "run wt.exe"),
     ("super+e", "run explorer.exe"),
     ("super+b", "browser"),
@@ -22,6 +22,24 @@ const DEFAULTS: [(&str, &str); 16] = [
     ("super+shift+up", "move up"),
     ("super+shift+down", "move down"),
     ("super+shift+r", "reload"),
+    ("super+1", "workspace 1"),
+    ("super+2", "workspace 2"),
+    ("super+3", "workspace 3"),
+    ("super+4", "workspace 4"),
+    ("super+5", "workspace 5"),
+    ("super+6", "workspace 6"),
+    ("super+7", "workspace 7"),
+    ("super+8", "workspace 8"),
+    ("super+9", "workspace 9"),
+    ("super+shift+1", "workspace move 1"),
+    ("super+shift+2", "workspace move 2"),
+    ("super+shift+3", "workspace move 3"),
+    ("super+shift+4", "workspace move 4"),
+    ("super+shift+5", "workspace move 5"),
+    ("super+shift+6", "workspace move 6"),
+    ("super+shift+7", "workspace move 7"),
+    ("super+shift+8", "workspace move 8"),
+    ("super+shift+9", "workspace move 9"),
 ];
 /// Separate so that its meaning stands out: it also releases the keyboard.
 const PAUSE: (&str, &str) = ("super+shift+p", "pause");

@@ -8,10 +8,14 @@ mod engine;
 mod geometry;
 mod tiling;
 mod window;
+mod workspace;
 
 pub use classify::{Disposition, FloatReason, IgnoreReason, Rules};
 pub use engine::{Engine, Mode, Platform, PlatformEvent};
 pub use geometry::{Monitor, MonitorId};
 pub use rheo_layout::{Axis, Direction, Layout, Rect};
 pub use tiling::{Placement, Tiling};
-pub use window::{OriginalWindow, WindowId, WindowSnapshot};
+pub use window::{OriginalWindow, WindowId, WindowIdentity, WindowSnapshot};
+pub use workspace::{
+    FocusWish, Preset, Relocation, Veil, WORKSPACES, WorkspaceInfo, WorkspaceState,
+};

@@ -60,4 +60,4 @@ Irrelevante: no es residente.
 
 ## Estado y limitaciones
 
-Sin salida en JSON. Faltan `workspace` y `session`, que llegarán con sus fases. No puede terminar un motor bloqueado.
+Sin salida en JSON. Falta `session`, que llegará con su fase. No termina un motor bloqueado, pero `recover` muestra las ventanas que estuviera ocultando.

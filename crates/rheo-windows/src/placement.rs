@@ -9,22 +9,24 @@ use std::ptr::null_mut;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use rheo_core::{OriginalWindow, Rect, WindowId};
+use rheo_core::{OriginalWindow, Rect, WindowId, WindowIdentity};
 use windows_sys::Win32::Foundation::{CloseHandle, FILETIME, HWND, POINT, RECT};
 use windows_sys::Win32::Graphics::Dwm::DWMWA_EXTENDED_FRAME_BOUNDS;
 use windows_sys::Win32::Graphics::Gdi::{
-    MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTONULL, MonitorFromRect, MonitorFromWindow,
+    GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTONULL, MONITORINFO, MonitorFromRect,
+    MonitorFromWindow,
 };
 use windows_sys::Win32::System::Threading::{
     GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    ASFW_ANY, AllowSetForegroundWindow, GetForegroundWindow, GetWindowPlacement, GetWindowRect,
-    GetWindowThreadProcessId, IsIconic, IsZoomed, MINMAXINFO, PostMessageW, SMTO_ABORTIFHUNG,
-    SW_MAXIMIZE, SW_RESTORE, SW_SHOWMAXIMIZED, SW_SHOWMINNOACTIVE, SW_SHOWNOACTIVATE,
-    SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_NOZORDER, SendMessageTimeoutW,
-    SetForegroundWindow, SetWindowPlacement, SetWindowPos, ShowWindowAsync, WINDOWPLACEMENT,
-    WM_CLOSE, WM_GETMINMAXINFO, WPF_ASYNCWINDOWPLACEMENT, WPF_RESTORETOMAXIMIZED,
+    ASFW_ANY, AllowSetForegroundWindow, GetForegroundWindow, GetShellWindow, GetWindowPlacement,
+    GetWindowRect, GetWindowThreadProcessId, IsIconic, IsWindowVisible, IsZoomed, MINMAXINFO,
+    PostMessageW, SMTO_ABORTIFHUNG, SW_HIDE, SW_MAXIMIZE, SW_RESTORE, SW_SHOWMAXIMIZED,
+    SW_SHOWMINNOACTIVE, SW_SHOWNA, SW_SHOWNOACTIVATE, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE,
+    SWP_NOOWNERZORDER, SWP_NOZORDER, SendMessageTimeoutW, SetForegroundWindow, SetWindowPlacement,
+    SetWindowPos, ShowWindowAsync, WINDOWPLACEMENT, WM_CLOSE, WM_GETMINMAXINFO,
+    WPF_ASYNCWINDOWPLACEMENT, WPF_RESTORETOMAXIMIZED,
 };
 
 use crate::desktop::{dwm_attribute, rect};
@@ -39,6 +41,9 @@ const SETTLE_WAIT: Duration = Duration::from_millis(50);
 /// No border is wider, even on the largest scale.
 const WIDEST_BORDER: i32 = 64;
 
+/// How long to wait for a window that is about to appear, to focus it.
+const APPEAR_WAIT: Duration = Duration::from_millis(150);
+
 /// How long an application may take to tell its minimum size.
 const ANSWER_WAIT_MS: u32 = 50;
 
@@ -46,21 +51,107 @@ const ANSWER_WAIT_MS: u32 = 50;
 /// in which case it must not be moved.
 pub fn capture(id: WindowId) -> Option<OriginalWindow> {
     let hwnd = id.0 as HWND;
-    let (pid, process_started) = identity(hwnd)?;
+    let window = identify(id)?;
     let placement = window_placement(hwnd)?;
     Some(OriginalWindow {
-        id,
-        pid,
-        process_started,
+        window,
         bounds: bounds(hwnd)?,
         normal: rect(placement.rcNormalPosition),
         maximized: is_maximized(hwnd),
     })
 }
 
+/// Tells a window apart from any other, now or later. `None` if it is gone or
+/// its process cannot be read.
+pub fn identify(id: WindowId) -> Option<WindowIdentity> {
+    let (pid, process_started) = identity(id.0 as HWND)?;
+    Some(WindowIdentity {
+        id,
+        pid,
+        process_started,
+    })
+}
+
 /// Whether the recorded window still exists and is the same one.
-pub fn still_exists(window: &OriginalWindow) -> bool {
-    identity(window.id.0 as HWND) == Some((window.pid, window.process_started))
+pub fn still_exists(window: &WindowIdentity) -> bool {
+    identify(window.id) == Some(*window)
+}
+
+/// Makes a window disappear, also from the taskbar and Alt+Tab, keeping its
+/// position and state. Record it first: hidden windows outlive this process.
+pub fn hide(id: WindowId) -> io::Result<()> {
+    // SAFETY: any handle value is accepted.
+    check(unsafe { ShowWindowAsync(id.0 as HWND, SW_HIDE) })
+}
+
+/// Shows a hidden window as it was, without activating it, and within reach
+/// even if its monitor is gone. Does nothing if the window no longer exists.
+pub fn show(window: &WindowIdentity) -> io::Result<()> {
+    if !still_exists(window) {
+        return Ok(());
+    }
+    let hwnd = window.id.0 as HWND;
+    // Windows does not bring hidden windows back from a lost monitor.
+    // SAFETY: any handle value is accepted.
+    let (minimized, reachable) = unsafe {
+        (
+            IsIconic(hwnd) != 0,
+            !MonitorFromWindow(hwnd, MONITOR_DEFAULTTONULL).is_null(),
+        )
+    };
+    let moved = if minimized || reachable {
+        Ok(())
+    } else {
+        bring_near(hwnd)
+    };
+    // SAFETY: as above.
+    check(unsafe { ShowWindowAsync(hwnd, SW_SHOWNA) }).and(moved)
+}
+
+/// Moves a window to the monitor closest to it.
+fn bring_near(hwnd: HWND) -> io::Result<()> {
+    let mut info = MONITORINFO {
+        cbSize: size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
+    // SAFETY: `info` is live and announces its own size.
+    check(unsafe {
+        GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &mut info)
+    })?;
+    let area = rect(info.rcWork);
+    let old = bounds(hwnd).ok_or_else(io::Error::last_os_error)?;
+    let (width, height) = (old.width.min(area.width), old.height.min(area.height));
+    let target = Rect {
+        x: old.x.clamp(area.x, area.right() - width),
+        y: old.y.clamp(area.y, area.bottom() - height),
+        width,
+        height,
+    };
+    set_bounds(hwnd, target)
+}
+
+/// Moves a window to another place because the user asked, keeping it
+/// maximized if it was.
+pub fn relocate(id: WindowId, frame: Rect, maximized: bool) -> io::Result<()> {
+    if !maximized {
+        return place(id, frame);
+    }
+    let window = identify(id).ok_or_else(io::Error::last_os_error)?;
+    // Its size when it stops being maximized.
+    let old = window_placement(id.0 as HWND).map_or(frame, |known| rect(known.rcNormalPosition));
+    let normal = Rect {
+        width: old.width.min(frame.width),
+        height: old.height.min(frame.height),
+        ..frame
+    };
+    // A maximized window ignores orders to go to another monitor.
+    place(id, normal)?;
+    restore(&OriginalWindow {
+        window,
+        bounds: normal,
+        normal,
+        maximized,
+    })
 }
 
 /// Moves a window so that what is *seen* of it fills `frame`. Leaves the
@@ -117,10 +208,10 @@ pub(crate) fn min_size(id: WindowId) -> (i32, i32) {
 /// Returns a window to its recorded place and state. Does nothing if the
 /// window no longer exists.
 pub fn restore(window: &OriginalWindow) -> io::Result<()> {
-    if !still_exists(window) {
+    if !still_exists(&window.window) {
         return Ok(());
     }
-    let hwnd = window.id.0 as HWND;
+    let hwnd = window.window.id.0 as HWND;
     // SAFETY: any handle value is accepted.
     let minimized = unsafe { IsIconic(hwnd) } != 0;
     let bounds = to_rect(window.bounds);
@@ -170,6 +261,26 @@ pub fn restore(window: &OriginalWindow) -> io::Result<()> {
 /// typing elsewhere.
 pub fn focus(id: WindowId) -> io::Result<()> {
     let hwnd = id.0 as HWND;
+    // It may have been shown a moment ago, and hidden windows cannot have it.
+    let deadline = Instant::now() + APPEAR_WAIT;
+    // SAFETY: any handle value is accepted.
+    while unsafe { IsWindowVisible(hwnd) } == 0 && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(1));
+    }
+    activate(hwnd)
+}
+
+/// Takes the focus away from every window.
+pub fn focus_desktop() -> io::Result<()> {
+    // SAFETY: no arguments. Null if Explorer is not running.
+    let hwnd = unsafe { GetShellWindow() };
+    if hwnd.is_null() {
+        return Err(io::ErrorKind::NotFound.into());
+    }
+    activate(hwnd)
+}
+
+fn activate(hwnd: HWND) -> io::Result<()> {
     // SAFETY: any handle value is accepted.
     let accepted = unsafe { SetForegroundWindow(hwnd) } != 0;
     // SAFETY: no arguments.

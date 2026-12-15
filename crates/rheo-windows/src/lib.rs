@@ -11,6 +11,7 @@ mod keyboard;
 mod launch;
 mod pipe;
 mod placement;
+mod process;
 mod system;
 
 pub use desktop::Desktop;
@@ -19,8 +20,10 @@ pub use keyboard::{Keyboard, KeyboardRelease};
 pub use launch::{default_browser, launch};
 pub use pipe::{PipeServer, Stopper, call, pipe_name};
 pub use placement::{
-    allow_focus_change, capture, close, focus, place, restore, still_exists, toggle_maximized,
+    allow_focus_change, capture, close, focus, focus_desktop, hide, identify, place, relocate,
+    restore, show, still_exists, toggle_maximized,
 };
+pub use process::Process;
 pub use system::{
     enable_dpi_awareness, is_elevated, on_console_close, os_build, running_processes,
 };

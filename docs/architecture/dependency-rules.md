@@ -2,6 +2,7 @@
 
 ```text
 rheo      ─► rheo-core, rheo-config, rheo-input, rheo-ipc, rheo-recovery, rheo-windows
+rheo-watchdog (en apps/rheo) ─► rheo-config, rheo-recovery, rheo-windows
 rheoctl   ─► rheo-config, rheo-ipc, rheo-recovery, rheo-windows
 
 rheo-windows   ─► rheo-core, rheo-input

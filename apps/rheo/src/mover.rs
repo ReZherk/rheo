@@ -1,30 +1,33 @@
 use std::io;
+use std::path::PathBuf;
 
-use rheo_core::{Placement, WindowId};
+use rheo_core::{Placement, Relocation, WindowId, WindowIdentity};
 use rheo_recovery::WindowJournal;
-use rheo_windows::{capture, place, restore, still_exists};
+use rheo_windows::{capture, hide, identify, place, relocate, restore, show, still_exists};
 use tracing::{info, warn};
 
-/// Carries out the engine's plans. The only place in Rheo that moves windows,
-/// and never before their original position is on disk.
+use crate::watchdog::Watchdog;
+
+/// Carries out the engine's plans. The only place in Rheo that moves or hides
+/// windows, and never before the way to undo it is on disk.
 pub(crate) struct Mover {
     journal: WindowJournal,
+    watchdog: Watchdog,
 }
 
 impl Mover {
-    /// Takes over the journal, returning first any window that an earlier run
-    /// could not return.
-    pub(crate) fn new(journal: WindowJournal) -> Self {
-        let mut mover = Self { journal };
-        if mover.has_moved_windows() {
-            info!("returning windows moved by a run that did not end cleanly");
-            mover.restore_all();
+    /// Takes over the journal, undoing first what an earlier run could not.
+    pub(crate) fn new(mut journal: WindowJournal, home: Option<PathBuf>) -> Self {
+        if !journal.is_empty() {
+            info!("returning windows left by a run that did not end cleanly");
+            for error in journal.undo(show, restore) {
+                warn!(%error, "cannot return a window to its place");
+            }
         }
-        mover
-    }
-
-    pub(crate) fn has_moved_windows(&self) -> bool {
-        !self.journal.windows().is_empty()
+        Self {
+            journal,
+            watchdog: Watchdog::new(home),
+        }
     }
 
     /// Moves windows. Returns those that could not be moved, or an error if
@@ -49,29 +52,107 @@ impl Mover {
         Ok(refused)
     }
 
-    /// Returns these windows to their original place, if they were moved.
-    pub(crate) fn restore(&mut self, windows: &[WindowId]) {
-        self.restore_where(|window| windows.contains(&window));
-    }
-
-    /// Returns every window to its original place.
-    pub(crate) fn restore_all(&mut self) {
-        self.restore_where(|_| true);
-    }
-
-    fn restore_where(&mut self, selected: impl Fn(WindowId) -> bool) {
-        for window in self
+    /// Moves a window because the user sent it elsewhere. That is its place
+    /// from now on, so there is nothing to return it to.
+    pub(crate) fn relocate(&mut self, order: Relocation) {
+        let id = order.id;
+        if let Err(error) = self
             .journal
-            .windows()
-            .iter()
-            .filter(|window| selected(window.id))
+            .retain(|window| window.id != id)
+            .and_then(|()| relocate(id, order.frame, order.maximized))
         {
-            if let Err(error) = restore(window) {
-                warn!(id = window.id.0, %error, "cannot return a window to its place");
+            warn!(id = id.0, %error, "cannot move a window to another monitor");
+        }
+    }
+
+    /// Makes it safe to hide these windows: there is a watchdog and the way to
+    /// show them again is on disk. If it fails, they must not be hidden.
+    pub(crate) fn prepare_to_hide(&mut self, windows: &[WindowId]) -> io::Result<()> {
+        if windows.is_empty() {
+            return Ok(());
+        }
+        self.watchdog.ensure()?;
+        self.journal.retain_hidden(still_exists)?;
+        let windows = windows.iter().filter_map(|id| identify(*id));
+        self.journal.record_hidden(windows)
+    }
+
+    /// Hides windows after [`prepare_to_hide`](Self::prepare_to_hide). Returns
+    /// those that could not be hidden.
+    pub(crate) fn hide(&mut self, windows: &[WindowId]) -> Vec<WindowId> {
+        let mut refused = Vec::new();
+        for id in windows {
+            if !self.is_hidden(*id) {
+                refused.push(*id);
+            } else if let Err(error) = hide(*id) {
+                warn!(id = id.0, %error, "cannot hide a window");
+                refused.push(*id);
             }
         }
-        if let Err(error) = self.journal.retain(|window| !selected(window.id)) {
+        self.forget_hidden(&refused);
+        refused
+    }
+
+    /// Shows windows that were hidden.
+    pub(crate) fn show(&mut self, windows: &[WindowId]) {
+        let chosen = |window: &&WindowIdentity| windows.contains(&window.id);
+        let mut shown = Vec::new();
+        for window in self.journal.hidden().iter().filter(chosen) {
+            match show(window) {
+                Ok(()) => shown.push(window.id),
+                // It stays recorded, so that it is tried again later.
+                Err(error) => warn!(id = window.id.0, %error, "cannot show a window"),
+            }
+        }
+        self.forget_hidden(&shown);
+    }
+
+    fn forget_hidden(&mut self, windows: &[WindowId]) {
+        if windows.is_empty() {
+            return;
+        }
+        let outcome = self
+            .journal
+            .retain_hidden(|window| !windows.contains(&window.id));
+        if let Err(error) = outcome {
             warn!(%error, "cannot update the window journal");
         }
+    }
+
+    fn is_hidden(&self, id: WindowId) -> bool {
+        self.journal.hidden().iter().any(|window| window.id == id)
+    }
+
+    /// Returns these windows to their original place, if they were moved.
+    pub(crate) fn restore(&mut self, windows: &[WindowId]) -> bool {
+        self.restore_where(|window| windows.contains(&window))
+    }
+
+    /// Returns every window to its original place. Returns whether there were.
+    pub(crate) fn restore_all(&mut self) -> bool {
+        self.restore_where(|_| true)
+    }
+
+    /// Hidden windows wait until they are shown, because moving some of them
+    /// would show them.
+    fn restore_where(&mut self, selected: impl Fn(WindowId) -> bool) -> bool {
+        let windows = self.journal.windows().iter();
+        let chosen: Vec<_> = windows
+            .filter(|window| selected(window.window.id) && !self.is_hidden(window.window.id))
+            .copied()
+            .collect();
+        if chosen.is_empty() {
+            return false;
+        }
+        for window in &chosen {
+            if let Err(error) = restore(window) {
+                warn!(id = window.window.id.0, %error, "cannot return a window to its place");
+            }
+        }
+        let done = |window: &WindowIdentity| chosen.iter().any(|other| other.window == *window);
+        if let Err(error) = self.journal.retain(|window| !done(window)) {
+            warn!(%error, "cannot update the window journal");
+        }
+        true
     }
 }

@@ -17,6 +17,7 @@
 - Las pruebas de tiling limitan el motor a `test_window.exe` con `windows.only_processes`.
 - Lo que roba el foco, abre ventanas ajenas o pulsa la tecla Windows va en `#[ignore]`: `cargo test -p rheo -- --ignored`.
 - Las ventanas de administrador se simulan al revés: un motor con integridad baja choca con la misma barrera ante ventanas normales.
+- Los workspaces 1 y 2 están a la vista con dos monitores: para ocultar, usa uno más alto.
 - El nombre de la prueba describe el comportamiento garantizado.
 - Los layouts se prueban por propiedades, con miles de combinaciones: sin solapes, sin salirse del área, sin huecos y deterministas.
 
@@ -30,6 +31,9 @@ Repetir antes de publicar una versión; anotar el resultado en [PROJECT_STATUS.m
 - [ ] Ctrl+C y cerrar la ventana de la consola: cierre limpio.
 - [ ] Tiling con aplicaciones reales: navegador, Explorador, terminal, editor, Office y una UWP.
 - [ ] Pantalla completa (vídeo y juego reales) con el tiling activo: no se altera.
+- [ ] Workspaces con aplicaciones reales: ocultar y volver con navegador, Office, una UWP y una con icono en la bandeja.
+- [ ] Desconectar un monitor con ventanas visibles y ocultas: todas siguen accesibles.
+- [ ] Terminar `rheo.exe` desde el Administrador de tareas con ventanas ocultas: reaparecen.
 - [ ] Monitores con escalas distintas: `move` entre ellos respeta el tamaño.
 - [ ] Atajos con un teclado físico: cada uno de `rheoctl keys`, y escribir `@`, `#` y `€` con AltGr.
 - [ ] Bloquear con Win+L con los atajos activos y volver: ninguna tecla queda pulsada.

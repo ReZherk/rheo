@@ -18,5 +18,5 @@
 | **Resync** | Reconstruir la imagen del escritorio desde cero |
 | **SUPER** | La tecla Windows cuando la usa Rheo |
 | **UIPI** | Aislamiento que impide a un proceso sin elevar actuar sobre ventanas elevadas |
-| **Watchdog** | Proceso futuro que restaurará el escritorio si el motor muere |
+| **Watchdog** | Proceso que muestra las ventanas ocultas si el motor muere; existe desde que se oculta la primera |
 | **Workspace** | Espacio de trabajo de Rheo; no es un escritorio virtual de Windows ni un Cargo Workspace |

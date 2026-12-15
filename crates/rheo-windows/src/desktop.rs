@@ -93,7 +93,7 @@ impl Platform for Desktop {
             cloaked: is_cloaked(hwnd),
             system_surface: SHELL_CLASSES.contains(&class.as_str()),
             class,
-            owned: !owner.is_null(),
+            owner: (!owner.is_null()).then_some(WindowId(owner as isize)),
             tool_window: ex_style & WS_EX_TOOLWINDOW != 0,
             no_activate: ex_style & WS_EX_NOACTIVATE != 0,
             app_window: ex_style & WS_EX_APPWINDOW != 0,
@@ -116,6 +116,13 @@ impl Platform for Desktop {
             )
         };
         handles.into_iter().filter_map(monitor).collect()
+    }
+
+    fn exists(&self, id: WindowId, pid: u32) -> bool {
+        let mut owner = 0;
+        // SAFETY: any handle value is accepted; `owner` is a live local.
+        unsafe { GetWindowThreadProcessId(id.0 as HWND, &mut owner) };
+        owner != 0 && owner == pid
     }
 
     fn min_size(&self, id: WindowId) -> (i32, i32) {

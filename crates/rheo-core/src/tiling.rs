@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use rheo_layout::{Layout, Rect, Slot};
 
-use crate::{MonitorId, WindowId};
+use crate::WindowId;
 
 /// How to arrange windows.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -28,17 +28,19 @@ pub struct Placement {
     pub frame: Rect,
 }
 
-/// What Rheo remembers about a window that can be tiled. The position in the
-/// list decides the position in the layout.
+/// What Rheo remembers about a window it manages, tiled or not. The position in
+/// the list decides the position in the layout.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Tile {
     pub(crate) id: WindowId,
     /// Tells a window from another one that reuses its identifier.
     pub(crate) pid: u32,
-    /// Monitor the window belongs to. It does not follow the actual position:
-    /// a window too large for its place could spill onto another monitor and
-    /// would jump back and forth.
-    pub(crate) monitor: MonitorId,
+    /// Workspace it belongs to, from 0, which also decides the monitor. The
+    /// actual position does not count: a window too large for its place could
+    /// spill onto another monitor and would jump back and forth.
+    pub(crate) space: usize,
+    /// Windows did not let Rheo hide it.
+    pub(crate) stuck: bool,
     /// The user took the window out of the layout.
     pub(crate) floating: bool,
     /// Windows did not let Rheo move it.

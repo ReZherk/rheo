@@ -6,6 +6,9 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y [versio
 
 ### Añadido
 
+- Nueve workspaces, con o sin tiling y en varios monitores: ir, enviar ventanas, nombre, layout, monitor y aplicaciones propias. Se recuerdan entre ejecuciones.
+- `rheoctl workspace <1-9>|move|next|previous|list` y los atajos SUPER+1…9 y SUPER+Shift+1…9.
+- `rheo-watchdog.exe`: si el motor muere, muestra las ventanas ocultas y las devuelve a su sitio.
 - Atajos de teclado configurables con la tecla Windows, apagados de forma predeterminada: foco, mover, cerrar, maximizar, flotar, layouts y abrir programas. Se listan con `rheoctl keys`.
 - Ctrl+Alt+Win+P pausa y reanuda Rheo aunque lo demás falle.
 - `rheoctl`: `keys`, `keys on|off`, `layout next`, `maximize` y `close`.

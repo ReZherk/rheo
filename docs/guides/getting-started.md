@@ -32,7 +32,7 @@ El tiling viene apagado. Al encenderlo, Rheo recoloca **todas** las ventanas mar
 ```powershell
 rheoctl tiling on
 rheoctl layout list              # master-stack, bsp, columns, rows, grid, monocle, floating
-rheoctl layout set grid          # en el monitor en uso
+rheoctl layout set grid          # en el workspace en uso
 rheoctl layout set grid all      # en todos
 rheoctl focus right              # también left, up, down
 rheoctl move right               # intercambia, o lleva la ventana a un monitor vacío
@@ -53,6 +53,31 @@ Cada monitor puede tener su layout fijo en la sección `[tiling.monitors]`; `rhe
 
 Limitaciones actuales: si los tamaños mínimos de todas las ventanas no caben en el monitor, se solapan, y las ventanas de programas ejecutados como administrador quedan fuera del mosaico.
 
+## Workspaces
+
+Hay nueve, sin configurar nada. Cada monitor muestra uno; las ventanas de los demás se ocultan, también de la barra de tareas y de Alt+Tab, hasta que vuelves. Funcionan con el tiling encendido o apagado.
+
+```powershell
+rheoctl workspace 3              # ir al 3, o a su monitor si ya está a la vista
+rheoctl workspace move 3         # enviar allí la ventana enfocada, con sus diálogos
+rheoctl workspace next           # siguiente con ventanas; también previous
+rheoctl workspace list
+```
+
+Cada workspace recuerda su layout mientras Rheo está en marcha. Para darle nombre, layout fijo, monitor o aplicaciones:
+
+```toml
+[workspaces.2]
+name = "Web"
+layout = "monocle"
+monitor = '\\.\DISPLAY2'
+apps = ["firefox.exe"]           # sus ventanas abren aquí
+```
+
+**Ninguna ventana se pierde:** al pausar, parar o si Rheo se cierra de golpe, todas reaparecen solas. Si alguna vez falta una, `rheoctl recover` la muestra.
+
+Al arrancar de nuevo, Rheo vuelve a los workspaces como estaban; borra `%LOCALAPPDATA%\Rheo\workspaces.toml` para empezar de cero. Las paletas de herramientas flotantes de algunos programas no se ocultan con su ventana.
+
 ## Atajos de teclado
 
 También vienen apagados. SUPER es la tecla Windows:
@@ -66,6 +91,7 @@ rheoctl keys         # lista completa
 |---|---|---|---|
 | SUPER+flechas | Cambiar foco | SUPER+Enter | Terminal |
 | SUPER+Shift+flechas | Mover ventana | SUPER+E | Explorador |
+| SUPER+1…9 | Ir a un workspace | SUPER+Shift+1…9 | Enviar la ventana allí |
 | SUPER+Q | Cerrar ventana | SUPER+B | Navegador |
 | SUPER+F | Maximizar, o volver | SUPER+Shift+R | Recargar configuración |
 | SUPER+V | Sacar del mosaico, o volver | SUPER+Shift+P | Pausar Rheo |
@@ -94,7 +120,7 @@ No hace falta ningún archivo. Para cambiar algo, copia [rheo.example.toml](../.
 ## Si algo va mal
 
 1. `rheoctl doctor` revisa el sistema, la configuración y la última ejecución.
-2. `rheoctl recover` aparta una configuración rota (sin borrarla), restaura la última válida, devuelve las ventanas a su sitio y sale del modo seguro. Se puede repetir sin riesgo.
+2. `rheoctl recover` aparta una configuración rota (sin borrarla), restaura la última válida, muestra las ventanas ocultas, las devuelve a su sitio y sale del modo seguro. Se puede repetir sin riesgo.
 3. El registro está en `%LOCALAPPDATA%\Rheo\logs\rheo.log`.
 
 Tras tres fallos seguidos, Rheo arranca en modo seguro: valores predeterminados y en pausa.

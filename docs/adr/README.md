@@ -14,7 +14,7 @@ Para crear uno, copia [template.md](template.md) con el siguiente número y añ�
 | [0006](0006-reversibilidad.md) | Escribir la reversión antes de actuar | Aceptada |
 | [0007](0007-conservar-dwm.md) | Conservar DWM | Aceptada |
 | [0008](0008-motor-de-teclado.md) | Hook de bajo nivel en un hilo dedicado | Aceptada |
-| [0009](0009-estrategia-de-workspaces.md) | Workspaces propios ocultando ventanas | Propuesta |
+| [0009](0009-estrategia-de-workspaces.md) | Workspaces propios ocultando ventanas | Aceptada |
 | [0010](0010-estrategia-de-recuperacion.md) | Journal que presume el fallo y modo seguro | Aceptada |
 | [0011](0011-comunicacion-ipc.md) | Pipe con nombre y JSON por líneas | Aceptada |
 | [0012](0012-renderizado-nativo.md) | Direct2D, DirectWrite y DirectComposition | Propuesta |
@@ -23,3 +23,4 @@ Para crear uno, copia [template.md](template.md) con el siguiente número y añ�
 | [0015](0015-politica-de-documentacion.md) | Docs as Code, en español | Aceptada |
 | [0016](0016-colocacion-de-ventanas.md) | Planificar, anotar y después mover | Aceptada |
 | [0017](0017-atajos-sin-estado-y-foco.md) | Atajos sin estado y derecho al foco | Aceptada |
+| [0018](0018-workspaces-y-watchdog.md) | Reglas de los workspaces y proceso vigilante | Aceptada |

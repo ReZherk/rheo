@@ -27,17 +27,21 @@ Tipos en `rheo-ipc`; transporte en `rheo-windows`. Decisión en [ADR 0011](../ad
 | `reload` | `done` o `error` | Relee la configuración; si falla, no cambia nada |
 | `tiling` + `enabled` | `done` o `error` | Organiza las ventanas, o las devuelve |
 | `layouts` | `layouts` | — |
-| `set-layout` + `name`, `everywhere` | `done` o `error` | Cambia el layout del monitor en uso, o de todos |
+| `set-layout` + `name`, `everywhere` | `done` o `error` | Cambia el layout del workspace en uso, o de todos |
 | `resize` + `change` | `done` o `error` | `wider`, `narrower`, `taller`, `shorter`, sobre la ventana enfocada |
-| `reset-sizes` | `done` | Reparto inicial en el monitor en uso |
+| `reset-sizes` | `done` | Reparto inicial en el workspace en uso |
 | `focus` / `move` + `direction` | `done` o `error` | `left`, `right`, `up`, `down` |
 | `toggle-floating` | `done` o `error` | Saca la ventana enfocada del mosaico, o la devuelve |
-| `next-layout` | `done` | Siguiente layout en el monitor en uso |
+| `next-layout` | `done` | Siguiente layout en el workspace en uso |
 | `toggle-maximized` | `done` o `error` | Maximiza la ventana enfocada, o la devuelve a su hueco |
 | `close` | `done` o `error` | Pide a la ventana enfocada que se cierre |
+| `workspaces` | `workspaces` | — |
+| `show-workspace` + `number` | `done` o `error` | Va a un workspace, del 1 al 9 |
+| `cycle-workspace` + `forward` | `done` o `error` | Siguiente o anterior con ventanas fuera de la vista |
+| `move-to-workspace` + `number` | `done` o `error` | Envía la ventana enfocada |
 | `keyboard` + `enabled` | `done` o `error` | Activa o apaga los atajos |
 | `keys` | `keys` | — |
-| `stop` | `done` | Restaura las ventanas y cierra tras responder |
+| `stop` | `done` | Muestra y restaura las ventanas, y cierra tras responder |
 
 ## Compatibilidad
 

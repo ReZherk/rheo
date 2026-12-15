@@ -3,12 +3,13 @@
 mod logging;
 mod mover;
 mod service;
+mod watchdog;
 
 use std::io;
 use std::process::ExitCode;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use rheo_config::{Config, Paths};
 use rheo_input::Chord;
@@ -21,6 +22,9 @@ use rheo_windows::{
 use tracing::{debug, error, info, warn};
 
 use service::Service;
+
+/// How long to wait for the previous engine, or its watchdog, to finish.
+const TAKEOVER_WAIT: Duration = Duration::from_millis(500);
 
 const USAGE: &str = "\
 Usage: rheo [--safe-mode]
@@ -70,7 +74,7 @@ fn main() -> ExitCode {
 fn run(started: Instant, safe_mode_requested: bool) -> Result<(), String> {
     let paths = Paths::from_env()?;
     // First of all: owning the pipe proves no other engine shares our files.
-    let server = PipeServer::bind(&pipe_name(paths.isolated_home.as_deref())).map_err(|e| {
+    let server = bind(&pipe_name(paths.isolated_home.as_deref())).map_err(|e| {
         if e.kind() == io::ErrorKind::AlreadyExists {
             "already running (see `rheoctl status`)".to_owned()
         } else {
@@ -153,6 +157,20 @@ fn run(started: Instant, safe_mode_requested: bool) -> Result<(), String> {
         Err(error) => error!(%error, "stopped unexpectedly"),
     }
     outcome
+}
+
+fn bind(name: &str) -> io::Result<PipeServer> {
+    let deadline = Instant::now() + TAKEOVER_WAIT;
+    loop {
+        match PipeServer::bind(name) {
+            Err(error)
+                if error.kind() == io::ErrorKind::AlreadyExists && Instant::now() < deadline =>
+            {
+                thread::sleep(Duration::from_millis(20));
+            }
+            outcome => return outcome,
+        }
+    }
 }
 
 /// Handles messages one at a time until asked to stop. Sleeps when idle.

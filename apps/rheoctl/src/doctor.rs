@@ -104,6 +104,10 @@ fn engine(paths: &Paths) -> Check {
             Check::Warn("The engine is running in safe mode".into())
         }
         Ok(_) => Check::Ok("The engine is running and responds".into()),
+        Err(Failure::NotResponding) => Check::Fail(
+            "The engine does not respond. End the rheo.exe process and run `rheoctl recover`"
+                .into(),
+        ),
         Err(Failure::Other(message)) => Check::Fail(message),
         Err(Failure::NotRunning) => {
             let last = RunState::read(&paths.journal);

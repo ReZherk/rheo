@@ -5,6 +5,7 @@
 
 mod keyboard;
 mod paths;
+mod workspaces;
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -14,6 +15,7 @@ use serde::Deserialize;
 
 pub use keyboard::{Action, Binding, Keyboard};
 pub use paths::Paths;
+pub use workspaces::{Workspace, Workspaces};
 
 /// Schema version understood by this build.
 pub const SCHEMA_VERSION: i64 = 1;
@@ -32,6 +34,8 @@ pub struct Config {
     pub tiling: Tiling,
     /// Shortcuts.
     pub keyboard: Keyboard,
+    /// Workspaces, by number as written.
+    pub workspaces: Workspaces,
 }
 
 impl Default for Config {
@@ -42,6 +46,7 @@ impl Default for Config {
             windows: Windows::default(),
             tiling: Tiling::default(),
             keyboard: Keyboard::default(),
+            workspaces: Workspaces::new(),
         }
     }
 }
@@ -173,6 +178,14 @@ impl Config {
         Ok(config)
     }
 
+    /// Workspaces by number.
+    pub fn workspaces(&self) -> BTreeMap<u8, Workspace> {
+        let known = self.workspaces.iter();
+        known
+            .filter_map(|(key, workspace)| Some((workspaces::number(key)?, workspace.clone())))
+            .collect()
+    }
+
     fn validate(&self) -> Result<(), ConfigError> {
         let invalid = |message: String| Err(ConfigError::Invalid(message));
         let Windows {
@@ -219,6 +232,7 @@ impl Config {
                 "tiling.master_percent must be between 10 and 90, not {master_percent}"
             ));
         }
+        workspaces::validate(&self.workspaces).map_err(ConfigError::Invalid)?;
         let bindings = self.keyboard.bindings();
         bindings.map_or_else(
             |problem| invalid(format!("keyboard: {problem}")),

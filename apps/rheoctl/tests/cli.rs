@@ -8,9 +8,9 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-use rheo_core::{Rect, WindowId};
+use rheo_core::{Platform, Rect, WindowId};
 use rheo_recovery::WindowJournal;
-use rheo_windows::{capture, place};
+use rheo_windows::{Desktop, capture, place};
 
 struct Home(PathBuf);
 
@@ -94,6 +94,7 @@ fn recover_returns_windows_left_by_a_crashed_engine() {
     let original = capture(id).unwrap();
     let (mut journal, _) = WindowJournal::open(&home.0.join("windows.toml"));
     journal.record([original]).unwrap();
+    journal.record_hidden([original.window]).unwrap();
     place(id, Rect::from_edges(0, 0, 900, 700)).unwrap();
     let wait_until = |restored: bool| {
         let deadline = Instant::now() + Duration::from_secs(5);
@@ -103,9 +104,15 @@ fn recover_returns_windows_left_by_a_crashed_engine() {
     };
     wait_until(false);
 
+    assert!(Desktop.inspect(id).is_none());
     let (code, report) = home.run(&["recover"]);
     assert_eq!(code, Some(0), "{report}");
+    let deadline = Instant::now() + Duration::from_secs(5);
     wait_until(true);
+    // The helper starts hidden, as if the engine had hidden it.
+    while Desktop.inspect(id).is_none() {
+        assert!(Instant::now() < deadline, "still hidden");
+    }
     assert_eq!(home.run(&["recover"]).1.trim(), "Nothing to repair");
     helper.kill().unwrap();
     helper.wait().unwrap();

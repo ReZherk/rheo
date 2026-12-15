@@ -31,8 +31,8 @@ pub struct WindowSnapshot {
     pub cloaked: bool,
     /// Belongs to the desktop shell (taskbar, wallpaper...).
     pub system_surface: bool,
-    /// Has an owner window; typical of dialogs.
-    pub owned: bool,
+    /// Window it depends on; typical of dialogs.
+    pub owner: Option<WindowId>,
     /// Tool window: excluded from Alt+Tab.
     pub tool_window: bool,
     /// Refuses activation; typical of overlays.
@@ -49,16 +49,23 @@ pub struct WindowSnapshot {
     pub fullscreen: bool,
 }
 
-/// Where a window was before Rheo moved it, and how to recognize it later.
+/// Recognizes a window later, even if its identifier has been reused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct OriginalWindow {
-    /// Window identifier. May belong to another window by the time it is used.
+pub struct WindowIdentity {
+    /// Window identifier.
     pub id: WindowId,
     /// Owning process.
     pub pid: u32,
     /// Start time of that process, in system units. Together with `pid` it
     /// identifies the process for good.
     pub process_started: u64,
+}
+
+/// Where a window was before Rheo moved it, and how to recognize it later.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OriginalWindow {
+    /// Which window.
+    pub window: WindowIdentity,
     /// Full bounds, invisible borders included.
     pub bounds: Rect,
     /// Bounds to return to when leaving the maximized state.
@@ -80,7 +87,7 @@ impl WindowSnapshot {
             monitor: MonitorId(1),
             cloaked: false,
             system_surface: false,
-            owned: false,
+            owner: None,
             tool_window: false,
             no_activate: false,
             app_window: false,

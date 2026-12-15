@@ -8,9 +8,9 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use rheo_config::Paths;
-use rheo_ipc::{Monitor, Rect, Request, Response, Status, Window};
+use rheo_ipc::{Monitor, Rect, Request, Response, Status, Window, Workspace};
 use rheo_recovery::{RunState, WindowJournal, repair_config};
-use rheo_windows::{allow_focus_change, call, pipe_name, restore};
+use rheo_windows::{allow_focus_change, call, pipe_name, restore, show};
 
 const USAGE: &str = "\
 Usage: rheoctl <command>
@@ -38,6 +38,12 @@ Windows:
   maximize                       Maximize the focused window, or undo it
   close                          Ask the focused window to close
 
+Workspaces:
+  workspace <1-9>                Go to a workspace
+  workspace move <1-9>           Send the focused window to a workspace
+  workspace next|previous        Go to another workspace with windows
+  workspace list                 List the workspaces
+
 Keyboard:
   keys                           List the shortcuts
   keys on|off                    Start or stop using them
@@ -46,7 +52,7 @@ Keyboard:
 With or without an engine:
   doctor     Check the system, the configuration and the last run
   recover    Repair a broken configuration, leave safe mode and return
-             windows that a crashed engine left out of place
+             windows that a crashed engine left hidden or out of place
   --version  Print the version
 
 Exit codes: 0 success, 1 failure, 2 wrong usage, 3 engine not running";
@@ -56,6 +62,7 @@ const TIMEOUT: Duration = Duration::from_secs(5);
 /// Why a command did not succeed.
 enum Failure {
     NotRunning,
+    NotResponding,
     Other(String),
 }
 
@@ -87,7 +94,7 @@ fn main() -> ExitCode {
             }
         },
     };
-    if matches!(request, Request::Focus { .. }) {
+    if request.moves_focus() {
         allow_focus_change();
     }
     finish(with_paths(|paths| {
@@ -106,6 +113,10 @@ fn finish(result: Result<(), Failure>) -> ExitCode {
             eprintln!("rheoctl: the engine is not running");
             ExitCode::from(3)
         }
+        Err(Failure::NotResponding) => {
+            eprintln!("rheoctl: the engine does not respond");
+            ExitCode::FAILURE
+        }
         Err(Failure::Other(message)) => {
             eprintln!("rheoctl: {message}");
             ExitCode::FAILURE
@@ -119,7 +130,7 @@ fn ask(paths: &Paths, request: &Request) -> Result<Response, Failure> {
     let pipe = pipe_name(paths.isolated_home.as_deref());
     let answer = call(&pipe, &line, TIMEOUT).map_err(|error| match error.kind() {
         io::ErrorKind::NotFound => Failure::NotRunning,
-        io::ErrorKind::TimedOut => Failure::Other("the engine does not respond".into()),
+        io::ErrorKind::TimedOut => Failure::NotResponding,
         _ => Failure::Other(format!("cannot talk to the engine: {error}")),
     })?;
     match rheo_ipc::decode(&answer)? {
@@ -155,6 +166,13 @@ fn recover(paths: &Paths) -> Result<(), Failure> {
                 changed = true;
             }
         }
+        Err(Failure::NotResponding) => {
+            show_hidden(paths);
+            return Err(Failure::Other(
+                "the engine does not respond. End the rheo.exe process and repeat this command"
+                    .into(),
+            ));
+        }
         Err(other) => return Err(other),
     }
     if !changed {
@@ -163,7 +181,17 @@ fn recover(paths: &Paths) -> Result<(), Failure> {
     Ok(())
 }
 
-/// Returns the windows that a crashed engine left arranged.
+/// Shows what a hung engine is hiding. The journal is still its own.
+fn show_hidden(paths: &Paths) {
+    let (journal, _) = WindowJournal::open(&paths.windows);
+    let hidden = journal.hidden();
+    let shown = hidden.iter().filter(|window| show(window).is_ok()).count();
+    if shown > 0 {
+        println!("{shown} hidden windows are visible again");
+    }
+}
+
+/// Returns the windows that a crashed engine left hidden or arranged.
 fn return_windows(paths: &Paths) -> Result<bool, Failure> {
     let (mut journal, opened) = WindowJournal::open(&paths.windows);
     if let Err(error) = opened {
@@ -171,17 +199,13 @@ fn return_windows(paths: &Paths) -> Result<bool, Failure> {
         fs::remove_file(&paths.windows).map_err(|e| format!("cannot discard it: {e}"))?;
         return Ok(true);
     }
-    if journal.windows().is_empty() {
+    if journal.is_empty() {
         return Ok(false);
     }
-    for window in journal.windows() {
-        if let Err(error) = restore(window) {
-            println!("A window could not be returned to its place: {error}");
-        }
+    let problems = journal.undo(show, restore);
+    for error in &problems {
+        println!("A window could not be returned to its place: {error}");
     }
-    journal
-        .retain(|_| false)
-        .map_err(|e| format!("cannot update the window journal: {e}"))?;
     println!("Windows returned to their original place");
     Ok(true)
 }
@@ -206,6 +230,7 @@ fn print(response: &Response) {
                 if *enabled { "on" } else { "off" }
             );
         }
+        Response::Workspaces { workspaces } => print_workspaces(workspaces),
         Response::Layouts { current, available } => {
             for layout in available {
                 println!("{} {layout}", if layout == current { '*' } else { ' ' });
@@ -223,6 +248,7 @@ fn print_status(status: &Status) {
         if status.tiling { "on" } else { "off" },
         status.layout
     );
+    println!("Workspace {}", status.workspace);
     println!("Shortcuts {}", if status.keyboard { "on" } else { "off" });
     println!(
         "Uptime    {} s (ready in {} ms)",
@@ -240,14 +266,17 @@ fn print_status(status: &Status) {
 
 fn print_windows(windows: &[Window]) {
     println!(
-        "  {:<22} {:<28} {:<20} {:<14} CLASS",
-        "DISPOSITION", "PROCESS", "FRAME", "MONITOR"
+        "  {:<22} {:<10} {:<28} {:<20} {:<14} CLASS",
+        "DISPOSITION", "WORKSPACE", "PROCESS", "FRAME", "MONITOR"
     );
     for window in windows {
+        let hidden = if window.hidden { " hidden" } else { "" };
+        let workspace = window.workspace.map(|number| number.to_string());
         println!(
-            "{} {:<22} {:<28} {:<20} {:<14} {}",
+            "{} {:<22} {:<10} {:<28} {:<20} {:<14} {}",
             if window.focused { '*' } else { ' ' },
             window.disposition,
+            workspace.unwrap_or_default() + hidden,
             window.process,
             describe(window.frame),
             window.monitor,
@@ -256,15 +285,34 @@ fn print_windows(windows: &[Window]) {
     }
 }
 
+fn print_workspaces(workspaces: &[Workspace]) {
+    for workspace in workspaces {
+        println!(
+            "{} {} {:<16} {:>3} windows  {:<13} {}{}",
+            if workspace.current { '*' } else { ' ' },
+            workspace.number,
+            workspace.name,
+            workspace.windows,
+            workspace.layout,
+            workspace.monitor.as_deref().unwrap_or_default(),
+            if workspace.visible { "  visible" } else { "" }
+        );
+    }
+}
+
 fn print_monitors(monitors: &[Monitor]) {
     for monitor in monitors {
         println!(
-            "{}  {}  work area {}  scale {}%  {}{}",
+            "{}  {}  work area {}  scale {}%  {}{}{}",
             monitor.name,
             describe(monitor.bounds),
             describe(monitor.work_area),
             monitor.dpi * 100 / 96,
             monitor.layout,
+            monitor
+                .workspace
+                .map(|number| format!("  workspace {number}"))
+                .unwrap_or_default(),
             if monitor.primary { "  primary" } else { "" }
         );
     }

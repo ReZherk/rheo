@@ -2,11 +2,16 @@ use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
 use rheo_config::{Action, Binding, Config, Paths};
-use rheo_core::{Axis, Disposition, Engine, Layout, Mode, PlatformEvent, Rules, Tiling};
+use rheo_core::{
+    Axis, Disposition, Engine, FocusWish, Layout, Mode, PlatformEvent, Preset, Rules, Tiling,
+    WorkspaceState,
+};
 use rheo_input::Chord;
-use rheo_ipc::{Direction, Monitor, Rect, Request, Resize, Response, Status, Window};
-use rheo_recovery::{LoadedConfig, WindowJournal, reload_config};
-use rheo_windows::{Desktop, Keyboard, close, default_browser, focus, launch, toggle_maximized};
+use rheo_ipc::{Direction, Monitor, Rect, Request, Resize, Response, Status, Window, Workspace};
+use rheo_recovery::{LoadedConfig, WindowJournal, load_workspaces, reload_config, save_workspaces};
+use rheo_windows::{
+    Desktop, Keyboard, close, default_browser, focus, focus_desktop, launch, toggle_maximized,
+};
 use tracing::{debug, error, info, warn};
 
 use crate::mover::Mover;
@@ -21,6 +26,11 @@ pub(crate) struct Service {
     mover: Mover,
     /// What the configuration says, which the user may have overridden since.
     configured: Tiling,
+    presets: BTreeMap<u8, Preset>,
+    /// Workspaces as last saved. `None` until the user goes to another one.
+    remembered: Option<WorkspaceState>,
+    /// Why the last change of workspace could not hide windows.
+    hiding_problem: Option<String>,
     keyboard: Keyboard,
     keys_enabled: bool,
     keys_configured: bool,
@@ -49,14 +59,31 @@ impl Service {
             Mode::Compatible
         };
         // Before the first look at the desktop, so that it sees windows in place.
-        let mover = Mover::new(journal);
+        let mover = Mover::new(journal, paths.isolated_home.clone());
         let configured = tiling(&loaded.config);
-        let engine = Engine::new(Desktop, rules(&loaded.config), configured.clone(), mode);
+        let presets = presets(&loaded.config);
+        let mut engine = Engine::new(
+            Desktop,
+            rules(&loaded.config),
+            configured.clone(),
+            presets.clone(),
+            mode,
+        );
+        let remembered = load_workspaces(&paths.workspaces).unwrap_or_else(|error| {
+            warn!(%error, "cannot read the workspaces of the last run");
+            None
+        });
+        if let Some(state) = &remembered {
+            engine.restore_workspaces(state);
+        }
         let startup_ms = started.elapsed().as_millis() as u64;
         let mut service = Self {
             engine,
             mover,
             configured,
+            presets,
+            remembered,
+            hiding_problem: None,
             keyboard,
             keys_enabled: loaded.config.keyboard.enabled,
             keys_configured: loaded.config.keyboard.enabled,
@@ -153,17 +180,12 @@ impl Service {
         }
     }
 
-    /// Returns every window to its original place.
+    /// Shows every window and returns it to its original place.
     pub(crate) fn shut_down(&mut self) {
+        self.remember(false);
         self.engine.set_mode(Mode::Paused);
         self.sync_keyboard();
         self.settle();
-    }
-
-    /// Returns windows that the user no longer wants arranged.
-    fn release_loose(&mut self) {
-        let loose = self.engine.loose();
-        self.mover.restore(&loose);
     }
 
     fn layout_in_use(&self) -> Layout {
@@ -175,13 +197,46 @@ impl Service {
 
     /// Brings the desktop in line with the engine.
     fn settle(&mut self) {
-        if !self.engine.is_tiling() {
-            if self.mover.has_moved_windows() {
-                self.mover.restore_all();
-                self.engine.forget_placements();
+        let veil = self.engine.veil();
+        let mut hide = veil.hide;
+        if let Err(error) = self.mover.prepare_to_hide(&hide) {
+            error!(%error, "cannot hide windows safely, so none was hidden");
+            self.hiding_problem = Some(format!(
+                "the windows of the other workspace stay in sight: {error}"
+            ));
+            for id in hide.drain(..) {
+                self.engine.reject_hiding(id);
             }
-            return;
         }
+        // In this order nothing is seen out of place: windows arrive at their
+        // place before they appear, and cover those that leave.
+        self.arrange();
+        for order in self.engine.relocations() {
+            self.mover.relocate(order);
+        }
+        self.mover.show(&veil.show);
+        if self.engine.is_tiling() {
+            let loose = self.engine.loose();
+            self.mover.restore(&loose);
+        } else if self.mover.restore_all() {
+            self.engine.forget_placements();
+        }
+        // Before hiding, or Windows would choose a window by itself.
+        let focused = match self.engine.take_focus_wish() {
+            Some(FocusWish::Window(id)) => focus(id),
+            Some(FocusWish::Desktop) => focus_desktop(),
+            None => Ok(()),
+        };
+        if let Err(error) = focused {
+            debug!(%error, "the focus did not follow the workspace");
+        }
+        for id in self.mover.hide(&hide) {
+            self.engine.reject_hiding(id);
+        }
+    }
+
+    /// Puts every window in the place that its layout says.
+    fn arrange(&mut self) {
         // Each window that refuses to move changes the plan for the others.
         loop {
             let plan = self.engine.plan();
@@ -194,18 +249,62 @@ impl Service {
                 Err(error) => {
                     error!(%error, "cannot record window positions; tiling is now off");
                     self.engine.set_enabled(false);
-                    self.mover.restore_all();
-                    self.engine.forget_placements();
                     return;
                 }
             }
         }
     }
 
+    /// Saves the workspaces for the next run, if the user uses them.
+    fn remember(&mut self, used: bool) {
+        if self.remembered.is_none() && !used {
+            return;
+        }
+        let state = self.engine.workspace_state();
+        // Between two configurations of monitors there is nothing to learn.
+        if state.shown.is_empty() || self.remembered.as_ref() == Some(&state) {
+            return;
+        }
+        if let Err(error) = save_workspaces(&self.paths.workspaces, &state) {
+            warn!(%error, "cannot save the workspaces");
+        }
+        self.remembered = Some(state);
+    }
+
     pub(crate) fn answer(&mut self, request: &Request) -> Response {
+        // Only what this request causes is told to whoever made it.
+        self.hiding_problem = None;
         let response = self.carry_out(request);
         self.settle();
-        response
+        let used = matches!(
+            request,
+            Request::ShowWorkspace { .. }
+                | Request::CycleWorkspace { .. }
+                | Request::MoveToWorkspace { .. }
+        );
+        self.remember(used);
+        match self.hiding_problem.take() {
+            Some(message) if used && response == Response::Done => Response::Error { message },
+            _ => response,
+        }
+    }
+
+    /// Changes workspace, unless Rheo is paused.
+    fn change_workspace(
+        &mut self,
+        change: impl FnOnce(&mut Engine<Desktop>) -> bool,
+        otherwise: &str,
+    ) -> Response {
+        let message = if self.engine.mode() == Mode::Paused {
+            "Rheo is paused: workspaces will work after `rheoctl resume`"
+        } else if change(&mut self.engine) {
+            return Response::Done;
+        } else {
+            otherwise
+        };
+        Response::Error {
+            message: message.into(),
+        }
     }
 
     fn carry_out(&mut self, request: &Request) -> Response {
@@ -254,7 +353,6 @@ impl Service {
             Request::SetLayout { name, everywhere } => match Layout::from_name(name) {
                 Some(layout) => {
                     self.engine.set_layout(layout, *everywhere);
-                    self.release_loose();
                     Response::Done
                 }
                 None => failure("unknown layout; see `rheoctl layout list`"),
@@ -264,9 +362,23 @@ impl Service {
                 let index = Layout::ALL.iter().position(|layout| *layout == current);
                 let next = index.map_or(0, |index| (index + 1) % Layout::ALL.len());
                 self.engine.set_layout(Layout::ALL[next], false);
-                self.release_loose();
                 Response::Done
             }
+            Request::Workspaces => Response::Workspaces {
+                workspaces: self.workspaces(),
+            },
+            Request::ShowWorkspace { number } => self.change_workspace(
+                |engine| engine.show_workspace(*number),
+                "workspaces go from 1 to 9",
+            ),
+            Request::CycleWorkspace { forward } => self.change_workspace(
+                |engine| engine.show_next_workspace(*forward),
+                "no other workspace has windows",
+            ),
+            Request::MoveToWorkspace { number } => self.change_workspace(
+                |engine| engine.send_focused(*number),
+                "Rheo does not manage the focused window",
+            ),
             Request::Close => match self.engine.managed_focus().map(|window| window.id) {
                 Some(id) => done(close(id)),
                 None => failure("Rheo does not manage the focused window"),
@@ -339,10 +451,7 @@ impl Service {
                     return failure("tiling is off");
                 }
                 match self.engine.toggle_floating() {
-                    Some(_) => {
-                        self.release_loose();
-                        Response::Done
-                    }
+                    Some(_) => Response::Done,
                     None => failure("the focused window cannot be tiled"),
                 }
             }
@@ -356,10 +465,12 @@ impl Service {
                 self.engine.set_rules(rules(&loaded.config));
                 // An unrelated edit must not undo `tiling on` or `layout set`.
                 let configured = tiling(&loaded.config);
-                if configured != self.configured {
+                let presets = presets(&loaded.config);
+                if configured != self.configured || presets != self.presets {
                     self.configured = configured.clone();
+                    self.presets = presets.clone();
+                    self.engine.set_presets(presets);
                     self.engine.set_tiling(configured);
-                    self.release_loose();
                 }
                 let enabled = loaded.config.keyboard.enabled;
                 if enabled != self.keys_configured {
@@ -396,6 +507,12 @@ impl Service {
             mode: self.engine.mode().as_str().into(),
             tiling: self.engine.is_tiling(),
             layout: self.layout_in_use().name().into(),
+            workspace: self
+                .engine
+                .workspaces()
+                .iter()
+                .find(|workspace| workspace.current)
+                .map_or(1, |workspace| workspace.number),
             keyboard: self.listening_since.is_some(),
             safe_mode: self.safe_mode,
             uptime_seconds: self.started.elapsed().as_secs(),
@@ -421,19 +538,43 @@ impl Service {
         };
         self.engine
             .windows()
-            .map(|(window, disposition)| Window {
-                id: window.id.0 as i64,
-                process: window.process.clone(),
-                class: window.class.clone(),
-                frame: rect(window.frame),
-                monitor: monitor_name(window.monitor),
-                disposition: disposition.as_str().into(),
-                focused: self.engine.focused() == Some(window.id),
+            .map(|(window, disposition)| {
+                let place = self.engine.workspace_of(window.id);
+                Window {
+                    id: window.id.0 as i64,
+                    process: window.process.clone(),
+                    class: window.class.clone(),
+                    frame: rect(window.frame),
+                    monitor: monitor_name(window.monitor),
+                    disposition: disposition.as_str().into(),
+                    workspace: place.map(|(number, _)| number),
+                    hidden: place.is_some_and(|(_, hidden)| hidden),
+                    focused: self.engine.focused() == Some(window.id),
+                }
             })
             .collect()
     }
 
+    fn workspaces(&self) -> Vec<Workspace> {
+        let all = self.engine.workspaces().into_iter();
+        all.map(|workspace| Workspace {
+            number: workspace.number,
+            name: workspace.name,
+            monitor: workspace.monitor,
+            visible: workspace.visible,
+            current: workspace.current,
+            windows: workspace.windows,
+            layout: workspace.layout.name().into(),
+        })
+        .collect()
+    }
+
     fn monitors(&self) -> Vec<Monitor> {
+        let workspaces = self.engine.workspaces();
+        let workspace_on = |name: &String| {
+            let mut shown = workspaces.iter().filter(|workspace| workspace.visible);
+            shown.find(|workspace| workspace.monitor.as_ref() == Some(name))
+        };
         self.engine
             .monitors()
             .iter()
@@ -444,6 +585,7 @@ impl Service {
                 dpi: monitor.dpi,
                 primary: monitor.primary,
                 layout: self.engine.layout_of(monitor).name().into(),
+                workspace: workspace_on(&monitor.name).map(|workspace| workspace.number),
             })
             .collect()
     }
@@ -455,6 +597,21 @@ fn rules(config: &Config) -> Rules {
         ignore_processes: config.windows.ignore_processes.clone(),
         ignore_classes: config.windows.ignore_classes.clone(),
     }
+}
+
+fn presets(config: &Config) -> BTreeMap<u8, Preset> {
+    let all = config.workspaces().into_iter();
+    all.map(|(number, workspace)| {
+        let layout = workspace.layout();
+        let preset = Preset {
+            name: workspace.name,
+            layout,
+            monitor: workspace.monitor,
+            apps: workspace.apps,
+        };
+        (number, preset)
+    })
+    .collect()
 }
 
 /// Validation guarantees that they can be read.

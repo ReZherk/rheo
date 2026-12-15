@@ -5,157 +5,15 @@
 
 mod common;
 
-use std::io::{BufRead, BufReader, Write};
-use std::path::Path;
-use std::process::{Child, Command, Stdio};
-use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use common::{Engine, Home, press};
-use rheo_core::{OriginalWindow, Platform, Rect, WindowId};
+use common::windows::{
+    FOCUS_KEYS, TestWindow, column, setup, side_by_side, take_focus, tiling, wait,
+};
+use common::{low_integrity, press};
+use rheo_core::{Platform, Rect};
 use rheo_ipc::{Direction, Request, Response};
-use rheo_windows::{Desktop, capture, enable_dpi_awareness};
-
-/// Engines of different tests would fight over each other's windows.
-static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
-
-fn setup(tiling: &str) -> (MutexGuard<'static, ()>, Home) {
-    let guard = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
-    let _ = enable_dpi_awareness();
-    let home = Home::new();
-    home.write_config(&format!(
-        "[windows]\nonly_processes = [\"test_window.exe\"]\n\
-         [tiling]\nlayout = \"columns\"\ngap = 0\n{tiling}"
-    ));
-    (guard, home)
-}
-
-struct TestWindow {
-    process: Child,
-    id: WindowId,
-    original: OriginalWindow,
-}
-
-impl TestWindow {
-    fn open() -> Self {
-        Self::open_with(&[])
-    }
-
-    fn open_with(arguments: &[&str]) -> Self {
-        let engine = Path::new(env!("CARGO_BIN_EXE_rheo"));
-        let program = engine.with_file_name("examples").join("test_window.exe");
-        assert!(
-            program.exists(),
-            "run `cargo build -p rheo-windows --example test_window`"
-        );
-        let mut process = Command::new(program)
-            .args(arguments)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .spawn()
-            .unwrap();
-        let mut line = String::new();
-        BufReader::new(process.stdout.take().unwrap())
-            .read_line(&mut line)
-            .unwrap();
-        let id = WindowId(line.trim().parse().unwrap());
-        let mut window = Self {
-            process,
-            id,
-            original: capture(id).unwrap(),
-        };
-        window.command("show");
-        wait("the window to show", || Desktop.inspect(id).is_some());
-        window
-    }
-
-    fn command(&mut self, command: &str) {
-        writeln!(self.process.stdin.as_mut().unwrap(), "{command}").unwrap();
-    }
-
-    fn frame(&self) -> Rect {
-        Desktop.inspect(self.id).unwrap().frame
-    }
-
-    #[track_caller]
-    fn wait_for_frame(&self, expected: Rect) {
-        let deadline = Instant::now() + Duration::from_secs(5);
-        while self.frame() != expected {
-            let seen = self.frame();
-            assert!(
-                Instant::now() < deadline,
-                "still at {seen:?} instead of {expected:?}"
-            );
-            std::thread::sleep(Duration::from_millis(5));
-        }
-    }
-
-    fn wait_for_original(&self) {
-        wait("the original position", || {
-            capture(self.id) == Some(self.original)
-        });
-    }
-}
-
-impl Drop for TestWindow {
-    fn drop(&mut self) {
-        let _ = self.process.kill();
-        let _ = self.process.wait();
-    }
-}
-
-fn wait(what: &str, mut condition: impl FnMut() -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while !condition() {
-        assert!(Instant::now() < deadline, "timed out waiting for {what}");
-        std::thread::sleep(Duration::from_millis(5));
-    }
-}
-
-/// `index`-th of `count` equal columns of the primary monitor.
-fn column(index: i32, count: i32) -> Rect {
-    let area = Desktop
-        .monitors()
-        .into_iter()
-        .find(|m| m.primary)
-        .unwrap()
-        .work_area;
-    let edge = |index: i32| area.x + area.width * index / count;
-    Rect::from_edges(edge(index), area.y, edge(index + 1), area.bottom())
-}
-
-/// For tests that need the focus. Windows denies it to new windows while
-/// somebody uses the computer, but not to the shortcuts of the engine.
-const FOCUS_KEYS: &str = "[keyboard]\nenabled = true\n[keyboard.bindings]\n\
-     f20 = \"focus right\"\nf21 = \"focus left\"\nf22 = \"maximize\"\nf23 = \"close\"\n";
-
-fn take_focus(window: &TestWindow) {
-    wait("the focus", || {
-        for key in ["f20", "f21"] {
-            if Desktop.foreground() == Some(window.id) {
-                return true;
-            }
-            assert!(press(key));
-            std::thread::sleep(Duration::from_millis(50));
-        }
-        false
-    });
-}
-
-fn tiling(engine: &Engine<'_>, enabled: bool) {
-    assert_eq!(engine.ask(Request::Tiling { enabled }), Response::Done);
-}
-
-/// Waits until the two windows share the screen, in either order, and returns
-/// them from left to right.
-fn side_by_side<'a>(a: &'a TestWindow, b: &'a TestWindow) -> [&'a TestWindow; 2] {
-    let (left, right) = (column(0, 2), column(1, 2));
-    wait("two columns", || {
-        let frames = (a.frame(), b.frame());
-        frames == (left, right) || frames == (right, left)
-    });
-    if a.frame() == left { [a, b] } else { [b, a] }
-}
+use rheo_windows::{Desktop, capture};
 
 #[test]
 fn nothing_moves_until_asked_and_everything_returns() {
@@ -450,16 +308,7 @@ fn full_screen_windows_are_left_alone() {
 #[test]
 fn windows_of_more_privileged_programs_are_left_alone() {
     let (_guard, home) = setup("enabled = true");
-    let program = home.0.join("rheo.exe");
-    std::fs::copy(env!("CARGO_BIN_EXE_rheo"), &program).unwrap();
-    for (path, level) in [(&home.0, "(OI)(CI)L"), (&program, "L")] {
-        let mut icacls = Command::new("icacls");
-        icacls
-            .arg(path)
-            .args(["/setintegritylevel", level])
-            .stdout(Stdio::null());
-        assert!(icacls.status().unwrap().success());
-    }
+    let program = low_integrity(&home);
     let window = TestWindow::open();
     let before = window.frame();
     let engine = home.start_program(&program);

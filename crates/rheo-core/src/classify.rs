@@ -104,7 +104,7 @@ impl Rules {
         };
         match ignored {
             Some(reason) => Disposition::Ignore(reason),
-            None if window.owned => Disposition::Float(FloatReason::Owned),
+            None if window.owner.is_some() => Disposition::Float(FloatReason::Owned),
             None if window.fullscreen => Disposition::Float(FloatReason::Fullscreen),
             None if !window.resizable => Disposition::Float(FloatReason::FixedSize),
             None => Disposition::Tile,
@@ -137,7 +137,10 @@ mod tests {
 
     #[test]
     fn dialogs_and_fixed_windows_float() {
-        assert_eq!(classify(|w| w.owned = true), "float:owned");
+        assert_eq!(
+            classify(|w| w.owner = Some(crate::WindowId(2))),
+            "float:owned"
+        );
         assert_eq!(classify(|w| w.resizable = false), "float:fixed-size");
     }
 

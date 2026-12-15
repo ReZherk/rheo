@@ -9,16 +9,17 @@
 │  (bucle de mensajes Win32)     │ hilo principal│─── Response ─► (servidor del pipe)
 │                                │  Service      │                │
 │                                │  ├ Engine ────┼─ Platform ─► Win32 / DWM
-│                                │  └ Mover ─────┼─ place ────► otras apps
+│                                │  └ Mover ─────┼─ place, hide ► otras apps
 │                                └──────────────┘                │
 └─────────────────────────────────────────────────────────────────┘
         │                                   │
    %APPDATA%\Rheo                    %LOCALAPPDATA%\Rheo
    config.toml                       journal.toml, windows.toml,
+                                     workspaces.toml,
                                      config.last-good.toml, logs\
 ```
 
-Hoy hay **un proceso residente**. La barra, el lanzador y el centro de control podrán ser módulos de ese proceso u otro proceso; se decidirá con medidas en la fase 5 ([ADR 0012](../adr/0012-renderizado-nativo.md)).
+Hay **un proceso residente**, y un segundo, `rheo-watchdog.exe`, desde que se oculta la primera ventana: duerme hasta que el motor termina y entonces muestra lo que estuviera oculto ([ADR 0018](../adr/0018-workspaces-y-watchdog.md)). La barra, el lanzador y el centro de control podrán ser módulos de ese proceso u otro proceso; se decidirá con medidas en la fase 5 ([ADR 0012](../adr/0012-renderizado-nativo.md)).
 
 ## Arranque
 
@@ -26,12 +27,12 @@ Hoy hay **un proceso residente**. La barra, el lanzador y el centro de control p
 2. Anotar la ejecución en el journal, que la da por fallida hasta que demuestre lo contrario.
 3. Cargar la configuración (archivo → última válida → valores predeterminados), o los predeterminados en modo seguro.
 4. Activar el registro y el reconocimiento de DPI por monitor.
-5. Suscribirse a los eventos, devolver a su sitio las ventanas que dejó una ejecución fallida y **después** enumerar.
+5. Suscribirse a los eventos, mostrar y devolver a su sitio las ventanas que dejó una ejecución fallida y **después** enumerar.
 6. Atender el pipe.
 
 ## Cierre
 
-Por `rheoctl stop`, Ctrl+C, cierre de consola o fin de sesión: se suelta el teclado, se devuelven las ventanas a su sitio, se anota el cierre limpio, se liberan los hooks, se atiende al cliente en curso y se termina. Si el hilo de eventos muere, el motor sale con error en lugar de seguir a ciegas.
+Por `rheoctl stop`, Ctrl+C, cierre de consola o fin de sesión: se suelta el teclado, se muestran las ventanas ocultas y se devuelven todas a su sitio, se anota el cierre limpio, se liberan los hooks, se atiende al cliente en curso y se termina. Si el hilo de eventos muere, el motor sale con error en lugar de seguir a ciegas.
 
 ## Mover ventanas
 
@@ -40,6 +41,14 @@ aviso o petición ─► Engine cambia ─► plan() ─► anotar originales �
 ```
 
 Decisión y garantías en el [ADR 0016](../adr/0016-colocacion-de-ventanas.md).
+
+## Cambiar de workspace
+
+```text
+orden ─► Engine cambia ─► vigilante en marcha ─► anotar ocultas ─► colocar ─► mostrar ─► foco ─► ocultar
+```
+
+En ese orden las ventanas llegan colocadas y tapan a las que se van. El foco se mueve antes de ocultar porque, si no, Windows elegiría otra ventana.
 
 ## Atajos
 
@@ -52,4 +61,4 @@ Detalles en el [ADR 0017](../adr/0017-atajos-sin-estado-y-foco.md).
 
 ## Estado previsto
 
-Los demás crates propuestos (`rheo-workspace`, `rheo-render`, `rheo-bar`, `rheo-launcher`, `rheo-control`, `rheo-sessions`, `rheo-theme`) se crearán cuando empiece su fase ([ADR 0005](../adr/0005-arquitectura-modular.md)).
+Los demás crates propuestos (`rheo-render`, `rheo-bar`, `rheo-launcher`, `rheo-control`, `rheo-sessions`, `rheo-theme`) se crearán cuando empiece su fase ([ADR 0005](../adr/0005-arquitectura-modular.md)). Los workspaces viven en `rheo-core`: comparten todo su estado con el tiling.

@@ -8,7 +8,7 @@ Ser el único punto de contacto con Win32, con una interfaz segura.
 
 ## Responsabilidades
 
-Leer, mover y restaurar ventanas, leer monitores, escuchar eventos, transportar el IPC, interceptar atajos, abrir programas y consultar el sistema.
+Leer, mover, ocultar y restaurar ventanas, esperar a otro proceso, leer monitores, escuchar eventos, transportar el IPC, interceptar atajos, abrir programas y consultar el sistema.
 
 ## Límites
 
@@ -16,7 +16,7 @@ No toma decisiones ni conoce la configuración. Mueve lo que se le pide; anotar 
 
 ## Arquitectura interna
 
-`desktop` (implementa `Platform`), `placement` (capturar, colocar, restaurar, enfocar), `events` (hilo con bucle de mensajes), `keyboard` (hook y tecla neutra), `launch` (abrir programas), `pipe` (E/S solapada con plazos), `system` (DPI, versión, procesos, privilegios, consola).
+`desktop` (implementa `Platform`), `placement` (capturar, colocar, ocultar, mostrar, restaurar, enfocar), `process` (observar otro proceso), `events` (hilo con bucle de mensajes), `keyboard` (hook y tecla neutra), `launch` (abrir programas), `pipe` (E/S solapada con plazos), `system` (DPI, versión, procesos, privilegios, consola).
 
 ## Dependencias
 
@@ -24,7 +24,7 @@ No toma decisiones ni conoce la configuración. Mueve lo que se le pide; anotar 
 
 ## Interfaz pública
 
-`Desktop`, `capture`, `place`, `restore`, `still_exists`, `focus`, `close`, `toggle_maximized`, `Keyboard`, `KeyboardRelease`, `launch`, `default_browser`, `EventSource`, `SourceEvent`, `PipeServer`, `Stopper`, `call`, `pipe_name` y funciones de sistema.
+`Desktop`, `capture`, `place`, `restore`, `relocate`, `hide`, `show`, `identify`, `still_exists`, `focus`, `focus_desktop`, `Process`, `close`, `toggle_maximized`, `Keyboard`, `KeyboardRelease`, `launch`, `default_browser`, `EventSource`, `SourceEvent`, `PipeServer`, `Stopper`, `call`, `pipe_name` y funciones de sistema.
 
 ## Eventos
 
@@ -52,7 +52,7 @@ Integración contra Windows real; necesitan una sesión interactiva.
 
 ## Rendimiento
 
-Las ventanas ocultas se descartan con la primera llamada. Se abre cada proceso para leer su nombre, sin caché. `place` no espera a la aplicación, salvo hasta 150 ms para que una ventana deje de estar maximizada. Medir los bordes cuesta 1 ms, o hasta 50 si la ventana se está moviendo. Preguntar el tamaño mínimo espera como mucho 50 ms.
+Las ventanas ocultas se descartan con la primera llamada. Se abre cada proceso para leer su nombre, sin caché. `place` no espera a la aplicación, salvo hasta 150 ms para que una ventana deje de estar maximizada. Medir los bordes cuesta 1 ms, o hasta 50 si la ventana se está moviendo. Enfocar espera hasta 150 ms a que la ventana sea visible. Preguntar el tamaño mínimo espera como mucho 50 ms.
 
 ## Seguridad
 

@@ -1,10 +1,11 @@
 //! Keeps Rheo startable: crash-loop detection, safe mode and configuration
-//! fallback, and the original position of every window that was moved. Every
+//! fallback, and what has to be undone to every window that was moved or hidden. Every
 //! operation is idempotent.
 
 mod config_store;
 mod journal;
 mod window_journal;
+mod workspace_store;
 
 use std::fs;
 use std::io::{self, Write};
@@ -13,6 +14,7 @@ use std::path::{Path, PathBuf};
 pub use config_store::{LoadedConfig, Source, load_config, reload_config, repair_config};
 pub use journal::{FAILURE_LIMIT, Journal, RunState, STABLE_AFTER};
 pub use window_journal::WindowJournal;
+pub use workspace_store::{load_workspaces, save_workspaces};
 
 /// Replaces `path` so that readers see the old or the new contents, never a mix.
 fn write_atomic(path: &Path, contents: &[u8]) -> io::Result<()> {

@@ -24,7 +24,7 @@ Detectar bucles de fallos y volver a un estado utilizable sin depender de códig
 2. Con 3 fallos seguidos se entra en **modo seguro**: valores predeterminados y en pausa. También con `rheo --safe-mode`.
 3. La configuración cae en cascada: archivo, última válida, valores predeterminados. Nunca impide arrancar.
 4. `rheoctl recover` es idempotente y no necesita el motor. Aparta la configuración rota sin borrarla.
-5. El watchdog se añadirá cuando exista un efecto que sobreviva al proceso: fase 4, o fase 2 si el prototipo lo exige.
+5. El watchdog se añade cuando existe un efecto que sobrevive al proceso: llegó en la fase 4 ([ADR 0018](0018-workspaces-y-watchdog.md)).
 
 ## Justificación
 
@@ -36,7 +36,7 @@ Un corte de luz durante el primer minuto cuenta como fallo; hacen falta tres seg
 
 ## Riesgos
 
-Un bloqueo, a diferencia de una caída, no se detecta solo: `rheoctl doctor` informa de que el motor no responde y hoy hay que terminarlo a mano. Lo resolverá el watchdog.
+Un bloqueo, a diferencia de una caída, no se detecta solo: `rheoctl doctor` informa de que el motor no responde y hay que terminarlo a mano. El watchdog actúa entonces, no antes.
 
 ## Decisiones relacionadas
 
