@@ -66,7 +66,7 @@ atajo ─► Engine ─► señal propia ─► rheo-ui abre la ventana y toma e
 Enter ─► devuelve el foco ─► abrir la aplicación, o pedir la acción al Engine
 ```
 
-Devolver el foco antes de pedir hace que «cerrar la ventana» actúe sobre la que se estaba usando. Con los atajos encendidos, `rheo-ui` espera con la ventana creada y las aplicaciones listadas; si no, arranca la primera vez que se pide. Si el motor rechaza la acción, el lanzador se vuelve a abrir con el motivo.
+Devolver el foco antes de pedir hace que «cerrar la ventana» actúe sobre la que se estaba usando. Con los atajos encendidos, `rheo-ui` espera con la ventana creada y las aplicaciones listadas; si no, arranca la primera vez que se pide. Se abre en el monitor del ratón, y las acciones sobre workspaces y layouts se piden para él con `on-monitor`. Si el motor rechaza la acción, el lanzador se vuelve a abrir con el motivo.
 
 ## Atajos
 

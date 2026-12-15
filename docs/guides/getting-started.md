@@ -101,7 +101,7 @@ Las ventanas se apartan mientras está a la vista y recuperan su espacio al quit
 
 ## Lanzador
 
-Con los atajos encendidos, **SUPER+Espacio** abre un buscador. Escribe parte del nombre, aunque sea con erratas («exel»), y pulsa Enter. También encuentra acciones de Rheo: «pausar», «columnas», «workspace 3».
+Con los atajos encendidos, **SUPER+Espacio** abre un buscador en la pantalla donde está el ratón. Escribe parte del nombre, aunque sea con erratas («exel»), y pulsa Enter. También encuentra acciones de Rheo: «pausar», «columnas», «workspace 3». Los workspaces y los layouts cambian en esa misma pantalla; lo demás actúa sobre la ventana que usabas.
 
 Flechas o Tab para elegir otro resultado; Escape, el mismo atajo o un clic fuera para cerrarlo. Sin atajos, se abre con `rheoctl launcher`.
 

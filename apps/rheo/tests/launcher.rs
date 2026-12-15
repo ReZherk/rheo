@@ -11,7 +11,7 @@ use std::sync::MutexGuard;
 
 use common::windows::{TestWindow, setup, take_focus, wait};
 use common::{Engine, Home, press};
-use rheo_core::{Platform, WindowId};
+use rheo_core::{Monitor, Platform, WindowId};
 use rheo_ipc::{Request, Response, Workspace};
 use rheo_windows::{Desktop, PALETTE_CLASS, Process};
 
@@ -271,5 +271,38 @@ fn it_opens_the_first_time_and_after_failing() {
         assert!(output.unwrap().status.success());
         wait("the launcher to end", || !running.is_running());
     }
+    engine.stop();
+}
+
+/// The mouse is not moved: the window goes to the monitor where it is not.
+#[test]
+#[ignore = "interferes with whoever is using the computer"]
+fn it_opens_where_the_mouse_is() {
+    let (_guard, home) = ready();
+    let monitors = Desktop.monitors();
+    let (x, y) = Desktop.cursor().unwrap();
+    let has = |monitor: &&Monitor| {
+        let bounds = monitor.bounds;
+        (bounds.x..bounds.right()).contains(&x) && (bounds.y..bounds.bottom()).contains(&y)
+    };
+    let here = monitors.iter().find(has).unwrap();
+    let Some(other) = monitors.iter().find(|monitor| monitor.id != here.id) else {
+        eprintln!("skipped: it needs two monitors");
+        return;
+    };
+    let mut window = TestWindow::open();
+    let area = other.work_area;
+    window.command(&format!("slide {} {} 400 300", area.x + 50, area.y + 50));
+    let monitor_of = |id| Desktop.inspect(id).unwrap().monitor;
+    wait("the other monitor", || monitor_of(window.id) == other.id);
+    let engine = home.start();
+    take_focus(&window);
+    let palette = open();
+    assert_eq!(monitor_of(palette), here.id);
+    // And what is about a monitor happens there.
+    search(palette, "ir al workspace 7", "workspace 7");
+    reader(palette, &["field", ENTER]);
+    wait("workspace 7", || current(&engine).number == 7);
+    assert_eq!(current(&engine).monitor.as_ref(), Some(&here.name));
     engine.stop();
 }

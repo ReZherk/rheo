@@ -9,7 +9,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use rheo_bar::{Battery, Content, HEIGHT};
 use rheo_config::Paths;
-use rheo_core::{Layout, Platform};
+use rheo_core::{Layout, Platform, Rect};
 use rheo_ipc::{Request, Response, decode, encode};
 use rheo_launcher::{Choice, FIELD, Launcher, WIDTH};
 use rheo_recovery::{load_usage, save_usage};
@@ -60,6 +60,7 @@ fn run(pid: u32) -> Result<(), String> {
         content: None,
         app: (0, String::new()),
         launcher: Launcher::new(language(), &layouts, usage, today()),
+        monitor: None,
         usage: paths.launcher,
         listed: None,
         apps: Arc::default(),
@@ -87,6 +88,8 @@ struct App {
     /// Last window in use, and the name of its application.
     app: (isize, String),
     launcher: Launcher,
+    /// Monitor of the launcher.
+    monitor: Option<String>,
     /// File with what was chosen in the launcher.
     usage: PathBuf,
     /// When the installed applications were last asked for.
@@ -121,6 +124,28 @@ impl App {
         let started = thread::Builder::new().name("rheo-apps".into()).spawn(list);
         if started.is_ok() {
             self.listed = Some(Instant::now());
+        }
+    }
+
+    /// Makes what is about a monitor happen on the one of the launcher. The rest
+    /// is about the window that was in use, wherever it is.
+    fn here(&self, request: Request) -> Request {
+        let about_monitor = matches!(
+            request,
+            Request::ShowWorkspace { .. }
+                | Request::CycleWorkspace { .. }
+                | Request::SetLayout {
+                    everywhere: false,
+                    ..
+                }
+                | Request::NextLayout
+        );
+        match &self.monitor {
+            Some(monitor) if about_monitor => Request::OnMonitor {
+                monitor: monitor.clone(),
+                request: Box::new(request),
+            },
+            _ => request,
         }
     }
 
@@ -222,9 +247,19 @@ impl PaletteApp for App {
         // Without bars nobody says when something changes.
         self.refresh();
         self.list_apps();
-        let content = self.content.as_ref()?;
-        let current = content.workspaces.iter().find(|space| space.current)?;
-        current.monitor.clone()
+        // Where the user is looking, whatever window was last in use.
+        self.monitor = Desktop.cursor().and_then(|(x, y)| {
+            let mut all = Desktop.monitors().into_iter();
+            let here = all.find(|monitor| {
+                let Rect {
+                    x: left, y: top, ..
+                } = monitor.bounds;
+                let (right, bottom) = (monitor.bounds.right(), monitor.bounds.bottom());
+                (left..right).contains(&x) && (top..bottom).contains(&y)
+            });
+            here.map(|monitor| monitor.name)
+        });
+        self.monitor.clone()
     }
 
     fn typed(&mut self, text: &str) {
@@ -260,6 +295,7 @@ impl PaletteApp for App {
                 launch(target, String::new(), drop).map_err(|error| error.to_string())
             }
             Choice::Ask(request) => {
+                let request = self.here(request);
                 if request.moves_focus() {
                     allow_focus_change();
                 }
