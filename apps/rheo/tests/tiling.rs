@@ -38,6 +38,10 @@ struct TestWindow {
 
 impl TestWindow {
     fn open() -> Self {
+        Self::open_with(&[])
+    }
+
+    fn open_with(arguments: &[&str]) -> Self {
         let engine = Path::new(env!("CARGO_BIN_EXE_rheo"));
         let program = engine.with_file_name("examples").join("test_window.exe");
         assert!(
@@ -45,6 +49,7 @@ impl TestWindow {
             "run `cargo build -p rheo-windows --example test_window`"
         );
         let mut process = Command::new(program)
+            .args(arguments)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
@@ -111,6 +116,15 @@ fn column(index: i32, count: i32) -> Rect {
         .work_area;
     let edge = |index: i32| area.x + area.width * index / count;
     Rect::from_edges(edge(index), area.y, edge(index + 1), area.bottom())
+}
+
+/// Windows denies the focus to new windows while somebody uses the computer.
+fn assert_focused(window: &TestWindow) {
+    assert_eq!(
+        Desktop.foreground(),
+        Some(window.id),
+        "this test needs the focus: run it without touching the computer"
+    );
 }
 
 fn tiling(engine: &Engine<'_>, enabled: bool) {
@@ -189,7 +203,8 @@ fn the_layout_follows_windows_as_they_come_and_go() {
 
     assert_eq!(
         engine.ask(Request::SetLayout {
-            name: "monocle".into()
+            name: "monocle".into(),
+            everywhere: true
         }),
         Response::Done
     );
@@ -199,14 +214,16 @@ fn the_layout_follows_windows_as_they_come_and_go() {
     b.command("close");
     assert_eq!(
         engine.ask(Request::SetLayout {
-            name: "columns".into()
+            name: "columns".into(),
+            everywhere: true
         }),
         Response::Done
     );
     a.wait_for_frame(column(0, 1));
     assert!(matches!(
         engine.ask(Request::SetLayout {
-            name: "spiral".into()
+            name: "spiral".into(),
+            everywhere: true
         }),
         Response::Error { .. }
     ));
@@ -262,7 +279,7 @@ fn maximized_windows_are_tiled_and_maximized_again_and_focus_moves() {
             Direction::Left
         }
     };
-    assert_eq!(Desktop.foreground(), Some(a.id));
+    assert_focused(&a);
     assert_eq!(
         engine.ask(Request::Move {
             direction: toward(&b)
@@ -281,4 +298,167 @@ fn maximized_windows_are_tiled_and_maximized_again_and_focus_moves() {
     engine.stop();
     b.wait_for_original();
     assert!(Desktop.inspect(a.id).unwrap().maximized);
+}
+
+#[test]
+#[ignore = "takes the focus"]
+fn maximizing_again_does_not_take_the_focus() {
+    let (_guard, home) = setup("");
+    let (mut a, b) = (TestWindow::open(), TestWindow::open());
+    a.command("maximize");
+    wait("maximizing", || Desktop.inspect(a.id).unwrap().maximized);
+    let engine = home.start();
+    tiling(&engine, true);
+    let [left, _] = side_by_side(&a, &b);
+    let direction = if left.id == a.id {
+        Direction::Right
+    } else {
+        Direction::Left
+    };
+    assert_focused(&a);
+    assert_eq!(engine.ask(Request::Focus { direction }), Response::Done);
+    wait("the focus", || Desktop.foreground() == Some(b.id));
+
+    tiling(&engine, false);
+    wait("maximizing again", || {
+        Desktop.inspect(a.id).is_some_and(|window| window.maximized)
+    });
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(Desktop.foreground(), Some(b.id));
+    engine.stop();
+}
+
+#[test]
+fn a_window_with_a_large_minimum_does_not_overlap_its_neighbour() {
+    let (_guard, home) = setup("");
+    let area = column(0, 1);
+    let minimum = area.width * 3 / 4;
+    let a = TestWindow::open_with(&[&minimum.to_string(), "200"]);
+    let b = TestWindow::open();
+    let engine = home.start();
+    tiling(&engine, true);
+    wait("the wide window", || {
+        a.frame().width >= minimum - 40 && b.frame().width < area.width / 2
+    });
+    wait("an exact fit", || {
+        let (a, b) = (a.frame(), b.frame());
+        a.right() == b.x || b.right() == a.x
+    });
+    assert_eq!(a.frame().width + b.frame().width, area.width);
+    engine.stop();
+    a.wait_for_original();
+    b.wait_for_original();
+}
+
+#[test]
+fn dragging_resizes_and_swaps() {
+    let (_guard, home) = setup("");
+    let (mut a, mut b) = (TestWindow::open(), TestWindow::open());
+    let engine = home.start();
+    tiling(&engine, true);
+    if side_by_side(&a, &b)[0].id != a.id {
+        std::mem::swap(&mut a, &mut b);
+    }
+    let area = column(0, 1);
+
+    // The right edge of the left window moves 200 pixels.
+    let Rect {
+        x,
+        y,
+        width,
+        height,
+    } = a.frame();
+    a.command(&format!("drag {x} {y} {} {height}", width + 200));
+    wait("the neighbour to shrink", || b.frame().width < width - 150);
+    wait("an exact fit", || a.frame().right() == b.frame().x);
+    assert_eq!(a.frame().width + b.frame().width, area.width);
+
+    // Dropped on the other one, at its current size.
+    let outer = capture(a.id).unwrap().bounds;
+    a.command(&format!(
+        "drag {} {} {} {}",
+        outer.x + width,
+        outer.y,
+        outer.width,
+        outer.height
+    ));
+    wait("the swap", || {
+        b.frame().x == area.x && b.frame().right() == a.frame().x
+    });
+    engine.stop();
+    a.wait_for_original();
+    b.wait_for_original();
+}
+
+#[test]
+fn a_monitor_can_have_its_own_layout() {
+    let primary = Desktop
+        .monitors()
+        .into_iter()
+        .find(|monitor| monitor.primary)
+        .unwrap();
+    let (_guard, home) = setup(&format!("[tiling.monitors]\n'{}' = \"rows\"", primary.name));
+    let (a, b) = (TestWindow::open(), TestWindow::open());
+    let engine = home.start();
+    tiling(&engine, true);
+    let area = column(0, 1);
+    wait("two rows", || {
+        let (a, b) = (a.frame(), b.frame());
+        a.width == area.width && b.width == area.width && a.height + b.height == area.height
+    });
+    engine.stop();
+}
+
+#[test]
+fn full_screen_windows_are_left_alone() {
+    let (_guard, home) = setup("");
+    let (mut a, b) = (TestWindow::open(), TestWindow::open());
+    let engine = home.start();
+    tiling(&engine, true);
+    side_by_side(&a, &b);
+    a.command("fullscreen");
+    wait("full screen", || Desktop.inspect(a.id).unwrap().fullscreen);
+    let whole = a.frame();
+    // Anything that makes the engine plan again.
+    let c = TestWindow::open();
+    wait("the others to share the screen", || {
+        let (b, c) = (b.frame(), c.frame());
+        b.width == c.width && b.width + c.width == column(0, 1).width
+    });
+    assert_eq!(a.frame(), whole);
+    engine.stop();
+}
+
+/// Windows protects the windows of an elevated program from the rest by
+/// comparing integrity levels. An engine below the usual level meets the same
+/// wall with ordinary windows, without asking anybody for elevation.
+#[test]
+fn windows_of_more_privileged_programs_are_left_alone() {
+    let (_guard, home) = setup("enabled = true");
+    let program = home.0.join("rheo.exe");
+    std::fs::copy(env!("CARGO_BIN_EXE_rheo"), &program).unwrap();
+    for (path, level) in [(&home.0, "(OI)(CI)L"), (&program, "L")] {
+        let mut icacls = Command::new("icacls");
+        icacls
+            .arg(path)
+            .args(["/setintegritylevel", level])
+            .stdout(Stdio::null());
+        assert!(icacls.status().unwrap().success());
+    }
+    let window = TestWindow::open();
+    let before = window.frame();
+    let engine = home.start_program(&program);
+    let disposition = || match engine.ask(Request::Windows) {
+        Response::Windows { windows } => windows
+            .into_iter()
+            .find(|seen| seen.process == "test_window.exe")
+            .map(|seen| seen.disposition),
+        other => panic!("unexpected answer: {other:?}"),
+    };
+    wait("the refusal", || {
+        disposition().as_deref() == Some("ignore:access-denied")
+    });
+    assert!(engine.status().tiling);
+    assert_eq!(window.frame(), before);
+    engine.stop();
 }

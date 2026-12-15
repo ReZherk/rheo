@@ -55,85 +55,328 @@ impl Layout {
         Self::ALL.into_iter().find(|layout| layout.name() == name)
     }
 
-    /// Divides `area` among `count` windows.
+    /// Divides `area` among windows, one per slot.
     ///
-    /// Returns one rectangle per window, all inside `area` and, except for
+    /// Returns one rectangle per slot, all inside `area` and, except for
     /// [`Layout::Monocle`], without overlaps. [`Layout::Floating`] returns
     /// nothing, as does an area with no room for a pixel per window.
     /// `gap` separates windows from each other and from the edges; it is
     /// dropped when there is no room for it. `master_percent` is the share of
     /// the main window in [`Layout::MasterStack`].
-    pub fn arrange(self, area: Rect, count: usize, gap: i32, master_percent: u8) -> Vec<Rect> {
-        if count == 0 || self == Self::Floating {
+    ///
+    /// Minimum sizes are honoured as long as they all fit along each division;
+    /// otherwise the shortage is shared in proportion to them.
+    pub fn arrange(self, area: Rect, slots: &[Slot], gap: i32, master_percent: u8) -> Vec<Rect> {
+        if slots.is_empty() || self == Self::Floating {
             return Vec::new();
         }
         let gap = gap.max(0);
-        self.divide(area.shrink(gap), count, gap, master_percent)
-            .or_else(|| self.divide(area, count, 0, master_percent))
+        self.divide(area.shrink(gap), slots, gap, master_percent)
+            .or_else(|| self.divide(area, slots, 0, master_percent))
             .unwrap_or_default()
     }
 
     /// `None` when some window would be left without pixels.
-    fn divide(self, area: Rect, count: usize, gap: i32, master_percent: u8) -> Option<Vec<Rect>> {
+    fn divide(self, area: Rect, slots: &[Slot], gap: i32, master_percent: u8) -> Option<Vec<Rect>> {
         let rects = match self {
             Self::Floating => Vec::new(),
-            Self::Monocle => vec![area; count],
-            Self::Columns => columns(area, count, gap),
-            Self::Rows => rows(area, count, gap),
-            Self::MasterStack if count == 1 => vec![area],
-            Self::MasterStack => {
-                let percent = i64::from(master_percent.clamp(1, 99));
-                let master = (i64::from(area.width - gap) * percent / 100) as i32;
-                let (left, right) = cut_width(area, master, gap);
-                let mut rects = vec![left];
-                rects.extend(rows(right, count - 1, gap));
-                rects
-            }
+            Self::Monocle => vec![area; slots.len()],
+            Self::Columns => columns(area, &parts(slots, Axis::Horizontal), gap),
+            Self::Rows => rows(area, &parts(slots, Axis::Vertical), gap),
+            Self::MasterStack => match slots {
+                [_] => vec![area],
+                [main, stack @ ..] => {
+                    let percent = u32::from(master_percent.clamp(1, 99));
+                    let sides = [
+                        Part {
+                            weight: percent * main.weight_x,
+                            min: main.min_width,
+                        },
+                        Part {
+                            weight: (100 - percent) * DEFAULT_WEIGHT,
+                            min: widest(stack, Axis::Horizontal),
+                        },
+                    ];
+                    let sides = columns(area, &sides, gap);
+                    let mut rects = vec![sides[0]];
+                    rects.extend(rows(sides[1], &parts(stack, Axis::Vertical), gap));
+                    rects
+                }
+                [] => Vec::new(),
+            },
             Self::Bsp => {
-                let mut rects = Vec::with_capacity(count);
+                let mut rects = Vec::with_capacity(slots.len());
                 let mut rest = area;
-                for _ in 1..count {
-                    let (first, second) = if rest.width >= rest.height {
-                        cut_width(rest, (rest.width - gap) / 2, gap)
+                for (index, slot) in slots.iter().enumerate().take(slots.len() - 1) {
+                    let others = &slots[index + 1..];
+                    let axis = if rest.width >= rest.height {
+                        Axis::Horizontal
                     } else {
-                        cut_height(rest, (rest.height - gap) / 2, gap)
+                        Axis::Vertical
                     };
-                    rects.push(first);
-                    rest = second;
+                    let needed = room_for(others, axis, axis.other(), gap);
+                    let halves = [
+                        slot.part(axis),
+                        Part {
+                            weight: DEFAULT_WEIGHT,
+                            min: needed,
+                        },
+                    ];
+                    let halves = match axis {
+                        Axis::Horizontal => columns(rest, &halves, gap),
+                        Axis::Vertical => rows(rest, &halves, gap),
+                    };
+                    rects.push(halves[0]);
+                    rest = halves[1];
                 }
                 rects.push(rest);
                 rects
             }
             Self::Grid => {
+                let count = slots.len();
                 let across = (1..=count).find(|n| n * n >= count).unwrap_or(count);
-                let mut rects = Vec::with_capacity(count);
                 // Some columns hold one window fewer, so that nothing is empty.
-                for (index, column) in columns(area, across, gap).into_iter().enumerate() {
-                    let windows = (count + index) / across;
-                    rects.extend(rows(column, windows, gap));
-                }
-                rects
+                let mut rest = slots;
+                let groups: Vec<&[Slot]> = (0..across)
+                    .map(|index| {
+                        let (group, others) = rest.split_at((count + index) / across);
+                        rest = others;
+                        group
+                    })
+                    .collect();
+                let widths: Vec<Part> = groups
+                    .iter()
+                    .map(|group| Part {
+                        weight: group[0].weight_x,
+                        min: widest(group, Axis::Horizontal),
+                    })
+                    .collect();
+                columns(area, &widths, gap)
+                    .into_iter()
+                    .zip(groups)
+                    .flat_map(|(column, group)| rows(column, &parts(group, Axis::Vertical), gap))
+                    .collect()
             }
         };
         rects.iter().all(|rect| !rect.is_empty()).then_some(rects)
     }
+
+    /// Changes the weights so that the slot at `index` gets as close as
+    /// possible to `size` pixels along `axis`. Returns whether it could change
+    /// at all: in some layouts a window fills the area in that direction.
+    pub fn resize(
+        self,
+        area: Rect,
+        slots: &mut [Slot],
+        index: usize,
+        (axis, size): (Axis, i32),
+        gap: i32,
+        master_percent: u8,
+    ) -> bool {
+        let measure = |slots: &[Slot]| {
+            let rects = self.arrange(area, slots, gap, master_percent);
+            rects.get(index).map_or(0, |rect| axis.length(*rect))
+        };
+        // The division that limits a window belongs to itself or to an earlier
+        // one: the main window, the top of its column, or a previous cut.
+        for owner in (0..=index.min(slots.len().saturating_sub(1))).rev() {
+            let original = *slots[owner].weight(axis);
+            let mut at = |weight: u32| {
+                *slots[owner].weight(axis) = weight;
+                measure(slots)
+            };
+            let (smallest, largest) = (at(MIN_WEIGHT), at(MAX_WEIGHT));
+            if smallest == largest {
+                at(original);
+                continue;
+            }
+            // Giving more to an earlier window takes it away from this one.
+            let grows = largest > smallest;
+            let (mut low, mut high) = (MIN_WEIGHT, MAX_WEIGHT);
+            while low < high {
+                let middle = (low + high) / 2;
+                let reached = at(middle);
+                if if grows {
+                    reached >= size
+                } else {
+                    reached <= size
+                } {
+                    high = middle;
+                } else {
+                    low = middle + 1;
+                }
+            }
+            at(low);
+            return true;
+        }
+        false
+    }
 }
 
-/// Splits `length` into `count` parts separated by `gap`, as `(offset, size)`.
-/// Sizes differ by one pixel at most and add up exactly.
-fn split(length: i32, count: usize, gap: i32) -> impl Iterator<Item = (i32, i32)> {
-    let count = count as i64;
-    let gap = i64::from(gap);
-    let usable = i64::from(length) - gap * (count - 1);
-    (0..count).map(move |index| {
-        let start = usable * index / count;
-        let end = usable * (index + 1) / count;
-        ((start + gap * index) as i32, (end - start) as i32)
-    })
+/// Weight of a slot that has not been resized.
+pub const DEFAULT_WEIGHT: u32 = 1000;
+const MIN_WEIGHT: u32 = 50;
+const MAX_WEIGHT: u32 = 20_000;
+
+/// What a window asks of the layout.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Slot {
+    /// Share of the width, relative to its neighbours.
+    pub weight_x: u32,
+    /// Share of the height, relative to its neighbours.
+    pub weight_y: u32,
+    /// Smallest useful width, in pixels.
+    pub min_width: i32,
+    /// Smallest useful height, in pixels.
+    pub min_height: i32,
 }
 
-fn columns(area: Rect, count: usize, gap: i32) -> Vec<Rect> {
-    split(area.width, count, gap)
+impl Default for Slot {
+    fn default() -> Self {
+        Self {
+            weight_x: DEFAULT_WEIGHT,
+            weight_y: DEFAULT_WEIGHT,
+            min_width: 0,
+            min_height: 0,
+        }
+    }
+}
+
+impl Slot {
+    fn part(&self, axis: Axis) -> Part {
+        match axis {
+            Axis::Horizontal => Part {
+                weight: self.weight_x,
+                min: self.min_width,
+            },
+            Axis::Vertical => Part {
+                weight: self.weight_y,
+                min: self.min_height,
+            },
+        }
+    }
+
+    fn weight(&mut self, axis: Axis) -> &mut u32 {
+        match axis {
+            Axis::Horizontal => &mut self.weight_x,
+            Axis::Vertical => &mut self.weight_y,
+        }
+    }
+}
+
+/// Dimension of a rectangle.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Axis {
+    /// Width.
+    Horizontal,
+    /// Height.
+    Vertical,
+}
+
+impl Axis {
+    /// Size of `rect` along this axis.
+    pub fn length(self, rect: Rect) -> i32 {
+        match self {
+            Self::Horizontal => rect.width,
+            Self::Vertical => rect.height,
+        }
+    }
+
+    fn other(self) -> Self {
+        match self {
+            Self::Horizontal => Self::Vertical,
+            Self::Vertical => Self::Horizontal,
+        }
+    }
+}
+
+/// One piece of a division.
+#[derive(Clone, Copy)]
+struct Part {
+    weight: u32,
+    min: i32,
+}
+
+fn parts(slots: &[Slot], axis: Axis) -> Vec<Part> {
+    slots.iter().map(|slot| slot.part(axis)).collect()
+}
+
+fn widest(slots: &[Slot], axis: Axis) -> i32 {
+    slots
+        .iter()
+        .map(|slot| slot.part(axis).min)
+        .max()
+        .unwrap_or(0)
+}
+
+/// Space that a binary partition of `slots` needs along `axis`, if its first
+/// cut follows `cut` and the rest alternate.
+fn room_for(slots: &[Slot], axis: Axis, cut: Axis, gap: i32) -> i32 {
+    match slots {
+        [] => 0,
+        [slot] => slot.part(axis).min,
+        [slot, rest @ ..] => {
+            let first = slot.part(axis).min;
+            let rest = room_for(rest, axis, cut.other(), gap);
+            if cut == axis {
+                first + gap + rest
+            } else {
+                first.max(rest)
+            }
+        }
+    }
+}
+
+/// Splits `length` into parts separated by `gap`, as `(offset, size)`. Sizes
+/// follow the weights, respect the minimums when possible and add up exactly.
+fn split(length: i32, parts: &[Part], gap: i32) -> Vec<(i32, i32)> {
+    let usable = i64::from(length) - i64::from(gap) * (parts.len() as i64 - 1);
+    let mut wanted: Vec<(i64, i64)> = parts
+        .iter()
+        .map(|part| (i64::from(part.weight), i64::from(part.min.max(0))))
+        .collect();
+    if wanted.iter().map(|(_, min)| min).sum::<i64>() > usable {
+        // They do not fit. Nobody gets their minimum, but in fair proportion.
+        wanted = wanted.into_iter().map(|(_, min)| (min.max(1), 0)).collect();
+    }
+    // Parts whose share would be too small get their minimum, which leaves
+    // less for the others; repeat until every share is enough.
+    let mut pinned = vec![false; wanted.len()];
+    let (free, weights) = loop {
+        let of = |pin: bool| wanted.iter().zip(&pinned).filter(move |(_, p)| **p == pin);
+        let free = usable - of(true).map(|((_, min), _)| min).sum::<i64>();
+        let weights: i64 = of(false).map(|((weight, _), _)| weight).sum();
+        let short: Vec<usize> = (0..wanted.len())
+            .filter(|&i| !pinned[i] && free * wanted[i].0 < wanted[i].1 * weights)
+            .collect();
+        if short.is_empty() {
+            break (free, weights);
+        }
+        short.into_iter().for_each(|i| pinned[i] = true);
+    };
+    let (mut offset, mut before) = (0, 0);
+    wanted
+        .iter()
+        .zip(pinned)
+        .map(|((weight, min), pinned)| {
+            let size = if pinned {
+                *min
+            } else {
+                // Rounding the running total, not each size, loses no pixel.
+                let start = free * before / weights;
+                before += weight;
+                free * before / weights - start
+            };
+            let part = (offset as i32, size as i32);
+            offset += size + i64::from(gap);
+            part
+        })
+        .collect()
+}
+
+fn columns(area: Rect, parts: &[Part], gap: i32) -> Vec<Rect> {
+    split(area.width, parts, gap)
+        .into_iter()
         .map(|(offset, width)| Rect {
             x: area.x + offset,
             width,
@@ -142,38 +385,15 @@ fn columns(area: Rect, count: usize, gap: i32) -> Vec<Rect> {
         .collect()
 }
 
-fn rows(area: Rect, count: usize, gap: i32) -> Vec<Rect> {
-    split(area.height, count, gap)
+fn rows(area: Rect, parts: &[Part], gap: i32) -> Vec<Rect> {
+    split(area.height, parts, gap)
+        .into_iter()
         .map(|(offset, height)| Rect {
             y: area.y + offset,
             height,
             ..area
         })
         .collect()
-}
-
-fn cut_width(area: Rect, width: i32, gap: i32) -> (Rect, Rect) {
-    let x = area.x + width + gap;
-    (
-        Rect { width, ..area },
-        Rect {
-            x,
-            width: area.width - width - gap,
-            ..area
-        },
-    )
-}
-
-fn cut_height(area: Rect, height: i32, gap: i32) -> (Rect, Rect) {
-    let y = area.y + height + gap;
-    (
-        Rect { height, ..area },
-        Rect {
-            y,
-            height: area.height - height - gap,
-            ..area
-        },
-    )
 }
 
 /// Direction on the screen.
@@ -256,6 +476,22 @@ mod tests {
         },
     ];
 
+    fn equal(count: usize) -> Vec<Slot> {
+        vec![Slot::default(); count]
+    }
+
+    /// Slots with all sorts of weights and minimums, some impossible.
+    fn uneven(count: usize) -> Vec<Slot> {
+        (0..count as u32)
+            .map(|i| Slot {
+                weight_x: MIN_WEIGHT + i * 7919 % 5000,
+                weight_y: MIN_WEIGHT + i * 104_729 % 5000,
+                min_width: (i * 613 % 700) as i32,
+                min_height: (i * 271 % 400) as i32,
+            })
+            .collect()
+    }
+
     fn overlap(a: Rect, b: Rect) -> bool {
         a.x < b.right() && b.x < a.right() && a.y < b.bottom() && b.y < a.bottom()
     }
@@ -266,7 +502,7 @@ mod tests {
                 for gap in [0, 1, 8, 40] {
                     for count in 0..=40 {
                         for percent in [10, 50, 73, 90] {
-                            let rects = layout.arrange(area, count, gap, percent);
+                            let rects = layout.arrange(area, &uneven(count), gap, percent);
                             check(layout, area, count, gap, rects);
                         }
                     }
@@ -305,7 +541,7 @@ mod tests {
             for count in 0..=12 {
                 let expected = if layout == Layout::Floating { 0 } else { count };
                 assert_eq!(
-                    layout.arrange(AREAS[0], count, 8, 50).len(),
+                    layout.arrange(AREAS[0], &equal(count), 8, 50).len(),
                     expected,
                     "{layout:?}"
                 );
@@ -329,7 +565,7 @@ mod tests {
 
     #[test]
     fn gaps_separate_windows_from_the_edges_and_each_other() {
-        let rects = Layout::Columns.arrange(Rect::from_edges(0, 0, 110, 50), 2, 10, 50);
+        let rects = Layout::Columns.arrange(Rect::from_edges(0, 0, 110, 50), &equal(2), 10, 50);
         assert_eq!(
             rects,
             [
@@ -342,14 +578,17 @@ mod tests {
     #[test]
     fn layouts_have_their_characteristic_shape() {
         let area = Rect::from_edges(0, 0, 1000, 600);
-        let master = Layout::MasterStack.arrange(area, 3, 0, 60);
+        let master = Layout::MasterStack.arrange(area, &equal(3), 0, 60);
         assert_eq!(master[0], Rect::from_edges(0, 0, 600, 600));
         assert_eq!(master[2], Rect::from_edges(600, 300, 1000, 600));
-        let bsp = Layout::Bsp.arrange(area, 3, 0, 50);
+        let bsp = Layout::Bsp.arrange(area, &equal(3), 0, 50);
         assert_eq!(bsp[1], Rect::from_edges(500, 0, 1000, 300));
-        let grid = Layout::Grid.arrange(area, 4, 0, 50);
+        let grid = Layout::Grid.arrange(area, &equal(4), 0, 50);
         assert_eq!(grid[3], Rect::from_edges(500, 300, 1000, 600));
-        assert_eq!(Layout::Monocle.arrange(area, 2, 0, 50), [area, area]);
+        assert_eq!(
+            Layout::Monocle.arrange(area, &equal(2), 0, 50),
+            [area, area]
+        );
     }
 
     #[test]
@@ -364,7 +603,7 @@ mod tests {
     fn neighbors_follow_the_screen() {
         // 0 | 1
         //   | 2
-        let rects = Layout::MasterStack.arrange(AREAS[0], 3, 8, 50);
+        let rects = Layout::MasterStack.arrange(AREAS[0], &equal(3), 8, 50);
         let next = |from: usize, direction| neighbor(rects[from], rects.clone(), direction);
         assert_eq!(next(0, Direction::Right), Some(1));
         assert_eq!(next(1, Direction::Down), Some(2));
@@ -383,5 +622,80 @@ mod tests {
         // A window sharing the edge beats a closer diagonal one.
         let beside = Rect::from_edges(-900, 0, -800, 100);
         assert_eq!(neighbor(origin, [corner, beside], Direction::Left), Some(1));
+    }
+
+    #[test]
+    fn minimum_sizes_are_respected_when_they_fit() {
+        let area = AREAS[0];
+        let mut slots = equal(4);
+        slots[2] = Slot {
+            min_width: 1100,
+            min_height: 700,
+            ..Slot::default()
+        };
+        for layout in Layout::ALL {
+            if let Some(rect) = layout.arrange(area, &slots, 8, 50).get(2) {
+                assert!(
+                    rect.width >= 1100 || layout == Layout::Rows,
+                    "{layout:?} {rect:?}"
+                );
+                assert!(rect.height >= 690, "{layout:?} {rect:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn one_large_minimum_only_takes_what_it_needs() {
+        let mut slots = equal(3);
+        slots[0].min_width = 500;
+        let rects = Layout::Columns.arrange(Rect::from_edges(0, 0, 900, 100), &slots, 0, 50);
+        assert_eq!(
+            rects.iter().map(|r| r.width).collect::<Vec<_>>(),
+            [500, 200, 200]
+        );
+    }
+
+    #[test]
+    fn impossible_minimums_share_the_shortage() {
+        let mut slots = equal(2);
+        slots[0].min_width = 900;
+        slots[1].min_width = 300;
+        let rects = Layout::Columns.arrange(Rect::from_edges(0, 0, 800, 100), &slots, 0, 50);
+        assert_eq!(
+            rects.iter().map(|r| r.width).collect::<Vec<_>>(),
+            [600, 200]
+        );
+    }
+
+    #[test]
+    fn windows_can_be_resized_wherever_they_have_a_neighbour() {
+        let area = AREAS[0];
+        for layout in Layout::ALL {
+            for index in 0..4 {
+                for (axis, size) in [(Axis::Horizontal, 900), (Axis::Vertical, 500)] {
+                    let mut slots = equal(4);
+                    let before = layout.arrange(area, &slots, 8, 50);
+                    let changed = layout.resize(area, &mut slots, index, (axis, size), 8, 50);
+                    let after = layout.arrange(area, &slots, 8, 50);
+                    let case = format!("{layout:?} {index} {axis:?}");
+                    if changed {
+                        assert!(
+                            (axis.length(after[index]) - size).abs() <= 2,
+                            "{case} {after:?}"
+                        );
+                    } else {
+                        assert_eq!(before, after, "{case}");
+                    }
+                }
+            }
+        }
+        let resizes = |layout: Layout, index, axis| {
+            layout.resize(area, &mut equal(3), index, (axis, 600), 0, 50)
+        };
+        assert!(resizes(Layout::MasterStack, 2, Axis::Horizontal));
+        assert!(resizes(Layout::MasterStack, 2, Axis::Vertical));
+        assert!(!resizes(Layout::MasterStack, 0, Axis::Vertical));
+        assert!(!resizes(Layout::Columns, 1, Axis::Vertical));
+        assert!(!resizes(Layout::Monocle, 1, Axis::Horizontal));
     }
 }

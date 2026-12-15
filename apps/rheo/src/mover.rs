@@ -49,9 +49,9 @@ impl Mover {
         Ok(refused)
     }
 
-    /// Returns one window to its original place.
-    pub(crate) fn restore(&mut self, id: WindowId) {
-        self.restore_where(|window| window == id);
+    /// Returns these windows to their original place, if they were moved.
+    pub(crate) fn restore(&mut self, windows: &[WindowId]) {
+        self.restore_where(|window| windows.contains(&window));
     }
 
     /// Returns every window to its original place.

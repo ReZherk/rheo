@@ -68,7 +68,7 @@ fn follows_the_life_of_a_window() {
     helper.command("show");
     wait_for(&events, id);
     let window = Desktop.inspect(id).unwrap();
-    assert_eq!(window.class, "Static");
+    assert_eq!(window.class, "RheoTestWindow");
     assert_eq!(window.pid, helper.0.id());
     assert!(window.process.ends_with(".exe"), "{}", window.process);
     assert_eq!(Rules::default().classify(&window), Disposition::Tile);

@@ -12,6 +12,6 @@ mod window;
 pub use classify::{Disposition, FloatReason, IgnoreReason, Rules};
 pub use engine::{Engine, Mode, Platform, PlatformEvent};
 pub use geometry::{Monitor, MonitorId};
-pub use rheo_layout::{Direction, Layout, Rect};
+pub use rheo_layout::{Axis, Direction, Layout, Rect};
 pub use tiling::{Placement, Tiling};
 pub use window::{OriginalWindow, WindowId, WindowSnapshot};

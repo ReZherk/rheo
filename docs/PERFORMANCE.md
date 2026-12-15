@@ -8,9 +8,9 @@ Aspiraciones, no garantías.
 |---|---|---|
 | Memoria del motor | < 20 MB | 1,4 MB privada · 8,8 MB working set |
 | Memoria del entorno residente completo | < 80 MB | No aplica: solo existe el motor |
-| CPU en reposo | ≈ 0 % | 0 ms de CPU en 60 s |
-| Inicio del motor | < 500 ms | 13 ms mediana · 13 ms máximo (10 arranques) |
-| Cálculo de layouts | < 16 ms | ≈ 1,5 µs el más lento, con 100 ventanas |
+| CPU en reposo | ≈ 0 % | Entre 0 y 16 ms de CPU en 60 s (0,03 %), el límite de la medida |
+| Inicio del motor | < 500 ms | 12 ms mediana · 16 ms máximo (10 arranques) |
+| Cálculo de layouts | < 16 ms | ≈ 0,11 ms el más lento (`bsp`), con 100 ventanas |
 | Animaciones propias | 60–144 FPS | Sin implementar |
 | Paleta de comandos visible | < 100 ms | Sin implementar |
 

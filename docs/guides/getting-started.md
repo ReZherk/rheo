@@ -32,20 +32,26 @@ El tiling viene apagado. Al encenderlo, Rheo recoloca **todas** las ventanas mar
 ```powershell
 rheoctl tiling on
 rheoctl layout list              # master-stack, bsp, columns, rows, grid, monocle, floating
-rheoctl layout set grid
+rheoctl layout set grid          # en el monitor en uso
+rheoctl layout set grid all      # en todos
 rheoctl focus right              # también left, up, down
 rheoctl move right               # intercambia, o lleva la ventana a un monitor vacío
+rheoctl resize wider             # narrower, taller, shorter; reset para empezar de nuevo
 rheoctl float                    # saca del mosaico la ventana enfocada, o la devuelve
 rheoctl tiling off               # todo vuelve a su sitio
 ```
 
-`float` y `move` actúan sobre la ventana enfocada, que suele ser la propia terminal.
+También con el ratón: arrastra un borde para cambiar el reparto, o suelta una ventana sobre otra para intercambiarlas.
+
+`float`, `move` y `resize` actúan sobre la ventana enfocada, que suele ser la propia terminal.
 
 Para probar con cautela, limita Rheo a unas pocas aplicaciones con `only_processes = ["notepad.exe"]` en la sección `[windows]`.
 
 Rheo anota dónde estaba cada ventana antes de moverla. Si el motor se cierra de golpe, las ventanas vuelven al arrancarlo de nuevo o con `rheoctl recover`.
 
-Limitaciones actuales: el mismo layout para todos los monitores, no se puede cambiar el tamaño de los huecos arrastrando, y una aplicación con un tamaño mínimo mayor que su hueco se solapa con la vecina.
+Cada monitor puede tener su layout fijo en la sección `[tiling.monitors]`; `rheoctl monitors` muestra los nombres.
+
+Limitaciones actuales: si los tamaños mínimos de todas las ventanas no caben en el monitor, se solapan, y las ventanas de programas ejecutados como administrador quedan fuera del mosaico.
 
 ## Configurar
 

@@ -8,7 +8,7 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use rheo_config::Paths;
-use rheo_ipc::{Direction, Monitor, Rect, Request, Response, Status, Window};
+use rheo_ipc::{Direction, Monitor, Rect, Request, Resize, Response, Status, Window};
 use rheo_recovery::{RunState, WindowJournal, repair_config};
 use rheo_windows::{allow_focus_change, call, pipe_name, restore};
 
@@ -27,9 +27,11 @@ Engine:
 Windows:
   tiling on|off                  Start or stop arranging windows
   layout list                    List the layouts
-  layout set <name>              Change the layout
+  layout set <name> [all]        Change the layout of this monitor, or of all
   focus left|right|up|down       Focus the next window in a direction
   move left|right|up|down        Move the focused window
+  resize wider|narrower|taller|shorter|reset
+                                 Change the size of the focused window
   float                          Take the focused window out of the layout,
                                  or put it back
 
@@ -68,7 +70,27 @@ fn main() -> ExitCode {
         ["tiling", "on"] => Request::Tiling { enabled: true },
         ["tiling", "off"] => Request::Tiling { enabled: false },
         ["layout", "list"] => Request::Layouts,
-        ["layout", "set", name] => Request::SetLayout { name: name.into() },
+        ["layout", "set", name] => Request::SetLayout {
+            name: name.into(),
+            everywhere: false,
+        },
+        ["layout", "set", name, "all"] => Request::SetLayout {
+            name: name.into(),
+            everywhere: true,
+        },
+        ["resize", "wider"] => Request::Resize {
+            change: Resize::Wider,
+        },
+        ["resize", "narrower"] => Request::Resize {
+            change: Resize::Narrower,
+        },
+        ["resize", "taller"] => Request::Resize {
+            change: Resize::Taller,
+        },
+        ["resize", "shorter"] => Request::Resize {
+            change: Resize::Shorter,
+        },
+        ["resize", "reset"] => Request::ResetSizes,
         ["focus", "left"] => Request::Focus {
             direction: Direction::Left,
         },
@@ -267,11 +289,12 @@ fn print_windows(windows: &[Window]) {
 fn print_monitors(monitors: &[Monitor]) {
     for monitor in monitors {
         println!(
-            "{}  {}  work area {}  scale {}%{}",
+            "{}  {}  work area {}  scale {}%  {}{}",
             monitor.name,
             describe(monitor.bounds),
             describe(monitor.work_area),
             monitor.dpi * 100 / 96,
+            monitor.layout,
             if monitor.primary { "  primary" } else { "" }
         );
     }

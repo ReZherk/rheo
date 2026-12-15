@@ -8,7 +8,8 @@ Un evento de Windows llega tarde, puede repetirse, y el `HWND` puede estar ya re
 
 | Evento de Rheo | Origen en Windows | Reacción del motor |
 |---|---|---|
-| `WindowChanged(id)` | `EVENT_OBJECT_SHOW/HIDE/DESTROY`, `CLOAKED/UNCLOAKED`, `EVENT_SYSTEM_MINIMIZESTART/END`, `MOVESIZEEND` | Reinspecciona la ventana, la olvida si ya no es visible y recoloca lo necesario |
+| `WindowChanged(id)` | `EVENT_OBJECT_SHOW/HIDE/DESTROY`, `CLOAKED/UNCLOAKED`, `EVENT_SYSTEM_MINIMIZESTART/END` | Reinspecciona la ventana, la olvida si ya no es visible y recoloca lo necesario |
+| `WindowDragged(id)` | `EVENT_SYSTEM_MOVESIZEEND` | Si cambió de tamaño, reparte de nuevo; si se soltó sobre otra, las intercambia; si cambió de monitor, la adopta allí; si no, la devuelve a su hueco |
 | `ForegroundChanged` | `EVENT_SYSTEM_FOREGROUND` | Consulta el foco y reinspecciona esa ventana |
 | `DesktopChanged` | `WM_DISPLAYCHANGE`, `WM_DPICHANGED`, `WM_SETTINGCHANGE` (área de trabajo), reanudación de energía | Reconstruye todo |
 | `SessionEnding` | `WM_ENDSESSION` | Cierre limpio |

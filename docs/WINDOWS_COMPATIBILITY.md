@@ -12,8 +12,9 @@ Versión mínima: Windows 11, build 22000. No se ha probado en otras builds, en 
 | `SetWindowPos` con `SWP_ASYNCWINDOWPOS` no espera a la ventana si es de otra cola de entrada | [Documentado](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-setwindowpos) | Comprobado: una aplicación colgada no retrasa ni el tiling ni el cierre |
 | `DeferWindowPos` exige el mismo padre y, si falla, se abandona el lote | [Documentado](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-deferwindowpos) | No se usa ([ADR 0016](adr/0016-colocacion-de-ventanas.md)) |
 | `SetForegroundWindow` solo funciona bajo ciertas condiciones, y aun así puede negarse | [Documentado](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-setforegroundwindow) | `rheoctl focus` funcionó en las pruebas, autorizando antes al motor con `AllowSetForegroundWindow`, pero puede fallar e informa de ello |
-| Un proceso sin elevar no puede mover ventanas elevadas (UIPI) | Por verificar | Si Windows rechaza el movimiento, la ventana pasa a `ignore:access-denied`. Probado solo con una plataforma simulada |
-| `ShowWindowAsync(SW_SHOWNOACTIVATE)` saca a una ventana de maximizada sin activarla; volver a maximizarla sí la activa | Comprobado | Restaurar una ventana maximizada puede robar el foco |
+| Un proceso no puede mover ventanas de otro con más integridad (UIPI) | Comprobado con un motor de integridad baja; falta con una ventana elevada real | La ventana pasa a `ignore:access-denied` y el resto sigue |
+| `ShowWindowAsync(SW_SHOWNOACTIVATE)` saca a una ventana de maximizada sin activarla; volver a maximizarla la activa, salvo si vuelve desde minimizada | Comprobado | `restore` la minimiza y la recupera para no robar el foco |
+| `WM_GETMINMAXINFO` enviado a otro proceso devuelve su tamaño mínimo | Comprobado con Edge, ChatGPT, Orca y el Explorador | El layout respeta los mínimos; se limita a 50 ms por ventana |
 | Las aplicaciones UWP aparecen como `ApplicationFrameHost.exe` | Por verificar | Las reglas por proceso no las distinguen todavía |
 | `DWMWA_BORDER_COLOR` y esquinas desde 22000; `DWMWA_SYSTEMBACKDROP_TYPE` desde 22621 | [Documentado](https://learn.microsoft.com/windows/win32/api/dwmapi/ne-dwmapi-dwmwindowattribute) | Bordes nativos viables; el fondo translúcido necesita alternativa en 22000 |
 

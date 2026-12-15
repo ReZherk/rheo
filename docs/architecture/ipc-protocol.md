@@ -27,7 +27,9 @@ Tipos en `rheo-ipc`; transporte en `rheo-windows`. Decisión en [ADR 0011](../ad
 | `reload` | `done` o `error` | Relee la configuración; si falla, no cambia nada |
 | `tiling` + `enabled` | `done` o `error` | Organiza las ventanas, o las devuelve |
 | `layouts` | `layouts` | — |
-| `set-layout` + `name` | `done` o `error` | Cambia el layout |
+| `set-layout` + `name`, `everywhere` | `done` o `error` | Cambia el layout del monitor en uso, o de todos |
+| `resize` + `change` | `done` o `error` | `wider`, `narrower`, `taller`, `shorter`, sobre la ventana enfocada |
+| `reset-sizes` | `done` | Reparto inicial en el monitor en uso |
 | `focus` / `move` + `direction` | `done` o `error` | `left`, `right`, `up`, `down` |
 | `toggle-floating` | `done` o `error` | Saca la ventana enfocada del mosaico, o la devuelve |
 | `stop` | `done` | Restaura las ventanas y cierra tras responder |

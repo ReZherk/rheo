@@ -38,8 +38,9 @@ Las ventanas no se mueven en el mismo fotograma. Maximizar una ventana en mosaic
 
 ## Riesgos
 
-- Una aplicación puede ignorar la petición o imponer un tamaño mínimo: habrá solape.
-- Restaurar una ventana que estaba maximizada la activa, porque Windows no ofrece otra forma.
+- Una aplicación puede ignorar la petición o imponer un tamaño mínimo: habrá solape. *Actualizado el 2026-12-15:* Rheo pregunta antes el tamaño mínimo y lo respeta si cabe.
+- *Corregido el 2026-12-15:* se creía inevitable que volver a maximizar una ventana la activara. Pasar antes por minimizada lo evita, a cambio de una animación breve.
+- Que una ventana parezca estar en su sitio no basta para no moverla: puede tener un movimiento anterior en camino. Solo cuenta lo último que se pidió.
 - Cada ventana nueva cuesta una escritura en disco.
 
 ## Decisiones relacionadas

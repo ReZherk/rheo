@@ -36,6 +36,8 @@ pub enum Request {
     SetLayout {
         /// Name, as listed by [`Request::Layouts`].
         name: String,
+        /// On every monitor, instead of the one in use.
+        everywhere: bool,
     },
     /// Focus the next window in a direction.
     Focus {
@@ -47,10 +49,28 @@ pub enum Request {
         /// Where to go.
         direction: Direction,
     },
+    /// Change the size of the focused window.
+    Resize {
+        /// What to change.
+        change: Resize,
+    },
+    /// Give every window of the monitor in use its default size.
+    ResetSizes,
     /// Take the focused window out of the layout, or put it back.
     ToggleFloating,
     /// Shut the engine down cleanly.
     Stop,
+}
+
+/// Change of size.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+#[allow(missing_docs)]
+pub enum Resize {
+    Wider,
+    Narrower,
+    Taller,
+    Shorter,
 }
 
 /// Direction on the screen.
@@ -89,7 +109,7 @@ pub enum Response {
     },
     /// Answer to [`Request::Layouts`].
     Layouts {
-        /// Layout in use.
+        /// Layout of the monitor in use.
         current: String,
         /// Every layout.
         available: Vec<String>,
@@ -107,7 +127,7 @@ pub struct Status {
     pub mode: String,
     /// Windows are being arranged.
     pub tiling: bool,
-    /// Layout in use, or to be used when tiling is on.
+    /// Layout of the monitor in use, also when tiling is off.
     pub layout: String,
     /// Started with default settings after repeated failures.
     pub safe_mode: bool,
@@ -172,6 +192,8 @@ pub struct Monitor {
     pub dpi: u32,
     /// Primary display.
     pub primary: bool,
+    /// Layout, also when tiling is off.
+    pub layout: String,
 }
 
 #[derive(Serialize, Deserialize)]

@@ -9,7 +9,7 @@
 )]
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
@@ -29,15 +29,24 @@ impl Home {
     }
 
     pub fn command(&self) -> Command {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_rheo"));
+        self.command_for(Path::new(env!("CARGO_BIN_EXE_rheo")))
+    }
+
+    fn command_for(&self, program: &Path) -> Command {
+        let mut command = Command::new(program);
         command.env("RHEO_HOME", &self.0).stderr(Stdio::null());
         command
     }
 
     pub fn start(&self) -> Engine<'_> {
+        self.start_program(Path::new(env!("CARGO_BIN_EXE_rheo")))
+    }
+
+    /// Runs a copy of the engine.
+    pub fn start_program(&self, program: &Path) -> Engine<'_> {
         let engine = Engine {
             home: self,
-            process: self.command().spawn().unwrap(),
+            process: self.command_for(program).spawn().unwrap(),
         };
         let deadline = Instant::now() + Duration::from_secs(10);
         while engine.try_ask(&encode(&Request::Status).unwrap()).is_err() {

@@ -1,14 +1,18 @@
-use rheo_layout::{Layout, Rect};
+use std::collections::BTreeMap;
+
+use rheo_layout::{Layout, Rect, Slot};
 
 use crate::{MonitorId, WindowId};
 
 /// How to arrange windows.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Tiling {
     /// Whether Rheo moves windows at all.
     pub enabled: bool,
-    /// Layout applied to every monitor.
+    /// Layout of the monitors that do not have one of their own.
     pub layout: Layout,
+    /// Layouts by monitor name.
+    pub layouts: BTreeMap<String, Layout>,
     /// Separation between windows, in logical units (1/96 inch).
     pub gap: i32,
     /// Share of the main window in the master-stack layout.
@@ -39,4 +43,8 @@ pub(crate) struct Tile {
     pub(crate) floating: bool,
     /// Windows did not let Rheo move it.
     pub(crate) denied: bool,
+    /// Share of the space, chosen by the user, and smallest size.
+    pub(crate) slot: Slot,
+    /// Whether the smallest size in `slot` is known.
+    pub(crate) measured: bool,
 }

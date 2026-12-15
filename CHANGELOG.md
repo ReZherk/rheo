@@ -7,7 +7,9 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y [versio
 ### Añadido
 
 - Tiling, apagado de forma predeterminada: layouts `master-stack`, `bsp`, `columns`, `rows`, `grid`, `monocle` y `floating`, en varios monitores y con separación configurable.
-- `rheoctl`: `tiling on|off`, `layout list|set`, `focus`, `move` y `float`.
+- `rheoctl`: `tiling on|off`, `layout list|set`, `focus`, `move`, `resize` y `float`.
+- Layout propio para cada monitor, tamaños ajustables por orden o arrastrando bordes, e intercambio al soltar una ventana sobre otra.
+- Respeto del tamaño mínimo de cada aplicación.
 - Posición original de cada ventana guardada antes de moverla, y restaurada al apagar, pausar, parar, volver a arrancar tras una caída o con `rheoctl recover`.
 - Sección `[tiling]` y opción `windows.only_processes` en la configuración.
 - Motor residente `rheo`: observa ventanas, foco y monitores mediante eventos y clasifica cada ventana.

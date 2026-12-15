@@ -26,3 +26,7 @@ only_processes = []   # e.g. ["notepad.exe"], case-insensitive
 # Windows Rheo must never manage.
 ignore_processes = [] # e.g. ["obs64.exe"], case-insensitive
 ignore_classes = []   # exact match
+
+# A layout of its own for some monitors. `rheoctl monitors` shows the names.
+[tiling.monitors]
+# '\\.\DISPLAY2' = "columns"

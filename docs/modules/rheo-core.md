@@ -8,7 +8,7 @@ Decidir, sin conocer Windows, qué hay en el escritorio y qué debe hacer Rheo c
 
 ## Responsabilidades
 
-Estado del escritorio, clasificación de ventanas, modo, orden del mosaico, foco direccional y plan de colocación.
+Estado del escritorio, clasificación de ventanas, modo, orden del mosaico, foco direccional, reparto del espacio y plan de colocación.
 
 ## Límites
 
@@ -60,4 +60,4 @@ Las fotos no incluyen títulos de ventana.
 
 ## Estado y limitaciones
 
-Tiling funcional. El layout es común a todos los monitores. No se contemplan tamaños mínimos, proporciones por ventana ni reglas para flotar por aplicación. Salir de pantalla completa no se detecta hasta el siguiente aviso.
+Tiling funcional. Cada monitor tiene su layout y cada ventana su parte del espacio, que no se guardan al parar. El tamaño mínimo se pregunta una vez por ventana, y de nuevo si cambian los monitores. No hay reglas para flotar por aplicación. Salir de pantalla completa no se detecta hasta el siguiente aviso.

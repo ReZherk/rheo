@@ -5,6 +5,7 @@
 
 mod paths;
 
+use std::collections::BTreeMap;
 use std::fmt;
 
 use rheo_layout::Layout;
@@ -83,6 +84,8 @@ pub struct Tiling {
     pub enabled: bool,
     /// Name of the layout.
     pub layout: String,
+    /// Layouts for particular monitors, by device name.
+    pub monitors: BTreeMap<String, String>,
     /// Separation between windows, in logical units.
     pub gap: i32,
     /// Share of the main window in `master-stack`.
@@ -94,6 +97,7 @@ impl Default for Tiling {
         Self {
             enabled: false,
             layout: Layout::default().name().into(),
+            monitors: BTreeMap::new(),
             gap: 8,
             master_percent: 50,
         }
@@ -101,9 +105,17 @@ impl Default for Tiling {
 }
 
 impl Tiling {
-    /// The layout, which validation guarantees to exist.
+    /// The default layout. Validation guarantees that it exists.
     pub fn layout(&self) -> Layout {
         Layout::from_name(&self.layout).unwrap_or_default()
+    }
+
+    /// Layouts by monitor name.
+    pub fn layouts(&self) -> BTreeMap<String, Layout> {
+        let known = |(name, layout): (&String, &String)| {
+            Layout::from_name(layout).map(|layout| (name.clone(), layout))
+        };
+        self.monitors.iter().filter_map(known).collect()
     }
 }
 
@@ -181,15 +193,18 @@ impl Config {
         }
         let Tiling {
             layout,
+            monitors,
             gap,
             master_percent,
             ..
         } = &self.tiling;
-        if Layout::from_name(layout).is_none() {
-            let names = Layout::ALL.map(Layout::name).join(", ");
-            return invalid(format!(
-                "tiling.layout: unknown layout {layout:?}; use one of {names}"
-            ));
+        for layout in monitors.values().chain([layout]) {
+            if Layout::from_name(layout).is_none() {
+                let names = Layout::ALL.map(Layout::name).join(", ");
+                return invalid(format!(
+                    "tiling: unknown layout {layout:?}; use one of {names}"
+                ));
+            }
         }
         if !(0..=200).contains(gap) {
             return invalid(format!("tiling.gap must be between 0 and 200, not {gap}"));
@@ -276,6 +291,7 @@ mod tests {
             "gap = -1",
             "gap = 201",
             "master_percent = 95",
+            "monitors = { a = \"x\" }",
         ] {
             let text = format!("[tiling]\n{invalid}");
             assert!(
@@ -283,5 +299,12 @@ mod tests {
                 "{text}"
             );
         }
+    }
+
+    #[test]
+    fn monitors_are_named_as_windows_does() {
+        let text = "[tiling.monitors]\n'\\\\.\\DISPLAY2' = \"rows\"";
+        let layouts = Config::parse(text).unwrap().tiling.layouts();
+        assert_eq!(layouts.get(r"\\.\DISPLAY2"), Some(&Layout::Rows));
     }
 }

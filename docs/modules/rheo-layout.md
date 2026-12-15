@@ -8,7 +8,7 @@ Repartir un área entre ventanas y encontrar la vecina en una dirección.
 
 ## Responsabilidades
 
-Los siete layouts, sus nombres y la navegación geométrica.
+Los siete layouts, sus nombres, los tamaños mínimos, el cambio de tamaño y la navegación geométrica.
 
 ## Límites
 
@@ -24,7 +24,7 @@ Ninguna.
 
 ## Interfaz pública
 
-`Rect`, `Layout`, `Direction`, `neighbor`.
+`Rect`, `Layout`, `Slot` (peso y tamaño mínimo de una ventana), `Axis`, `Direction`, `neighbor`.
 
 ## Eventos
 
@@ -40,7 +40,7 @@ Funciones puras.
 
 ## Errores
 
-No falla: si no cabe la separación, se elimina; si no cabe un píxel por ventana, devuelve una lista vacía.
+No falla: si no cabe la separación, se elimina; si no cabe un píxel por ventana, devuelve una lista vacía. Si los mínimos no caben, se reparte la falta en proporción a ellos.
 
 ## Restricciones
 
@@ -48,11 +48,11 @@ Los rectángulos nunca salen del área ni, salvo en `monocle`, se solapan. Los n
 
 ## Pruebas
 
-Por propiedades: miles de combinaciones de área, cantidad, separación y proporción.
+Por propiedades: miles de combinaciones de área, cantidad, separación, pesos y mínimos.
 
 ## Rendimiento
 
-Entre 0,2 y 1,5 µs por cálculo con 100 ventanas (`examples/bench.rs`).
+Con 100 ventanas, entre 0,2 y 7 µs por cálculo; 110 µs en `bsp`, que suma los mínimos de las ventanas restantes en cada corte (`examples/bench.rs`). Cambiar un tamaño repite el cálculo varias decenas de veces.
 
 ## Seguridad
 

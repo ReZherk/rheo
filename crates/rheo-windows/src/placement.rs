@@ -10,7 +10,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use rheo_core::{OriginalWindow, Rect, WindowId};
-use windows_sys::Win32::Foundation::{CloseHandle, FILETIME, HWND, RECT};
+use windows_sys::Win32::Foundation::{CloseHandle, FILETIME, HWND, POINT, RECT};
 use windows_sys::Win32::Graphics::Dwm::DWMWA_EXTENDED_FRAME_BOUNDS;
 use windows_sys::Win32::Graphics::Gdi::{
     MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTONULL, MonitorFromRect, MonitorFromWindow,
@@ -20,10 +20,11 @@ use windows_sys::Win32::System::Threading::{
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     ASFW_ANY, AllowSetForegroundWindow, GetForegroundWindow, GetWindowPlacement, GetWindowRect,
-    GetWindowThreadProcessId, IsIconic, IsZoomed, SW_SHOWMAXIMIZED, SW_SHOWMINNOACTIVE,
-    SW_SHOWNOACTIVATE, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_NOZORDER,
-    SetForegroundWindow, SetWindowPlacement, SetWindowPos, ShowWindowAsync, WINDOWPLACEMENT,
-    WPF_ASYNCWINDOWPLACEMENT, WPF_RESTORETOMAXIMIZED,
+    GetWindowThreadProcessId, IsIconic, IsZoomed, MINMAXINFO, SMTO_ABORTIFHUNG, SW_SHOWMAXIMIZED,
+    SW_SHOWMINNOACTIVE, SW_SHOWNOACTIVATE, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOOWNERZORDER,
+    SWP_NOZORDER, SendMessageTimeoutW, SetForegroundWindow, SetWindowPlacement, SetWindowPos,
+    ShowWindowAsync, WINDOWPLACEMENT, WM_GETMINMAXINFO, WPF_ASYNCWINDOWPLACEMENT,
+    WPF_RESTORETOMAXIMIZED,
 };
 
 use crate::desktop::{dwm_attribute, rect};
@@ -31,6 +32,9 @@ use crate::desktop::{dwm_attribute, rect};
 /// How long to wait for a window to leave the maximized state. Its borders
 /// cannot be measured before.
 const UNMAXIMIZE_WAIT: Duration = Duration::from_millis(150);
+
+/// How long an application may take to tell its minimum size.
+const ANSWER_WAIT_MS: u32 = 50;
 
 /// Records where a window is. `None` if it is gone or cannot be identified,
 /// in which case it must not be moved.
@@ -66,10 +70,7 @@ pub fn place(id: WindowId, frame: Rect) -> io::Result<()> {
         }
     }
     let outer = bounds(hwnd).ok_or_else(io::Error::last_os_error)?;
-    let seen = dwm_attribute(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, RECT::default())
-        .map(rect)
-        .filter(|seen| !seen.is_empty())
-        .unwrap_or(outer);
+    let seen = visible_bounds(hwnd).unwrap_or(outer);
     // Invisible resize borders, different in every application.
     let target = Rect::from_edges(
         frame.x - (seen.x - outer.x),
@@ -78,6 +79,36 @@ pub fn place(id: WindowId, frame: Rect) -> io::Result<()> {
         frame.bottom() + (outer.bottom() - seen.bottom()),
     );
     set_bounds(hwnd, target)
+}
+
+/// Smallest visible size the application accepts, or zeros if it does not say.
+/// This is the only question that waits for the application, and not for long.
+pub(crate) fn min_size(id: WindowId) -> (i32, i32) {
+    let hwnd = id.0 as HWND;
+    let mut info = MINMAXINFO::default();
+    let mut result = 0;
+    // SAFETY: the system carries the structure to the other process and back
+    // before returning; every pointer is to a live local.
+    let answered = unsafe {
+        SendMessageTimeoutW(
+            hwnd,
+            WM_GETMINMAXINFO,
+            0,
+            &raw mut info as isize,
+            SMTO_ABORTIFHUNG,
+            ANSWER_WAIT_MS,
+            &mut result,
+        )
+    };
+    if answered == 0 {
+        return (0, 0);
+    }
+    let (borders_x, borders_y) = match (bounds(hwnd), visible_bounds(hwnd)) {
+        (Some(outer), Some(seen)) => (outer.width - seen.width, outer.height - seen.height),
+        _ => (0, 0),
+    };
+    let POINT { x, y } = info.ptMinTrackSize;
+    ((x - borders_x).max(0), (y - borders_y).max(0))
 }
 
 /// Returns a window to its recorded place and state. Does nothing if the
@@ -101,12 +132,17 @@ pub fn restore(window: &OriginalWindow) -> io::Result<()> {
         // "normal" position is a different one.
         return set_bounds(hwnd, window.bounds);
     }
+    // SAFETY: no arguments.
+    let focused = unsafe { GetForegroundWindow() } == hwnd;
+    // Maximizing activates a window, which would take the focus from the user.
+    // Coming back from the minimized state does not.
+    let through_minimized = !minimized && window.maximized && !focused;
     // Windows corrects positions that are no longer visible.
     let mut flags = WPF_ASYNCWINDOWPLACEMENT;
-    if minimized && window.maximized {
+    if through_minimized || (minimized && window.maximized) {
         flags |= WPF_RESTORETOMAXIMIZED;
     }
-    let state = match (minimized, window.maximized) {
+    let state = match (minimized || through_minimized, window.maximized) {
         (true, _) => SW_SHOWMINNOACTIVE,
         (false, true) => SW_SHOWMAXIMIZED,
         (false, false) => SW_SHOWNOACTIVATE,
@@ -119,7 +155,12 @@ pub fn restore(window: &OriginalWindow) -> io::Result<()> {
         ..Default::default()
     };
     // SAFETY: `placement` is live and announces its own size.
-    check(unsafe { SetWindowPlacement(hwnd, &placement) })
+    check(unsafe { SetWindowPlacement(hwnd, &placement) })?;
+    if through_minimized {
+        // SAFETY: any handle value is accepted.
+        unsafe { ShowWindowAsync(hwnd, SW_SHOWNOACTIVATE) };
+    }
+    Ok(())
 }
 
 /// Gives a window the foreground. Windows may refuse, e.g. while the user is
@@ -198,6 +239,11 @@ fn bounds(hwnd: HWND) -> Option<Rect> {
     let mut bounds = RECT::default();
     // SAFETY: `bounds` is a live local.
     (unsafe { GetWindowRect(hwnd, &mut bounds) } != 0).then(|| rect(bounds))
+}
+
+fn visible_bounds(hwnd: HWND) -> Option<Rect> {
+    let seen = dwm_attribute(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, RECT::default()).map(rect);
+    seen.filter(|seen| !seen.is_empty())
 }
 
 fn window_placement(hwnd: HWND) -> Option<WINDOWPLACEMENT> {

@@ -118,6 +118,10 @@ impl Platform for Desktop {
         handles.into_iter().filter_map(monitor).collect()
     }
 
+    fn min_size(&self, id: WindowId) -> (i32, i32) {
+        crate::placement::min_size(id)
+    }
+
     fn foreground(&self) -> Option<WindowId> {
         // SAFETY: no arguments; null means there is no foreground window.
         let hwnd = unsafe { GetForegroundWindow() };

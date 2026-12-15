@@ -217,6 +217,10 @@ unsafe extern "system" fn on_win_event(
 ) {
     if event == EVENT_SYSTEM_FOREGROUND {
         emit(SourceEvent::Platform(PlatformEvent::ForegroundChanged));
+    } else if event == EVENT_SYSTEM_MOVESIZEEND {
+        emit(SourceEvent::Platform(PlatformEvent::WindowDragged(
+            WindowId(hwnd as isize),
+        )));
     } else if object == OBJID_WINDOW && child == 0 && !hwnd.is_null() {
         emit(SourceEvent::Platform(PlatformEvent::WindowChanged(
             WindowId(hwnd as isize),

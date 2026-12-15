@@ -1,8 +1,8 @@
 use std::time::Instant;
 
 use rheo_config::{Config, Paths};
-use rheo_core::{Disposition, Engine, Layout, Mode, PlatformEvent, Rules, Tiling};
-use rheo_ipc::{Direction, Monitor, Rect, Request, Response, Status, Window};
+use rheo_core::{Axis, Disposition, Engine, Layout, Mode, PlatformEvent, Rules, Tiling};
+use rheo_ipc::{Direction, Monitor, Rect, Request, Resize, Response, Status, Window};
 use rheo_recovery::{LoadedConfig, WindowJournal, reload_config};
 use rheo_windows::{Desktop, focus};
 use tracing::error;
@@ -38,7 +38,7 @@ impl Service {
         // Before the first look at the desktop, so that it sees windows in place.
         let mover = Mover::new(journal);
         let configured = tiling(&loaded.config);
-        let engine = Engine::new(Desktop, rules(&loaded.config), configured, mode);
+        let engine = Engine::new(Desktop, rules(&loaded.config), configured.clone(), mode);
         let startup_ms = started.elapsed().as_millis() as u64;
         let mut service = Self {
             engine,
@@ -65,6 +65,19 @@ impl Service {
         self.settle();
     }
 
+    /// Returns windows that the user no longer wants arranged.
+    fn release_loose(&mut self) {
+        let loose = self.engine.loose();
+        self.mover.restore(&loose);
+    }
+
+    fn layout_in_use(&self) -> Layout {
+        let monitor = self.engine.current_monitor();
+        monitor.map_or(self.engine.tiling().layout, |monitor| {
+            self.engine.layout_of(monitor)
+        })
+    }
+
     /// Brings the desktop in line with the engine.
     fn settle(&mut self) {
         if !self.engine.is_tiling() {
@@ -85,10 +98,7 @@ impl Service {
                 Ok(refused) => refused.into_iter().for_each(|id| self.engine.reject(id)),
                 Err(error) => {
                     error!(%error, "cannot record window positions; tiling is now off");
-                    self.engine.set_tiling(Tiling {
-                        enabled: false,
-                        ..self.engine.tiling()
-                    });
+                    self.engine.set_enabled(false);
                     self.mover.restore_all();
                     self.engine.forget_placements();
                     return;
@@ -129,28 +139,23 @@ impl Service {
             }
             Request::Reload => self.reload(),
             Request::Tiling { enabled } => {
-                self.engine.set_tiling(Tiling {
-                    enabled: *enabled,
-                    ..self.engine.tiling()
-                });
+                self.engine.set_enabled(*enabled);
                 if *enabled && self.engine.mode() == Mode::Paused {
                     return failure("Rheo is paused: tiling will start with `rheoctl resume`");
                 }
                 Response::Done
             }
             Request::Layouts => Response::Layouts {
-                current: self.engine.tiling().layout.name().into(),
+                current: self.layout_in_use().name().into(),
                 available: Layout::ALL
                     .iter()
                     .map(|layout| layout.name().into())
                     .collect(),
             },
-            Request::SetLayout { name } => match Layout::from_name(name) {
+            Request::SetLayout { name, everywhere } => match Layout::from_name(name) {
                 Some(layout) => {
-                    self.engine.set_tiling(Tiling {
-                        layout,
-                        ..self.engine.tiling()
-                    });
+                    self.engine.set_layout(layout, *everywhere);
+                    self.release_loose();
                     Response::Done
                 }
                 None => failure("unknown layout; see `rheoctl layout list`"),
@@ -171,15 +176,32 @@ impl Service {
                     failure("the focused window cannot move in that direction")
                 }
             }
+            Request::Resize { change } => {
+                let (axis, grow) = match change {
+                    Resize::Wider => (Axis::Horizontal, true),
+                    Resize::Narrower => (Axis::Horizontal, false),
+                    Resize::Taller => (Axis::Vertical, true),
+                    Resize::Shorter => (Axis::Vertical, false),
+                };
+                if !self.engine.is_tiling() {
+                    failure("tiling is off")
+                } else if self.engine.resize_focused(axis, grow) {
+                    Response::Done
+                } else {
+                    failure("the focused window cannot change that size")
+                }
+            }
+            Request::ResetSizes => {
+                self.engine.reset_sizes();
+                Response::Done
+            }
             Request::ToggleFloating => {
                 if !self.engine.is_tiling() {
                     return failure("tiling is off");
                 }
                 match self.engine.toggle_floating() {
-                    Some((id, floating)) => {
-                        if floating {
-                            self.mover.restore(id);
-                        }
+                    Some(_) => {
+                        self.release_loose();
                         Response::Done
                     }
                     None => failure("the focused window cannot be tiled"),
@@ -196,8 +218,9 @@ impl Service {
                 // An unrelated edit must not undo `tiling on` or `layout set`.
                 let configured = tiling(&loaded.config);
                 if configured != self.configured {
-                    self.configured = configured;
+                    self.configured = configured.clone();
                     self.engine.set_tiling(configured);
+                    self.release_loose();
                 }
                 self.config_problem = None;
                 Response::Done
@@ -223,7 +246,7 @@ impl Service {
             pid: std::process::id(),
             mode: self.engine.mode().as_str().into(),
             tiling: self.engine.is_tiling(),
-            layout: self.engine.tiling().layout.name().into(),
+            layout: self.layout_in_use().name().into(),
             safe_mode: self.safe_mode,
             uptime_seconds: self.started.elapsed().as_secs(),
             startup_ms: self.startup_ms,
@@ -270,6 +293,7 @@ impl Service {
                 work_area: rect(monitor.work_area),
                 dpi: monitor.dpi,
                 primary: monitor.primary,
+                layout: self.engine.layout_of(monitor).name().into(),
             })
             .collect()
     }
@@ -288,6 +312,7 @@ fn tiling(config: &Config) -> Tiling {
     Tiling {
         enabled: tiling.enabled,
         layout: tiling.layout(),
+        layouts: tiling.layouts(),
         gap: tiling.gap,
         master_percent: tiling.master_percent,
     }

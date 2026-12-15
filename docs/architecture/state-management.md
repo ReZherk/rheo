@@ -9,7 +9,8 @@
 | Modo (`compatible`, `paused`) | Motor | Memoria; al arrancar es `compatible`, o `paused` en modo seguro |
 | Reglas | `config.toml` | Memoria, se renueva con `reload` |
 | Orden, monitor asignado y flotantes | Motor | Memoria; se pierden al parar |
-| Tiling activo y layout | `config.toml` al arrancar; después, la CLI | Memoria |
+| Reparto del espacio elegido por el usuario | Motor, por ventana | Memoria; se pierde al cerrarla o parar |
+| Tiling activo y layout de cada monitor | `config.toml` al arrancar; después, la CLI | Memoria |
 | Posiciones originales | `windows.toml` | Disco, mientras haya ventanas movidas |
 | Historial de ejecuciones | `journal.toml` | Disco |
 

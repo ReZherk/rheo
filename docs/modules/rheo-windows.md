@@ -52,7 +52,7 @@ Integración contra Windows real; necesitan una sesión interactiva.
 
 ## Rendimiento
 
-Las ventanas ocultas se descartan con la primera llamada. Se abre cada proceso para leer su nombre, sin caché. `place` no espera a la aplicación, salvo hasta 150 ms para que una ventana deje de estar maximizada.
+Las ventanas ocultas se descartan con la primera llamada. Se abre cada proceso para leer su nombre, sin caché. `place` no espera a la aplicación, salvo hasta 150 ms para que una ventana deje de estar maximizada. Preguntar el tamaño mínimo espera como mucho 50 ms.
 
 ## Seguridad
 
