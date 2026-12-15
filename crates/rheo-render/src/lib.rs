@@ -54,6 +54,15 @@ pub enum Role {
     Text,
     /// Does something when activated.
     Button,
+    /// Chooses an amount, from 0 to 100. This is the current one.
+    Slider(u8),
+}
+
+impl Role {
+    /// Whether the user can do something with it.
+    pub fn is_control(self) -> bool {
+        self != Self::Text
+    }
 }
 
 /// A small square picture.
@@ -93,7 +102,24 @@ pub struct Element {
     pub border: Option<Color>,
 }
 
+/// Space of a slider at each side of its line.
+const SLIDER_MARGIN: f32 = 14.0;
+
 impl Element {
+    /// Where the line of a slider starts and ends.
+    pub fn slider_line(&self) -> (f32, f32) {
+        let start = self.area.left + SLIDER_MARGIN;
+        (start, (self.area.right() - SLIDER_MARGIN).max(start))
+    }
+
+    /// Amount that a slider has at a distance from the left edge of the
+    /// surface, also beyond its ends.
+    pub fn amount_at(&self, x: f32) -> u8 {
+        let (start, end) = self.slider_line();
+        let length = (end - start).max(1.0);
+        ((x - start) / length * 100.0).round().clamp(0.0, 100.0) as u8
+    }
+
     /// Width of the place of its symbol or picture, if it has one.
     pub fn icon_width(&self) -> f32 {
         // In tall rows there is room for a picture.
@@ -140,7 +166,7 @@ pub struct Attention {
 }
 
 impl Scene {
-    /// Button at a point.
+    /// Button or slider at a point.
     pub fn button_at(&self, point: (f32, f32)) -> Option<u32> {
         let mut buttons = self.buttons();
         buttons
@@ -165,6 +191,11 @@ impl Scene {
         ids.get(index).copied()
     }
 
+    /// A part of the scene.
+    pub fn element(&self, id: u32) -> Option<&Element> {
+        self.elements.iter().find(|element| element.id == id)
+    }
+
     /// Whether a button is still there.
     pub fn has_button(&self, id: u32) -> bool {
         self.buttons().any(|element| element.id == id)
@@ -172,7 +203,7 @@ impl Scene {
 
     fn buttons(&self) -> impl Iterator<Item = &Element> {
         let elements = self.elements.iter();
-        elements.filter(|element| element.role == Role::Button)
+        elements.filter(|element| element.role.is_control())
     }
 }
 
@@ -221,6 +252,18 @@ mod tests {
         assert_eq!(scene.button_at((20.0, 0.0)), None);
         assert_eq!(scene.button_at((15.0, 30.0)), None);
         assert!(scene.has_button(3) && !scene.has_button(2));
+    }
+
+    #[test]
+    fn a_slider_goes_from_end_to_end() {
+        let mut slider = element(1, Role::Slider(50));
+        slider.area.width = 228.0;
+        let amounts = [0.0, 24.0, 124.0, 174.0, 224.0, 900.0].map(|x| slider.amount_at(x));
+        assert_eq!(amounts, [0, 0, 50, 75, 100, 100]);
+        // Without room for it, there is still an answer.
+        slider.area.width = 0.0;
+        slider.amount_at(10.0);
+        assert!(slider.role.is_control());
     }
 
     #[test]

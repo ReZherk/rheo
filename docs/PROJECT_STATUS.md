@@ -2,7 +2,7 @@
 
 Actualizado: 2026-12-15. Se actualiza en cada cambio relevante.
 
-**Fase actual:** 6, Rheo Launch. Primera versión implementada: aplicaciones y acciones de Rheo. La barra (fase 5) funciona, a falta de los módulos del sistema y los paneles. Fases 0, 1, 3 y 4 implementadas; de la 2 faltan los extras. El usuario usa el tiling, los atajos y los workspaces en su escritorio.
+**Fase actual:** terminadas la 5 (Rheo Bar) y la 6 (Rheo Launch); la siguiente es la 7. Fases 0, 1, 3 y 4 implementadas; de la 2 faltan los extras. El usuario usa el tiling, los atajos, los workspaces y el lanzador en su escritorio.
 
 ## Implementado
 
@@ -13,18 +13,17 @@ Actualizado: 2026-12-15. Se actualiza en cada cambio relevante.
 - **Atajos** con la tecla Windows, configurables y apagados de forma predeterminada; el teclado vuelve al pausar, parar o matar el motor, y hay un atajo de emergencia independiente.
 - **Workspaces:** nueve, en varios monitores, con o sin tiling; enviar ventanas con sus diálogos, nombre, layout, monitor y aplicaciones propias, y memoria entre ejecuciones.
 - **Vigilante:** si el motor muere, las ventanas ocultas reaparecen y vuelven a su sitio.
-- **Barra**, apagada de forma predeterminada: una por monitor, con aplicación en uso, workspaces, tiling, layout, atajos, batería, fecha y hora. Ratón, teclado y lectores de pantalla; modo claro, oscuro y contraste alto. Español o inglés, según Windows.
-- **Lanzador** (SUPER+Espacio o `rheoctl launcher`): aplicaciones instaladas y acciones de Rheo en una lista, tolerante a acentos, iniciales y erratas; lo más usado, primero.
+- **Barra**, apagada de forma predeterminada: una por monitor, con menú de Rheo, aplicación en uso, workspaces, tiling, layout, atajos, multimedia, red, Bluetooth, volumen, batería, rendimiento, fecha y hora, en el orden que se elija. Paneles desplegables ([lista](modules/rheo-bar.md)). Ratón, teclado y lectores de pantalla; modo claro, oscuro y contraste alto. Español o inglés, según Windows.
+- **Lanzador** (SUPER+Espacio o `rheoctl launcher`): aplicaciones, archivos, ajustes de Windows y acciones de Rheo en una lista con iconos, tolerante a acentos, iniciales y erratas; lo más usado, primero. Calcula y ejecuta órdenes.
 - Configuración, registro con rotación, IPC, CLI, diagnóstico, modo seguro y reparación.
-- Documentación, 19 ADR, validación local y definición de CI.
+- Documentación, 20 ADR, validación local y definición de CI.
 
-De los workspaces de la especificación faltan el icono y la previsualización (fase 5), y el fondo y el perfil (fase 7).
+De los workspaces de la especificación faltan el fondo y el perfil (fase 7). De la barra, los menús propios de cada aplicación y las automatizaciones; las notificaciones las muestra Windows ([motivo](adr/0020-estado-del-equipo-y-paneles.md)).
 
 ## Próximas tareas
 
 1. **Probar tiling, atajos y workspaces con aplicaciones y teclado reales** ([lista](TESTING.md#solo-a-mano)) y corregir lo que aparezca. Es lo más valioso ahora.
-2. Fase 5: audio, red, Bluetooth, rendimiento, notificaciones y multimedia; paneles desplegables; elegir qué módulos se muestran.
-   Fase 6: archivos, ajustes de Windows, calculadora, iconos de las aplicaciones y apagar el historial.
+2. Fase 7: centro de control, temas, ajustes gráficos, asistente de atajos, perfiles y sesiones.
 3. Extras pendientes de la fase 2:
    - Reglas por aplicación para flotar o elegir monitor; ventanas siempre visibles.
    - Bordes de la ventana enfocada, si DWM los permite entre procesos.
@@ -51,10 +50,11 @@ De los workspaces de la especificación faltan el icono y la previsualización (
 
 Realizadas el 2026-12-15 en Windows 11 Home 26200, dos monitores al 100 %:
 
-- `scripts/check.ps1` completo: formato, Clippy sin avisos, 212 pruebas (más 16 bajo demanda, que toman el foco o pulsan la tecla Windows), documentación y dependencias.
+- `scripts/check.ps1` completo: formato, Clippy sin avisos, 235 pruebas (más 16 bajo demanda, que toman el foco o pulsan la tecla Windows), documentación y dependencias.
 - Tiling con ventanas reales de otro proceso: activar, pausar, parar, **matar el motor**, aplicación colgada, abrir, cerrar, minimizar, maximizar, mover, flotar, foco, tamaño mínimo, arrastrar, pantalla completa y ventanas con más privilegios. Sin fallos en 30 repeticiones del conjunto y 300 de la prueba que fallaba a veces, tras corregir dos carreras que dejaban ventanas con un tamaño equivocado.
 - Workspaces con ventanas reales de otro proceso: cambiar, enviar, pausar, parar, **matar el motor y su árbol de procesos**, arrancar otro en el acto, falta del vigilante, aplicación colgada, ventana fuera de los monitores, minimizada, maximizada y con más privilegios, y envío entre los dos monitores. Las pruebas del motor, 40 repeticiones sin fallos.
 - Barra en los dos monitores: reservar y devolver el espacio, cerrar, reabrir, matar la barra, **matar el motor**, clic, UI Automation, teclado y pantalla completa con una ventana de prueba. 8 repeticiones sin fallos.
+- Paneles con ventanas de prueba: abrir y cerrar con cada botón del ratón, elegir un layout, teclado y devolver el foco. Los cinco que abren los módulos se han visto en pantalla. El volumen, Bluetooth y la multimedia del usuario **solo se han leído, nunca cambiado**.
 - Lanzador con ventanas de prueba: abrir y cerrar con el atajo, devolver el foco, actuar sobre la ventana de antes, teclado, clic, UI Automation, motivo de un rechazo, y reabrir tras matar su proceso. 10 repeticiones sin fallos.
 - Atajos con pulsaciones simuladas: solo se oculta lo configurado, Inicio no se abre, el foco cambia con el equipo en uso, y pausar, parar o matar el motor devuelve el teclado.
 - Motor en *release* sobre un escritorio real: 19 ventanas, clasificadas como se esperaba, y dos monitores con coordenadas negativas.
@@ -69,7 +69,8 @@ Pendientes:
 - Que el hook se recupere tras retirarlo Windows: la reinstalación periódica no se ha visto actuar en un caso real.
 - **Desconectar un monitor de verdad:** probado solo con una plataforma simulada.
 - **Abrir una aplicación desde el lanzador**, clásica y de la Store, y que quede delante. Solo se ha comprobado que Windows reconoce los destinos.
-- **Lanzador:** tiempo hasta verse en *release*, Narrador, tildes y métodos de entrada, modo claro, contraste alto y escalas distintas del 100 %.
+- **Órdenes al equipo:** cambiar el volumen, silenciar, apagar y encender Bluetooth, y pausar o saltar canciones; red por Wi-Fi; y que la fecha abra las notificaciones ([lista](TESTING.md#solo-a-mano)).
+- **Lanzador:** abrir archivos, páginas de Configuración y órdenes; copiar un resultado; Narrador, tildes y métodos de entrada, modo claro, contraste alto y escalas distintas del 100 %.
 - **Barra:** Narrador, contraste alto, modo claro, texto ampliado, reinicio de Explorer y escalas distintas. La accesibilidad se ha comprobado con un cliente de UI Automation propio, no con un lector de pantalla.
 - **Workspaces con aplicaciones reales**, sobre todo UWP, Office y las de la bandeja.
 - Arrastrar con el ratón de verdad: las pruebas mueven la ventana y generan los avisos que Windows emite al agarrar y soltar, sin ratón.

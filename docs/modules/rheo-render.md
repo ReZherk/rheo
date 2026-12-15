@@ -24,7 +24,7 @@ Ninguna.
 
 ## Interfaz pública
 
-`Scene`, `Element`, `Area`, `Role`, `Attention`, `Step`, `Color`, `Theme`, `SystemColors`, `Language`.
+`Scene`, `Element`, `Image`, `Area`, `Role`, `Attention`, `Step`, `Color`, `Theme`, `SystemColors`, `Language`.
 
 ## Eventos
 

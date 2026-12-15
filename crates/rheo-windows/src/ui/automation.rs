@@ -10,22 +10,24 @@ use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, SAFEAR
 use windows::Win32::System::Ole::{SafeArrayCreateVector, SafeArrayPutElement};
 use windows::Win32::System::Variant::{VARIANT, VT_I4};
 use windows::Win32::UI::Accessibility::{
-    CAccPropServices, IAccPropServices, IInvokeProvider, IInvokeProvider_Impl,
-    IRawElementProviderFragment, IRawElementProviderFragment_Impl, IRawElementProviderFragmentRoot,
-    IRawElementProviderFragmentRoot_Impl, IRawElementProviderSimple,
-    IRawElementProviderSimple_Impl, Name_Property_GUID, NavigateDirection,
-    NavigateDirection_FirstChild, NavigateDirection_LastChild, NavigateDirection_NextSibling,
-    NavigateDirection_Parent, NavigateDirection_PreviousSibling, ProviderOptions,
-    ProviderOptions_ServerSideProvider, ProviderOptions_UseComThreading,
+    CAccPropServices, IAccPropServices, IInvokeProvider, IInvokeProvider_Impl, IRangeValueProvider,
+    IRangeValueProvider_Impl, IRawElementProviderFragment, IRawElementProviderFragment_Impl,
+    IRawElementProviderFragmentRoot, IRawElementProviderFragmentRoot_Impl,
+    IRawElementProviderSimple, IRawElementProviderSimple_Impl, Name_Property_GUID,
+    NavigateDirection, NavigateDirection_FirstChild, NavigateDirection_LastChild,
+    NavigateDirection_NextSibling, NavigateDirection_Parent, NavigateDirection_PreviousSibling,
+    ProviderOptions, ProviderOptions_ServerSideProvider, ProviderOptions_UseComThreading,
     StructureChangeType_ChildrenInvalidated, UIA_AutomationFocusChangedEventId,
     UIA_ButtonControlTypeId, UIA_CONTROLTYPE_ID, UIA_ControlTypePropertyId,
     UIA_E_ELEMENTNOTAVAILABLE, UIA_HasKeyboardFocusPropertyId, UIA_InvokePatternId,
     UIA_IsControlElementPropertyId, UIA_IsKeyboardFocusablePropertyId, UIA_NamePropertyId,
-    UIA_PATTERN_ID, UIA_PROPERTY_ID, UIA_TextControlTypeId, UiaClientsAreListening,
-    UiaHostProviderFromHwnd, UiaRaiseAutomationEvent, UiaRaiseStructureChangedEvent, UiaRect,
+    UIA_PATTERN_ID, UIA_PROPERTY_ID, UIA_RangeValuePatternId, UIA_RangeValueValuePropertyId,
+    UIA_SliderControlTypeId, UIA_TextControlTypeId, UiaClientsAreListening,
+    UiaHostProviderFromHwnd, UiaRaiseAutomationEvent, UiaRaiseAutomationPropertyChangedEvent,
+    UiaRaiseStructureChangedEvent, UiaRect,
 };
 use windows::Win32::UI::WindowsAndMessaging::OBJID_CLIENT;
-use windows::core::{BSTR, Error, HRESULT, HSTRING, IUnknown, Interface, Result, implement};
+use windows::core::{BOOL, BSTR, Error, HRESULT, HSTRING, IUnknown, Interface, Result, implement};
 
 use super::strip::{Notice, push};
 
@@ -60,7 +62,7 @@ pub(super) fn root(view: &Shared) -> IRawElementProviderSimple {
 
 /// Shows clients the new contents, and tells them what has changed.
 pub(super) fn publish(view: &Shared, elements: &[Element], focused: Option<u32>) {
-    let (renamed, refocused) = {
+    let (renamed, refocused, moved) = {
         let mut view = look(view);
         let same = |a: &Element, b: &Element| a.id == b.id && a.name == b.name;
         let renamed = view.elements.len() != elements.len()
@@ -72,15 +74,24 @@ pub(super) fn publish(view: &Shared, elements: &[Element], focused: Option<u32>)
         };
         let before = (view.focused, name(&view.elements, view.focused));
         let refocused = before != (focused, name(elements, focused));
+        let moved: Vec<(u32, u8, u8)> = (elements.iter().zip(&view.elements))
+            .filter_map(|(now, before)| match (before.role, now.role) {
+                (Role::Slider(a), Role::Slider(b)) if a != b => Some((now.id, a, b)),
+                _ => None,
+            })
+            .collect();
         view.elements = elements.to_vec();
         view.focused = focused;
-        (renamed, refocused)
+        (renamed, refocused, moved)
     };
     if renamed {
         contents_changed(view);
     }
     if refocused {
         focus_changed(view);
+    }
+    for (id, before, now) in moved {
+        amount_changed(view, id, before, now);
     }
 }
 
@@ -111,6 +122,19 @@ fn focus_changed(view: &Shared) {
         if UiaClientsAreListening().as_bool() {
             let provider: IRawElementProviderSimple = Part::new(view, id).into();
             let _ = UiaRaiseAutomationEvent(&provider, UIA_AutomationFocusChangedEventId);
+        }
+    }
+}
+
+/// Tells clients that a slider has moved.
+fn amount_changed(view: &Shared, id: u32, before: u8, now: u8) {
+    let [before, now] = [before, now].map(|amount| VARIANT::from(f64::from(amount)));
+    // SAFETY: as above, with live values.
+    unsafe {
+        if UiaClientsAreListening().as_bool() {
+            let provider: IRawElementProviderSimple = Part::new(view, id).into();
+            let property = UIA_RangeValueValuePropertyId;
+            let _ = UiaRaiseAutomationPropertyChangedEvent(&provider, property, &before, &now);
         }
     }
 }
@@ -233,7 +257,8 @@ impl IRawElementProviderFragmentRoot_Impl for Root_Impl {
 #[implement(
     IRawElementProviderSimple,
     IRawElementProviderFragment,
-    IInvokeProvider
+    IInvokeProvider,
+    IRangeValueProvider
 )]
 struct Part {
     view: Shared,
@@ -265,29 +290,32 @@ impl IRawElementProviderSimple_Impl for Part_Impl {
     }
 
     fn GetPatternProvider(&self, pattern: UIA_PATTERN_ID) -> Result<IUnknown> {
-        let button = self.read(|_, element| element.role == Role::Button)?;
-        if !button || pattern != UIA_InvokePatternId {
-            return Err(nothing());
+        let role = self.read(|_, element| element.role)?;
+        match (role, pattern) {
+            (Role::Button, UIA_InvokePatternId) => {
+                let provider: IInvokeProvider = Part::new(&self.view, self.id).into();
+                provider.cast()
+            }
+            (Role::Slider(_), UIA_RangeValuePatternId) => {
+                let provider: IRangeValueProvider = Part::new(&self.view, self.id).into();
+                provider.cast()
+            }
+            _ => Err(nothing()),
         }
-        let provider: IInvokeProvider = Part::new(&self.view, self.id).into();
-        provider.cast()
     }
 
     fn GetPropertyValue(&self, property: UIA_PROPERTY_ID) -> Result<VARIANT> {
-        self.read(|view, element| {
-            let button = element.role == Role::Button;
-            match property {
-                UIA_NamePropertyId => VARIANT::from(BSTR::from(element.name.as_str())),
-                UIA_ControlTypePropertyId => VARIANT::from(if button {
-                    UIA_ButtonControlTypeId.0
-                } else {
-                    UIA_TextControlTypeId.0
-                }),
-                UIA_IsControlElementPropertyId => VARIANT::from(true),
-                UIA_IsKeyboardFocusablePropertyId => VARIANT::from(button),
-                UIA_HasKeyboardFocusPropertyId => VARIANT::from(view.focused == Some(self.id)),
-                _ => VARIANT::default(),
-            }
+        self.read(|view, element| match property {
+            UIA_NamePropertyId => VARIANT::from(BSTR::from(element.name.as_str())),
+            UIA_ControlTypePropertyId => VARIANT::from(match element.role {
+                Role::Text => UIA_TextControlTypeId.0,
+                Role::Button => UIA_ButtonControlTypeId.0,
+                Role::Slider(_) => UIA_SliderControlTypeId.0,
+            }),
+            UIA_IsControlElementPropertyId => VARIANT::from(true),
+            UIA_IsKeyboardFocusablePropertyId => VARIANT::from(element.role.is_control()),
+            UIA_HasKeyboardFocusPropertyId => VARIANT::from(view.focused == Some(self.id)),
+            _ => VARIANT::default(),
         })
     }
 
@@ -363,5 +391,40 @@ impl IInvokeProvider_Impl for Part_Impl {
         // Answered before it happens, as UI Automation asks.
         push(look(&self.view).window, Notice::Activate(self.id));
         Ok(())
+    }
+}
+
+impl IRangeValueProvider_Impl for Part_Impl {
+    fn SetValue(&self, value: f64) -> Result<()> {
+        let amount = value.round().clamp(0.0, 100.0) as u8;
+        push(look(&self.view).window, Notice::Slide(self.id, amount));
+        Ok(())
+    }
+
+    fn Value(&self) -> Result<f64> {
+        self.read(|_, element| match element.role {
+            Role::Slider(amount) => f64::from(amount),
+            _ => 0.0,
+        })
+    }
+
+    fn IsReadOnly(&self) -> Result<BOOL> {
+        Ok(false.into())
+    }
+
+    fn Maximum(&self) -> Result<f64> {
+        Ok(100.0)
+    }
+
+    fn Minimum(&self) -> Result<f64> {
+        Ok(0.0)
+    }
+
+    fn LargeChange(&self) -> Result<f64> {
+        Ok(10.0)
+    }
+
+    fn SmallChange(&self) -> Result<f64> {
+        Ok(1.0)
     }
 }

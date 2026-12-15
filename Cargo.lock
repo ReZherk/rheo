@@ -93,6 +93,7 @@ dependencies = [
 name = "rheo-bar"
 version = "0.1.0"
 dependencies = [
+ "rheo-core",
  "rheo-ipc",
  "rheo-render",
 ]

@@ -8,7 +8,7 @@ rheo-ui (en apps/rheo) ─► rheo-bar, rheo-config, rheo-core, rheo-ipc, rheo-l
 rheoctl   ─► rheo-config, rheo-ipc, rheo-recovery, rheo-windows
 
 rheo-windows   ─► rheo-core, rheo-input, rheo-render
-rheo-bar       ─► rheo-ipc, rheo-render
+rheo-bar       ─► rheo-core, rheo-ipc, rheo-render
 rheo-launcher  ─► rheo-ipc, rheo-render, rheo-search
 rheo-render    ─► (nada)
 rheo-recovery  ─► rheo-config, rheo-core
@@ -21,7 +21,7 @@ rheo-ipc       ─► (nada interno)
 ```
 
 1. `rheo-layout` y `rheo-input` no dependen de nada; `rheo-core`, solo de `rheo-layout`. Ninguno usa bibliotecas externas.
-2. Solo `rheo-windows` depende de `windows-sys`, `windows` y `windows-core`, y contiene `unsafe`. `windows` se usa solo para interfaces COM.
+2. Solo `rheo-windows` depende de `windows-sys`, `windows` y `windows-core`, y contiene `unsafe`. `windows` se usa solo para interfaces COM y WinRT.
 3. `rheo-windows` no conoce configuración, protocolo ni políticas.
 4. `rheo-ipc` no reutiliza los tipos de `rheo-core`: el protocolo es un contrato y no debe cambiar porque cambie el motor. La conversión está en `apps/rheo/src/service.rs`.
 5. `rheo-search` no conoce Windows ni los layouts: recibe las aplicaciones y los nombres de quien lo usa. Solo sus pruebas y su ejemplo dependen de `rheo-layout` y `rheo-windows`.

@@ -24,7 +24,7 @@ No llama al sistema operativo, no lee archivos, no registra y no conoce el proto
 
 ## Interfaz pública
 
-`Engine`, `Preset`, `WorkspaceInfo`, `WorkspaceState`, `Veil`, `Relocation`, `FocusWish`, `WindowIdentity`, `Tiling`, `Placement`, `OriginalWindow`, trait `Platform`, `PlatformEvent`, `Rules`, `Disposition`, `Mode`, `WindowSnapshot`, `Monitor`, `Rect`.
+`Engine`, `Preset`, `WorkspaceInfo`, `WorkspaceState`, `Veil`, `Relocation`, `FocusWish`, `WindowIdentity`, `Tiling`, `Placement`, `OriginalWindow`, trait `Platform`, `PlatformEvent`, `Rules`, `Disposition`, `Mode`, `WindowSnapshot`, `Monitor`, `Rect`, `Computer` y sus partes (estado del equipo), `Order`.
 
 ## Eventos
 

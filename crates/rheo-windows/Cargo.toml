@@ -16,20 +16,32 @@ rheo-render.workspace = true
 # Named by the code that `implement` generates.
 windows-core.workspace = true
 
-# COM interfaces, which windows-sys does not cover.
+# COM and WinRT interfaces, which windows-sys does not cover.
 [dependencies.windows]
 workspace = true
 features = [
+  "Devices_Bluetooth",
+  "Devices_Enumeration",
+  "Devices_Radios",
+  "Foundation",
+  "Foundation_Collections",
+  "Media_Control",
+  "Networking_Connectivity",
+  "Win32_Foundation",
   "Win32_Graphics_Direct2D",
   "Win32_Graphics_Direct2D_Common",
   "Win32_Graphics_DirectWrite",
   "Win32_Graphics_Dxgi_Common",
   "Win32_Graphics_Gdi",
+  "Win32_Media_Audio",
+  "Win32_Media_Audio_Endpoints",
   "Win32_System_Com",
+  "Win32_System_Com_StructuredStorage",
   "Win32_System_Ole",
   "Win32_System_Variant",
   "Win32_UI_Accessibility",
   "Win32_UI_Shell",
+  "Win32_UI_Shell_PropertiesSystem",
   "Win32_UI_WindowsAndMessaging",
 ]
 

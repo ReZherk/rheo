@@ -12,6 +12,8 @@ pub type Workspaces = BTreeMap<String, Workspace>;
 pub struct Workspace {
     /// Name to show next to the number.
     pub name: String,
+    /// Symbol to show with the name, such as an emoji.
+    pub icon: String,
     /// Name of its layout.
     pub layout: Option<String>,
     /// Device name of the monitor where it opens.
@@ -46,6 +48,13 @@ pub(crate) fn validate(workspaces: &Workspaces) -> Result<(), String> {
             let names = Layout::ALL.map(Layout::name).join(", ");
             return Err(format!(
                 "workspaces.{key}: unknown layout {name:?}; use one of {names}"
+            ));
+        }
+        // Some emoji are made of several characters.
+        if workspace.icon.chars().count() > 8 || workspace.icon.contains(char::is_control) {
+            return Err(format!(
+                "workspaces.{key}.icon expects one symbol, not {:?}",
+                workspace.icon
             ));
         }
         for app in &workspace.apps {
@@ -87,7 +96,7 @@ mod tests {
             ("[workspaces.web]", "1 to 9"),
             ("[workspaces.1]\nlayout = \"spiral\"", "spiral"),
             ("[workspaces.1]\napps = ['C:\\a.exe']", "file names"),
-            ("[workspaces.1]\nicon = \"x\"", "icon"),
+            ("[workspaces.1]\nwallpaper = \"x\"", "icon"),
             (
                 "[workspaces.1]\napps = [\"a.exe\"]\n[workspaces.2]\napps = [\"A.exe\"]",
                 "more than one",

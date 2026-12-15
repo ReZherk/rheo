@@ -8,17 +8,18 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use rheo_bar::{Battery, Content, HEIGHT};
+use rheo_bar::{Action, Battery, Content, HEIGHT, PANEL_WIDTH, Panel};
 use rheo_config::Paths;
-use rheo_core::{Layout, Platform, Rect};
-use rheo_ipc::{Request, Response, decode, encode};
+use rheo_core::{Layout, Platform, Rect, WindowId};
+use rheo_ipc::{BarModule, Request, Response, decode, encode};
 use rheo_launcher::{Choice, FIELD, Launcher, WIDTH};
 use rheo_recovery::{load_usage, save_usage};
 use rheo_render::{Attention, Image, Language, Scene, Theme};
 use rheo_windows::{
-    Desktop, FieldColors, PaletteApp, PaletteShape, Process, Signal, Signals, Strip, StripApp,
-    Wanted, allow_focus_change, app_name, call, clock, copy_text, enable_dpi_awareness, icon,
-    installed_apps, language, launch, pipe_name, power, preferences, run_ui, user_files,
+    ComputerWatch, Desktop, FieldColors, PaletteApp, PaletteShape, PanelApp, Parts, Process,
+    Signal, Signals, Strip, StripApp, Wanted, allow_focus_change, app_name, call, clock, copy_text,
+    enable_dpi_awareness, icon, installed_apps, language, launch, pipe_name, power, preferences,
+    run_ui, user_files,
 };
 
 const TIMEOUT: Duration = Duration::from_secs(2);
@@ -64,6 +65,8 @@ fn run(pid: u32) -> Result<(), String> {
         wanted: Wanted::Launcher,
         content: None,
         app: (0, String::new()),
+        computer: None,
+        panel: None,
         launcher: Launcher::new(language(), &layouts, usage, today()),
         monitor: None,
         usage: paths.launcher,
@@ -77,7 +80,7 @@ fn run(pid: u32) -> Result<(), String> {
         width: WIDTH,
         field: FIELD,
     };
-    run_ui(&mut app, HEIGHT, shape, &signals, &engine).map_err(say)
+    run_ui(&mut app, HEIGHT, PANEL_WIDTH, shape, &signals, &engine).map_err(say)
 }
 
 fn lock(news: &Mutex<News>) -> MutexGuard<'_, News> {
@@ -107,6 +110,10 @@ struct App {
     content: Option<Content>,
     /// Last window in use, and the name of its application.
     app: (isize, String),
+    /// Follows the parts of the computer that the bar shows.
+    computer: Option<(Parts, ComputerWatch)>,
+    /// Panel under a bar, and the monitor of that bar.
+    panel: Option<(Panel, String)>,
     launcher: Launcher,
     /// Monitor of the launcher.
     monitor: Option<String>,
@@ -250,6 +257,78 @@ impl App {
         }
     }
 
+    /// Follows what the bar shows, and nothing else.
+    fn follow_computer(&mut self, bar: bool, modules: &[BarModule]) {
+        let shown = |module| bar && modules.contains(&module);
+        let parts = Parts {
+            volume: shown(BarModule::Volume),
+            network: shown(BarModule::Network),
+            bluetooth: shown(BarModule::Bluetooth),
+            media: shown(BarModule::Media),
+            load: shown(BarModule::Performance),
+        };
+        if self.computer.as_ref().is_some_and(|(now, _)| *now == parts) {
+            return;
+        }
+        self.computer = None;
+        if parts == Parts::default() {
+            return;
+        }
+        let Ok(changed) = Signal::open(&self.pipe, "changed") else {
+            return;
+        };
+        // Without it those modules are missing, and the rest works.
+        let watch = ComputerWatch::start(parts, move || changed.raise());
+        self.computer = watch.ok().map(|watch| (parts, watch));
+    }
+
+    /// Names of the applications in the workspace whose panel is open.
+    fn apps_in_panel(&self) -> Vec<String> {
+        let Some((Panel::Workspace(number), _)) = self.panel else {
+            return Vec::new();
+        };
+        let Ok(Response::Windows { windows }) = self.ask(&Request::Windows) else {
+            return Vec::new();
+        };
+        let mut apps: Vec<String> = windows
+            .into_iter()
+            .filter(|window| window.workspace == Some(number))
+            .map(|window| {
+                let name = isize::try_from(window.id).ok();
+                let name = name.and_then(|id| app_name(WindowId(id)));
+                name.unwrap_or(window.process)
+            })
+            .collect();
+        apps.sort();
+        apps.dedup();
+        apps
+    }
+
+    /// Does what a button of the bar or of a panel is for.
+    fn perform(&self, action: Action) {
+        match action {
+            Action::Ask(request) => {
+                if request.moves_focus() {
+                    allow_focus_change();
+                }
+                // The bar shows what the engine says, so a refusal changes
+                // nothing.
+                let _ = self.ask(&request);
+            }
+            Action::Order(order) => {
+                if let Some((_, watch)) = &self.computer {
+                    watch.order(order);
+                }
+            }
+            Action::Open(address) => {
+                allow_focus_change();
+                // Windows itself tells the user if it cannot be opened.
+                let _ = launch(address.into(), String::new(), drop);
+            }
+            Action::Show(_) => {}
+        }
+    }
+
     fn theme(&self) -> Theme {
         self.content
             .as_ref()
@@ -288,6 +367,7 @@ impl StripApp for App {
             self.list_apps();
         }
         self.obey(status.launcher_history, status.launcher_files);
+        self.follow_computer(status.bar, &status.bar_modules);
         let preferences = preferences();
         let theme = match (preferences.high_contrast, preferences.dark) {
             (Some(colors), _) => Theme::high_contrast(colors),
@@ -298,6 +378,13 @@ impl StripApp for App {
             status,
             workspaces,
             app: self.app_in_use(),
+            layouts: Layout::ALL.map(|layout| layout.name().to_owned()).into(),
+            apps: self.apps_in_panel(),
+            computer: self
+                .computer
+                .as_ref()
+                .map(|(_, watch)| watch.state())
+                .unwrap_or_default(),
             battery: power().map(|power| Battery {
                 percent: power.percent,
                 charging: power.plugged,
@@ -328,16 +415,82 @@ impl StripApp for App {
         }
     }
 
-    fn activate(&mut self, strip: &Strip, id: u32) {
+    fn activate(&mut self, strip: &Strip, id: u32, menu: bool) -> bool {
+        let Some(content) = &self.content else {
+            return false;
+        };
+        let action = match menu {
+            true => content.menu(&strip.monitor, id),
+            false => content.action(&strip.monitor, id),
+        };
+        self.panel = None;
+        match action {
+            Some(Action::Show(panel)) => {
+                self.panel = Some((panel, strip.monitor.clone()));
+                let apps = self.apps_in_panel();
+                if let Some(content) = &mut self.content {
+                    content.apps = apps;
+                }
+                if let Some((_, watch)) = &self.computer {
+                    watch.look();
+                }
+                true
+            }
+            Some(action) => {
+                self.perform(action);
+                false
+            }
+            None => false,
+        }
+    }
+
+    fn wheel(&mut self, _: &Strip, id: u32, steps: i32) {
         let content = self.content.as_ref();
-        let Some(request) = content.and_then(|content| content.request(&strip.monitor, id)) else {
+        if let Some(action) = content.and_then(|content| content.wheel(id, steps)) {
+            self.perform(action);
+        }
+    }
+}
+
+impl App {
+    fn panel_action(&self, id: u32) -> Option<Action> {
+        let (panel, monitor) = self.panel.as_ref()?;
+        self.content.as_ref()?.panel_action(*panel, monitor, id)
+    }
+}
+
+impl PanelApp for App {
+    fn panel(&self, attention: Attention) -> Option<Scene> {
+        let (panel, monitor) = self.panel.as_ref()?;
+        self.content.as_ref()?.panel(*panel, monitor, attention)
+    }
+
+    fn panel_name(&self) -> &'static str {
+        match (&self.content, &self.panel) {
+            (Some(content), Some((panel, _))) => content.panel_name(*panel),
+            _ => "Rheo",
+        }
+    }
+
+    fn keeps_panel(&self, id: u32) -> bool {
+        let action = self.panel_action(id);
+        action.is_none_or(|action| action.keeps_panel())
+    }
+
+    fn press(&mut self, id: u32) {
+        if let Some(action) = self.panel_action(id) {
+            self.perform(action);
+        }
+    }
+
+    fn slide(&mut self, _: u32, amount: u8) {
+        let Some((panel, _)) = &self.panel else {
             return;
         };
-        if request.moves_focus() {
-            allow_focus_change();
+        let content = self.content.as_ref();
+        if let Some(action) = content.and_then(|content| content.panel_amount(*panel, amount)) {
+            self.perform(action);
         }
-        // The bar shows what the engine says, so a refusal changes nothing.
-        let _ = self.ask(&request);
     }
 }
 

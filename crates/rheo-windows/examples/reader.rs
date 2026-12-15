@@ -3,7 +3,7 @@
 //! `reader <window> list` prints one element per line, as `kind|name|focused`.
 //! `reader <window> invoke <name>` activates the button whose name starts so,
 //! `reader <window> click <name>` does it with the mouse, without moving it,
-//! and `reader <window> keys <code>...` sends keys to the window. `field` does
+//! `menu` with its other button, and `reader <window> keys <code>...` sends keys to the window. `field` does
 //! that to its text field, and `type <text>` replaces the text.
 
 #![allow(unsafe_code, clippy::unwrap_used, clippy::panic)]
@@ -17,12 +17,13 @@ use windows::Win32::System::Com::{
 use windows::Win32::UI::Accessibility::{
     CUIAutomation, IUIAutomation, IUIAutomationElement, IUIAutomationInvokePattern,
     TreeScope_Children, UIA_ButtonControlTypeId, UIA_EditControlTypeId, UIA_InvokePatternId,
+    UIA_SliderControlTypeId,
 };
 use windows_sys::Win32::Foundation::RECT;
 use windows_sys::Win32::UI::Controls::EM_SETSEL;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     FindWindowExW, GetWindowRect, PostMessageW, WM_CHAR, WM_KEYDOWN, WM_KEYUP, WM_LBUTTONDOWN,
-    WM_LBUTTONUP,
+    WM_LBUTTONUP, WM_RBUTTONUP,
 };
 
 fn main() {
@@ -51,6 +52,7 @@ fn main() {
                 let kind = match kind {
                     _ if kind == UIA_ButtonControlTypeId => "button",
                     _ if kind == UIA_EditControlTypeId => "edit",
+                    _ if kind == UIA_SliderControlTypeId => "slider",
                     _ => "text",
                 };
                 let name = String::from_utf16_lossy(&name);
@@ -66,7 +68,7 @@ fn main() {
                 pattern.Invoke().unwrap();
             }
         }
-        ["click", name] => {
+        [how @ ("click" | "menu"), name] => {
             let mut origin = RECT::default();
             // SAFETY: see above; `origin` is a live local.
             let area = unsafe {
@@ -76,6 +78,10 @@ fn main() {
             let x = (area.left + area.right) / 2 - origin.left;
             let y = (area.top + area.bottom) / 2 - origin.top;
             let place = (y << 16 | x) as isize;
+            if how == "menu" {
+                post(WM_RBUTTONUP, 0, place);
+                return;
+            }
             post(WM_LBUTTONDOWN, 1, place);
             post(WM_LBUTTONUP, 0, place);
         }

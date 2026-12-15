@@ -7,7 +7,9 @@ use rheo_core::{
     WorkspaceState,
 };
 use rheo_input::Chord;
-use rheo_ipc::{Direction, Monitor, Rect, Request, Resize, Response, Status, Window, Workspace};
+use rheo_ipc::{
+    BarModule, Direction, Monitor, Rect, Request, Resize, Response, Status, Window, Workspace,
+};
 use rheo_recovery::{LoadedConfig, WindowJournal, load_workspaces, reload_config, save_workspaces};
 use rheo_windows::{
     Desktop, Keyboard, close, default_browser, focus, focus_desktop, launch, toggle_maximized,
@@ -34,6 +36,7 @@ pub(crate) struct Service {
     hiding_problem: Option<String>,
     ui: Ui,
     bar_configured: bool,
+    bar_modules: Vec<BarModule>,
     launcher: rheo_config::Launcher,
     keyboard: Keyboard,
     keys_enabled: bool,
@@ -91,6 +94,7 @@ impl Service {
             hiding_problem: None,
             ui,
             bar_configured: loaded.config.bar.enabled,
+            bar_modules: loaded.config.bar.modules.clone(),
             launcher: loaded.config.launcher.clone(),
             keyboard,
             keys_enabled: loaded.config.keyboard.enabled,
@@ -556,6 +560,7 @@ impl Service {
                     self.sync_bar();
                 }
                 self.launcher = loaded.config.launcher.clone();
+                self.bar_modules = loaded.config.bar.modules.clone();
                 self.bindings = bindings(&loaded.config);
                 let problem = self.sync_keyboard();
                 self.config_problem = None;
@@ -602,6 +607,7 @@ impl Service {
             monitors: self.engine.monitors().len(),
             config_problem: self.config_problem.clone(),
             bar: self.ui.has_bar(),
+            bar_modules: self.bar_modules.clone(),
             launcher: self.ui.has_launcher(),
             launcher_history: self.launcher.history,
             launcher_files: self.launcher.files,
@@ -643,6 +649,7 @@ impl Service {
         all.map(|workspace| Workspace {
             number: workspace.number,
             name: workspace.name,
+            icon: workspace.icon,
             monitor: workspace.monitor,
             visible: workspace.visible,
             current: workspace.current,
@@ -688,6 +695,7 @@ fn presets(config: &Config) -> BTreeMap<u8, Preset> {
         let layout = workspace.layout();
         let preset = Preset {
             name: workspace.name,
+            icon: workspace.icon,
             layout,
             monitor: workspace.monitor,
             apps: workspace.apps,

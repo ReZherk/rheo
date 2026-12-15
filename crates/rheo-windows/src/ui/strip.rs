@@ -1,4 +1,4 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, VecDeque};
 use std::io;
 use std::mem::size_of;
@@ -17,8 +17,8 @@ use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::Threading::INFINITE;
 use windows_sys::Win32::UI::Accessibility::UiaRootObjectId;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-    GetKeyState, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent, VK_DOWN, VK_END, VK_ESCAPE, VK_HOME,
-    VK_LEFT, VK_RETURN, VK_RIGHT, VK_SHIFT, VK_SPACE, VK_TAB, VK_UP,
+    GetKeyState, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent, VK_APPS, VK_DOWN, VK_END, VK_ESCAPE,
+    VK_HOME, VK_LEFT, VK_RETURN, VK_RIGHT, VK_SHIFT, VK_SPACE, VK_TAB, VK_UP,
 };
 use windows_sys::Win32::UI::Shell::{
     ABE_TOP, ABM_ACTIVATE, ABM_NEW, ABM_QUERYPOS, ABM_REMOVE, ABM_SETPOS, ABM_WINDOWPOSCHANGED,
@@ -31,14 +31,16 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     RegisterWindowMessageW, SW_HIDE, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE,
     SWP_NOOWNERZORDER, SWP_NOSIZE, SetWindowPos, ShowWindow, TranslateMessage, WM_ACTIVATE, WM_APP,
     WM_CLOSE, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_GETOBJECT, WM_KEYDOWN, WM_KILLFOCUS,
-    WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_POWERBROADCAST, WM_SETFOCUS,
-    WM_SETTINGCHANGE, WM_SYSCOLORCHANGE, WM_TIMECHANGE, WM_WINDOWPOSCHANGED, WNDCLASSEXW,
-    WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+    WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_POWERBROADCAST,
+    WM_RBUTTONUP, WM_SETFOCUS, WM_SETTINGCHANGE, WM_SYSCOLORCHANGE, WM_TIMECHANGE,
+    WM_WINDOWPOSCHANGED, WNDCLASSEXW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    WS_EX_TOPMOST, WS_POPUP,
 };
 
 use super::automation::{self, Shared, View, look};
 use super::paint::{Canvas, Painter};
 use super::palette::{self, OpenPalette, PaletteApp, PaletteShape};
+use super::panel::{Anchor, OpenPanel, PanelApp};
 use super::preferences::preferences;
 use crate::{Desktop, Process, Signal, focus, wide};
 
@@ -68,8 +70,11 @@ pub trait StripApp {
     fn refresh(&mut self) -> Wanted;
     /// What to show on a bar. `measure` says how wide a text is.
     fn scene(&self, strip: &Strip, attention: Attention, measure: &dyn Fn(&str) -> f32) -> Scene;
-    /// The user activated a button.
-    fn activate(&mut self, strip: &Strip, id: u32);
+    /// The user activated a button, or asked for its menu. Returns whether to
+    /// show a panel under it, which [`PanelApp`] then fills.
+    fn activate(&mut self, strip: &Strip, id: u32, menu: bool) -> bool;
+    /// The user turned the wheel of the mouse over a button. Up is positive.
+    fn wheel(&mut self, strip: &Strip, id: u32, steps: i32);
 }
 
 /// What the engine wants from this process.
@@ -99,6 +104,10 @@ pub(super) enum Notice {
     PointerLeft,
     Pressed(i32, i32),
     Released(i32, i32),
+    /// The other button of the mouse, already released.
+    Menu(i32, i32),
+    /// Steps of the wheel, up being positive, and where.
+    Wheel(i32, i32, i32),
     Key(u16),
     /// The text field has another text.
     Typed,
@@ -106,6 +115,8 @@ pub(super) enum Notice {
     /// Asked by a screen reader, as is the next one.
     FocusOn(u32),
     Activate(u32),
+    /// Asked by a screen reader: the amount of a slider.
+    Slide(u32, u8),
     /// Another bar, such as the taskbar, has changed.
     Reposition,
     /// An application covers the monitor, or no longer does.
@@ -138,11 +149,12 @@ pub(super) fn push(window: isize, notice: Notice) {
     unsafe { PostMessageW(window as HWND, WM_NOTICE, 0, 0) };
 }
 
-/// Shows a bar `height` units high on every monitor, and the launcher when
-/// the engine says, until there is nothing more to do or the engine ends.
+/// Shows a bar `height` units high on every monitor, with panels `panel_width`
+/// units wide, and the launcher when the engine says, until there is nothing more to do or the engine ends.
 pub fn run_ui(
-    app: &mut (impl StripApp + PaletteApp),
+    app: &mut (impl StripApp + PaletteApp + PanelApp),
     height: f32,
+    panel_width: f32,
     shape: PaletteShape,
     signals: &Signals,
     engine: &Process,
@@ -152,9 +164,11 @@ pub fn run_ui(
     register_class(STRIP_CLASS, window_proc)?;
     let mut surfaces = Surfaces {
         height,
+        panel_width,
         painter,
         strips: Vec::new(),
         palette: OpenPalette::new(shape)?,
+        panel: OpenPanel::new()?,
     };
     let outcome = surfaces.attend(app, signals, engine);
     close_all(&mut surfaces.strips);
@@ -164,15 +178,17 @@ pub fn run_ui(
 struct Surfaces {
     /// Of the bars.
     height: f32,
+    panel_width: f32,
     painter: Painter,
     strips: Vec<OpenStrip>,
     palette: OpenPalette,
+    panel: OpenPanel,
 }
 
 impl Surfaces {
     fn attend(
         &mut self,
-        app: &mut (impl StripApp + PaletteApp),
+        app: &mut (impl StripApp + PaletteApp + PanelApp),
         signals: &Signals,
         engine: &Process,
     ) -> io::Result<()> {
@@ -189,15 +205,10 @@ impl Surfaces {
                     _ if window == self.palette.window as isize => {
                         self.palette.react(notice, app, &self.painter);
                     }
-                    _ => {
-                        let mut all = self.strips.iter_mut();
-                        if let Some(strip) = all.find(|strip| strip.window as isize == window)
-                            && let Some(id) = strip.react(notice)
-                        {
-                            app.activate(&strip.what, id);
-                            refresh = true;
-                        }
+                    _ if window == self.panel.window as isize => {
+                        refresh |= self.panel.react(notice, app, &self.painter);
                     }
+                    _ => refresh |= self.attend_strip(window, notice, app),
                 }
             }
             if refresh {
@@ -207,12 +218,14 @@ impl Surfaces {
                     Wanted::Bars => true,
                 };
                 if !bars {
+                    self.panel.hide();
                     close_all(&mut self.strips);
                 }
             }
             if bars && (rebuild || self.strips.is_empty()) {
                 let places = wanted(self.height);
                 if !self.strips.iter().map(|strip| &strip.place).eq(&places) {
+                    self.panel.hide();
                     close_all(&mut self.strips);
                     self.strips = open_all(places, app, &self.painter)?;
                 }
@@ -225,6 +238,7 @@ impl Surfaces {
                     strip.draw(app, &self.painter);
                 }
                 self.palette.draw(app, &self.painter);
+                self.panel.draw(app, &self.painter);
             }
             (refresh, toggle) = match wait(signals, engine, !self.strips.is_empty())? {
                 Woken::EngineEnded => return Ok(()),
@@ -240,6 +254,67 @@ impl Surfaces {
             dispatch();
         }
     }
+}
+
+impl Surfaces {
+    /// Returns whether something may have changed.
+    fn attend_strip(
+        &mut self,
+        window: isize,
+        notice: Notice,
+        app: &mut (impl StripApp + PanelApp),
+    ) -> bool {
+        let mut all = self.strips.iter_mut();
+        let Some(strip) = all.find(|strip| strip.window as isize == window) else {
+            return false;
+        };
+        let (id, menu) = match strip.react(notice) {
+            None => return false,
+            Some(Reaction::Wheel(id, steps)) => {
+                app.wheel(&strip.what, id, steps);
+                return true;
+            }
+            Some(Reaction::Press(id)) => (id, false),
+            Some(Reaction::Menu(id)) => (id, true),
+        };
+        if self.panel.anchor() == Some((window, id)) {
+            self.panel.close();
+            return true;
+        }
+        if !app.activate(&strip.what, id, menu) {
+            self.panel.hide();
+            return true;
+        }
+        let Some(area) = strip.scene.as_ref().and_then(|scene| scene.element(id)) else {
+            return true;
+        };
+        let (area, scale) = (area.area, strip.place.scale);
+        let (x, y) = look(&strip.view).origin;
+        let anchor = Anchor {
+            strip: window,
+            id,
+            point: (
+                x + ((area.left + area.width / 2.0) * scale) as i32,
+                y + strip.place.height,
+            ),
+            bounds: strip.place.bounds,
+            scale: scale.min(strip.place.bounds.width as f32 / self.panel_width),
+            width: self.panel_width,
+        };
+        let keyboard = strip.attention.focused.is_some();
+        strip.remember_focus();
+        let before = strip.before;
+        self.panel
+            .open(app, &self.painter, anchor, before, keyboard);
+        true
+    }
+}
+
+/// What the user did to a button of a bar.
+enum Reaction {
+    Press(u32),
+    Menu(u32),
+    Wheel(u32, i32),
 }
 
 enum Woken {
@@ -465,10 +540,11 @@ impl OpenStrip {
         look(&self.view).origin = (x, top);
     }
 
-    /// Returns the button that the user activated, if any.
-    fn react(&mut self, notice: Notice) -> Option<u32> {
+    /// Returns what the user did to a button, if anything.
+    fn react(&mut self, notice: Notice) -> Option<Reaction> {
         let mut attention = self.attention;
         let mut activated = None;
+        let mut other = None;
         let at = |x: i32, y: i32| {
             let point = (x as f32 / self.place.scale, y as f32 / self.place.scale);
             self.scene.as_ref().and_then(|scene| scene.button_at(point))
@@ -484,6 +560,14 @@ impl OpenStrip {
                 let released = at(x, y);
                 activated = self.pressed.take().filter(|id| Some(*id) == released);
             }
+            Notice::Menu(x, y) => other = at(x, y).map(Reaction::Menu),
+            Notice::Wheel(steps, x, y) => {
+                // This notice comes with a place on the screen.
+                let (left, top) = look(&self.view).origin;
+                let id = at(x - left, y - top);
+                other = id.map(|id| Reaction::Wheel(id, steps));
+            }
+            Notice::Key(VK_APPS) => other = attention.focused.map(Reaction::Menu),
             Notice::Activate(id) => activated = Some(id),
             Notice::FocusOn(id) => {
                 self.remember_focus();
@@ -507,14 +591,14 @@ impl OpenStrip {
             Notice::Reposition => self.reposition(),
             // These are for all the bars, and the loop deals with them.
             Notice::Refresh | Notice::Rebuild | Notice::Explorer | Notice::Close => {}
-            // Bars have no text field.
-            Notice::Typed => {}
+            // Bars have no text field and no sliders.
+            Notice::Typed | Notice::Slide(..) => {}
         }
         if attention != self.attention {
             self.attention = attention;
             self.stale = true;
         }
-        activated
+        other.or(activated.map(Reaction::Press))
     }
 
     /// Returns the button that the key activates, if any.
@@ -650,6 +734,25 @@ pub(super) fn halves(parameter: LPARAM) -> (i32, i32) {
     (half(0), half(16))
 }
 
+/// Steps of the wheel of the mouse. Precise wheels send fractions of a step,
+/// which add up until they make one.
+pub(super) fn wheel_steps(parameter: WPARAM) -> i32 {
+    const STEP: i32 = 120;
+    thread_local! {
+        static REST: Cell<i32> = const { Cell::new(0) };
+    }
+    let turned = i32::from((parameter >> 16) as u16 as i16);
+    // What was left from turning the other way does not count.
+    let before = REST.get();
+    let rest = if before.signum() == -turned.signum() {
+        turned
+    } else {
+        before + turned
+    };
+    REST.set(rest % STEP);
+    rest / STEP
+}
+
 /// Writes down a notice from inside of a window procedure.
 pub(super) fn note(window: HWND, notice: Notice) -> LRESULT {
     NOTICES.with_borrow_mut(|notices| notices.push_back((window as isize, notice)));
@@ -696,6 +799,8 @@ unsafe extern "system" fn window_proc(
         WM_MOUSELEAVE => return note(Notice::PointerLeft),
         WM_LBUTTONDOWN => return note(Notice::Pressed(x, y)),
         WM_LBUTTONUP => return note(Notice::Released(x, y)),
+        WM_RBUTTONUP => return note(Notice::Menu(x, y)),
+        WM_MOUSEWHEEL => return note(Notice::Wheel(wheel_steps(wparam), x, y)),
         WM_KEYDOWN => return note(Notice::Key(wparam as u16)),
         WM_SETFOCUS => return note(Notice::Focused(true)),
         WM_KILLFOCUS => return note(Notice::Focused(false)),

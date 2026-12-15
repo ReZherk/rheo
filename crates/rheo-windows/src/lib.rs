@@ -6,6 +6,7 @@
 #![allow(unsafe_code)]
 
 mod apps;
+mod computer;
 mod desktop;
 mod events;
 mod files;
@@ -20,6 +21,7 @@ mod system;
 mod ui;
 
 pub use apps::{App, installed_apps};
+pub use computer::{ComputerWatch, Parts};
 pub use desktop::Desktop;
 pub use events::{EventSource, SourceEvent};
 pub use files::{UserFile, user_files};
@@ -37,8 +39,9 @@ pub use system::{
     enable_dpi_awareness, is_elevated, on_console_close, os_build, running_processes,
 };
 pub use ui::{
-    FieldColors, PALETTE_CLASS, PaletteApp, PaletteShape, Power, Preferences, STRIP_CLASS, Signals,
-    Strip, StripApp, Wanted, app_name, clock, copy_text, language, power, preferences, run_ui,
+    FieldColors, PALETTE_CLASS, PANEL_CLASS, PaletteApp, PaletteShape, PanelApp, Power,
+    Preferences, STRIP_CLASS, Signals, Strip, StripApp, Wanted, app_name, clock, copy_text,
+    language, power, preferences, run_ui,
 };
 
 /// Null-terminated UTF-16 copy of `text`.

@@ -323,6 +323,9 @@ pub struct Status {
     /// The bar is in sight.
     #[serde(default)]
     pub bar: bool,
+    /// What the bar shows on its right side, in order.
+    #[serde(default)]
+    pub bar_modules: Vec<BarModule>,
     /// The launcher is ready to open at once.
     #[serde(default)]
     pub launcher: bool,
@@ -332,6 +335,23 @@ pub struct Status {
     /// The launcher looks for files.
     #[serde(default)]
     pub launcher_files: bool,
+}
+
+/// A part of the right side of the bar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+#[allow(missing_docs)]
+pub enum BarModule {
+    Media,
+    Performance,
+    Layout,
+    Tiling,
+    Shortcuts,
+    Network,
+    Bluetooth,
+    Volume,
+    Battery,
+    Clock,
 }
 
 /// Rectangle in physical pixels.
@@ -377,6 +397,9 @@ pub struct Workspace {
     pub number: u8,
     /// Name from the configuration, or empty.
     pub name: String,
+    /// Symbol from the configuration, or empty.
+    #[serde(default)]
+    pub icon: String,
     /// Monitor that shows it, or that last did.
     pub monitor: Option<String>,
     /// Some monitor is showing it.

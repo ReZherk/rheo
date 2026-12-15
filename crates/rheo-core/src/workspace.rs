@@ -12,6 +12,8 @@ pub const WORKSPACES: u8 = 9;
 pub struct Preset {
     /// Name to show next to the number.
     pub name: String,
+    /// Symbol to show with the name, or empty.
+    pub icon: String,
     /// Its own layout.
     pub layout: Option<Layout>,
     /// Monitor where it opens, by device name, while connected.
@@ -27,6 +29,8 @@ pub struct WorkspaceInfo {
     pub number: u8,
     /// Name from the configuration, or empty.
     pub name: String,
+    /// Symbol to show with the name, or empty.
+    pub icon: String,
     /// Monitor that shows it, or that last did.
     pub monitor: Option<String>,
     /// Some monitor is showing it.

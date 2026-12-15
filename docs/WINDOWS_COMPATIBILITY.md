@@ -88,6 +88,18 @@ Consecuencias en el [ADR 0009](adr/0009-estrategia-de-workspaces.md) y el [ADR 0
 | Shell Launcher solo existe en Enterprise, Education e IoT Enterprise | [Documentado](https://learn.microsoft.com/windows/configuration/shell-launcher/) | En Home y Pro no hay mecanismo soportado para reemplazar Explorer; Immersive no puede depender de ello |
 | No hay API pública para ocultar la barra de tareas; ocultar su ventana funciona, pero no está soportado | Por verificar | Fase 8, siempre con restauración previa |
 
+## Estado del equipo
+
+| Hecho | Origen | Consecuencia |
+|---|---|---|
+| Core Audio avisa de cada cambio de volumen y de dispositivo predeterminado | Comprobado que se lee; documentado que avisa | Sin consultas periódicas |
+| No hay API pública para cambiar el dispositivo de sonido predeterminado | Documentado por omisión | El panel abre Configuración |
+| `Windows.Devices.Radios` permite a un programa de escritorio leer Bluetooth y pide permiso para cambiarlo | Comprobado: permiso concedido sin preguntar. Apagar y encender, por verificar | Botón en el panel |
+| `NetworkInformation` da el nombre, el tipo y las barras de señal sin permisos | Comprobado con cable; con Wi-Fi, por verificar | Módulo de red |
+| `GlobalSystemMediaTransportControlsSessionManager` funciona sin empaquetar | Comprobado que responde; con música sonando, por verificar | Módulo multimedia |
+| `UserNotificationListener` exige identidad de paquete | [Documentado](https://learn.microsoft.com/windows/apps/design/shell/tiles-and-notifications/notification-listener) | Las notificaciones las muestra Windows |
+| `ms-actioncenter:` está registrado | Comprobado en el registro; abrirlo, por verificar | Lo abre la fecha de la barra |
+
 ## Compositor
 
 DWM no se puede reemplazar. Rheo anima libremente **sus** superficies; una ventana ajena solo se «anima» con muchos cambios de posición, que cada aplicación debe repintar. Por eso las animaciones de ventanas serán opcionales ([ADR 0007](adr/0007-conservar-dwm.md)).

@@ -7,6 +7,8 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y [versio
 ### Añadido
 
 - **Rheo Bar**, apagada de forma predeterminada: una barra en cada monitor con la aplicación en uso, los workspaces, botones de tiling, atajos y layout, batería, fecha y hora. Se usa con ratón, teclado o lector de pantalla.
+- La barra muestra también volumen, red, Bluetooth, lo que suena y, si se pide, el rendimiento. Cada uno abre un panel con sus opciones, y hay paneles para Rheo, la ventana en uso, los layouts y cada workspace. La fecha abre las notificaciones de Windows.
+- `[bar] modules` elige qué se ve y en qué orden, y cada workspace puede tener un símbolo (`icon`).
 - `rheoctl bar on|off|focus`, el atajo SUPER+Shift+B y la sección `[bar]` de la configuración.
 - **Rheo Launch**: SUPER+Espacio o `rheoctl launcher` abren un buscador de aplicaciones instaladas, también las de la Store, y de acciones de Rheo en español e inglés. Tolera acentos, iniciales y erratas, y ofrece primero lo más usado. Se abre en la pantalla donde está el ratón.
 - El lanzador también encuentra archivos y carpetas del usuario y páginas de Configuración de Windows, calcula, ejecuta órdenes que empiezan por `>` y muestra los iconos. La sección `[launcher]` permite apagar el historial y la búsqueda de archivos.

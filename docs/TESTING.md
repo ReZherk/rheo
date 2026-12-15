@@ -40,6 +40,11 @@ Repetir antes de publicar una versión; anotar el resultado en [PROJECT_STATUS.m
 - [ ] Desde el lanzador: abrir un archivo, una página de Configuración y `> notepad`; copiar el resultado de `2+2` y pegarlo.
 - [ ] Lanzador con Narrador, con tildes y `ñ`, y con un método de entrada.
 - [ ] Barra con Narrador: lee cada botón y avisa al mover el foco.
+- [ ] Panel de sonido: arrastrar el deslizador, rueda sobre el altavoz, silenciar, y cambiar de auriculares a altavoces con el panel abierto.
+- [ ] Panel de Bluetooth: apagar y encender; que aparezca un dispositivo al conectarlo.
+- [ ] Multimedia con Spotify y con el navegador: título, pausar, anterior y siguiente.
+- [ ] Red con Wi-Fi, con cable y sin conexión.
+- [ ] La fecha abre las notificaciones de Windows.
 - [ ] Barra en contraste alto, en modo claro y con el tamaño de texto al 200 %.
 - [ ] Reiniciar Explorer con la barra a la vista: vuelve a reservar su espacio.
 - [ ] Atajos con un teclado físico: cada uno de `rheoctl keys`, y escribir `@`, `#` y `€` con AltGr.

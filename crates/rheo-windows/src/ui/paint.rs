@@ -3,16 +3,16 @@ use std::io;
 use std::mem::size_of;
 use std::ptr::null_mut;
 
-use rheo_render::{Color, Element, Image, Scene};
+use rheo_render::{Color, Element, Image, Role, Scene};
 use windows::Win32::Foundation::RECT;
 use windows::Win32::Graphics::Direct2D::Common::{
     D2D_RECT_F, D2D_SIZE_U, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COLOR_F, D2D1_PIXEL_FORMAT,
 };
 use windows::Win32::Graphics::Direct2D::{
     D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, D2D1_BITMAP_PROPERTIES, D2D1_DRAW_TEXT_OPTIONS_CLIP,
-    D2D1_FACTORY_TYPE_SINGLE_THREADED, D2D1_RENDER_TARGET_PROPERTIES,
-    D2D1_RENDER_TARGET_TYPE_SOFTWARE, D2D1_ROUNDED_RECT, D2D1CreateFactory, ID2D1DCRenderTarget,
-    ID2D1Factory, ID2D1SolidColorBrush,
+    D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT, D2D1_FACTORY_TYPE_SINGLE_THREADED,
+    D2D1_RENDER_TARGET_PROPERTIES, D2D1_RENDER_TARGET_TYPE_SOFTWARE, D2D1_ROUNDED_RECT,
+    D2D1CreateFactory, ID2D1DCRenderTarget, ID2D1Factory, ID2D1SolidColorBrush,
 };
 use windows::Win32::Graphics::DirectWrite::{
     DWRITE_FACTORY_TYPE_SHARED, DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL,
@@ -141,6 +141,10 @@ impl Painter {
     }
 
     fn element(&self, element: &Element, brush: &ID2D1SolidColorBrush) {
+        if let Role::Slider(amount) = element.role {
+            self.slider(element, amount, brush);
+            return;
+        }
         let area = element.area;
         let (right, bottom) = (area.right(), area.bottom());
         let shape = |inset: f32| D2D1_ROUNDED_RECT {
@@ -168,7 +172,8 @@ impl Painter {
                     format,
                     &place,
                     brush,
-                    D2D1_DRAW_TEXT_OPTIONS_CLIP,
+                    // With the colors of emoji.
+                    D2D1_DRAW_TEXT_OPTIONS_CLIP | D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT,
                     DWRITE_MEASURING_MODE_NATURAL,
                 );
             }
@@ -210,6 +215,56 @@ impl Painter {
 }
 
 impl Painter {
+    /// Draws a line, the part up to `amount` in another color, and a knob.
+    fn slider(&self, element: &Element, amount: u8, brush: &ID2D1SolidColorBrush) {
+        const LINE: f32 = 4.0;
+        const KNOB: f32 = 8.0;
+        let area = element.area;
+        let (start, end) = element.slider_line();
+        let middle = (area.top + area.bottom()) / 2.0;
+        let place = start + (end - start) * f32::from(amount.min(100)) / 100.0;
+        let rounded = |left, top, right, bottom, radius| D2D1_ROUNDED_RECT {
+            rect: D2D_RECT_F {
+                left,
+                top,
+                right,
+                bottom,
+            },
+            radiusX: radius,
+            radiusY: radius,
+        };
+        let line = |left, right| {
+            let half = LINE / 2.0;
+            rounded(left, middle - half, right, middle + half, half)
+        };
+        let knob = rounded(
+            place - KNOB,
+            middle - KNOB,
+            place + KNOB,
+            middle + KNOB,
+            KNOB,
+        );
+        // SAFETY: COM calls with live arguments, while `draw` is drawing.
+        unsafe {
+            brush.SetColor(&color(element.fill.unwrap_or(element.ink)));
+            self.target.FillRoundedRectangle(&line(start, end), brush);
+            brush.SetColor(&color(element.ink));
+            self.target.FillRoundedRectangle(&line(start, place), brush);
+            self.target.FillRoundedRectangle(&knob, brush);
+            if let Some(border) = element.border {
+                brush.SetColor(&color(border));
+                let outline = rounded(
+                    area.left + 0.75,
+                    area.top + 0.75,
+                    area.right() - 0.75,
+                    area.bottom() - 0.75,
+                    RADIUS,
+                );
+                self.target.DrawRoundedRectangle(&outline, brush, 1.5, None);
+            }
+        }
+    }
+
     /// Draws a picture from `left`, around the height `middle`.
     fn image(&self, image: &Image, left: f32, middle: f32) -> Result<()> {
         let bytes = image.size as usize * 4;

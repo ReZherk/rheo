@@ -32,10 +32,11 @@ ignore_classes = []   # exact match
 # '\\.\DISPLAY2' = "columns"
 
 # There are nine workspaces and none needs to be described here. Everything is
-# optional: a name, a layout, the monitor where it opens, and the applications
+# optional: a name, a symbol, a layout, the monitor where it opens, and the applications
 # whose windows open in it.
 # [workspaces.2]
 # name = "Web"
+# icon = "🌐"
 # layout = "monocle"
 # monitor = '\\.\DISPLAY2'
 # apps = ["firefox.exe"]
@@ -44,6 +45,19 @@ ignore_classes = []   # exact match
 # Show the bar at the top of every monitor as soon as Rheo starts.
 # `rheoctl bar on|off` changes it until the next start.
 enabled = false
+# What the right side shows, in order; leave out what you do not want. There is
+# also "performance", which measures the processor and the memory every 3 s.
+modules = [
+  "media",
+  "layout",
+  "tiling",
+  "shortcuts",
+  "network",
+  "bluetooth",
+  "volume",
+  "battery",
+  "clock",
+]
 
 [launcher]
 # Offer first what you choose most. The count stays on this computer, in

@@ -12,7 +12,7 @@ use common::windows::{TestWindow, setup, take_focus, tiling, wait};
 use common::{Engine, Home, press};
 use rheo_core::{Monitor, Platform, WindowId, WindowSnapshot};
 use rheo_ipc::{Request, Response, Workspace};
-use rheo_windows::{Desktop, Process, STRIP_CLASS};
+use rheo_windows::{Desktop, PANEL_CLASS, Process, STRIP_CLASS};
 
 const END: &str = "35";
 const RIGHT: &str = "39";
@@ -63,7 +63,14 @@ fn main_bar() -> WindowId {
     all.find(|bar| bar.monitor == primary.id).unwrap().id
 }
 
-/// Does something to a bar. Returns what the helper printed.
+/// The open panel, if there is one.
+fn panel() -> Option<WindowId> {
+    let mut all = Desktop.windows().into_iter();
+    all.find(|window| window.class == PANEL_CLASS)
+        .map(|window| window.id)
+}
+
+/// Does something to a bar or to a panel. Returns what the helper printed.
 fn reader(window: WindowId, arguments: &[&str]) -> String {
     let engine = Path::new(env!("CARGO_BIN_EXE_rheo"));
     let program = engine.with_file_name("examples").join("reader.exe");
@@ -168,7 +175,22 @@ fn the_mouse_and_screen_readers_can_use_it() {
     // Now there is a button to change the layout.
     wait("the new button", || list().contains("button|Layout "));
     reader(window, &["click", "Layout"]);
-    wait("the next layout", || current(&engine).layout != "columns");
+    wait("the panel", || panel().is_some());
+    let open = panel().unwrap();
+    let layouts = reader(open, &["list"]);
+    assert_eq!(buttons(&layouts), 7, "{layouts}");
+    assert!(layouts.contains("button|columns: "), "{layouts}");
+    reader(open, &["click", "grid"]);
+    wait("the layout", || current(&engine).layout == "grid");
+    wait("the panel to close", || panel().is_none());
+
+    // The other button of the mouse opens a menu, and the same one closes it.
+    reader(window, &["menu", "Workspace 8"]);
+    wait("the menu", || panel().is_some());
+    let list = reader(panel().unwrap(), &["list"]);
+    assert!(list.starts_with("text|Workspace 8|"), "{list}");
+    reader(window, &["menu", "Workspace 8"]);
+    wait("no menu", || panel().is_none());
     engine.stop();
     wait_for_no_bars();
 }
@@ -216,16 +238,19 @@ fn the_keyboard_reaches_every_button_and_returns() {
     };
     // Nobody is as fast as to change window and go to the bar before it knows.
     wait("the bar to know who has the focus", || {
-        reader(bar, &["list"]).starts_with("text|test_window|")
+        reader(bar, &["list"]).contains("button|test_window. ")
     });
     assert!(press("f24"));
     wait("the bar to have the focus", || {
-        Desktop.foreground() == Some(bar) && focused().contains("Workspace 1,")
+        Desktop.foreground() == Some(bar) && focused().contains("Rheo")
     });
-    reader(bar, &["keys", RIGHT]);
-    wait("the next button", || focused().contains("Workspace 2,"));
+    // First the menu of Rheo and the one of the window in use.
+    reader(bar, &["keys", RIGHT, RIGHT, RIGHT]);
+    wait("the third button", || focused().contains("Workspace 2,"));
     reader(bar, &["keys", END]);
-    wait("the last button", || !focused().contains("Workspace"));
+    wait("the last button", || {
+        !focused().is_empty() && !focused().contains("Rheo") && !focused().contains("Workspace")
+    });
     reader(bar, &["keys", ESCAPE]);
     wait("the focus to return", || {
         Desktop.foreground() == Some(window.id)
@@ -233,10 +258,26 @@ fn the_keyboard_reaches_every_button_and_returns() {
     assert_eq!(focused(), "");
 
     assert!(press("f24"));
-    wait("the bar again", || focused().contains("Workspace 1,"));
+    wait("the bar again", || focused().contains("Rheo"));
+    // A panel takes the keyboard, and returns it to the window.
+    reader(bar, &["keys", RIGHT, ENTER]);
+    wait("the panel of the window", || {
+        panel().is_some_and(|panel| Desktop.foreground() == Some(panel))
+    });
+    let list = reader(panel().unwrap(), &["list"]);
+    assert!(
+        list.lines()
+            .any(|line| line.starts_with("button|") && line.ends_with("|true"))
+    );
+    reader(panel().unwrap(), &["keys", ESCAPE]);
+    wait("the focus to return again", || {
+        panel().is_none() && Desktop.foreground() == Some(window.id)
+    });
+    assert!(press("f24"));
+    wait("the bar once more", || focused().contains("Rheo"));
     reader(bar, &["keys", END, RIGHT, RIGHT, RIGHT, RIGHT, RIGHT]);
-    reader(bar, &["keys", RIGHT, RIGHT, RIGHT]);
-    wait("eight steps", || focused().contains("Workspace 8,"));
+    reader(bar, &["keys", RIGHT, RIGHT, RIGHT, RIGHT, RIGHT]);
+    wait("ten steps", || focused().contains("Workspace 8,"));
     reader(bar, &["keys", ENTER]);
     wait("workspace 8", || current(&engine).number == 8);
     engine.stop();

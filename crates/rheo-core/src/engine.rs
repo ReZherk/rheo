@@ -468,6 +468,7 @@ impl<P: Platform> Engine<P> {
             .map(|(index, space)| WorkspaceInfo {
                 number: number(index),
                 name: space.preset.name.clone(),
+                icon: space.preset.icon.clone(),
                 monitor: space.monitor.clone(),
                 visible: self.is_shown(index),
                 current: index == current,

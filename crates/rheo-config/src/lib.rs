@@ -10,6 +10,7 @@ mod workspaces;
 use std::collections::BTreeMap;
 use std::fmt;
 
+use rheo_ipc::BarModule;
 use rheo_layout::Layout;
 use serde::Deserialize;
 
@@ -136,11 +137,33 @@ impl Tiling {
 }
 
 /// `[bar]` section.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Bar {
     /// Show the bar as soon as Rheo starts.
     pub enabled: bool,
+    /// What to show on the right side, in order.
+    pub modules: Vec<BarModule>,
+}
+
+impl Default for Bar {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            // Performance is left out: it has to be measured all the time.
+            modules: vec![
+                BarModule::Media,
+                BarModule::Layout,
+                BarModule::Tiling,
+                BarModule::Shortcuts,
+                BarModule::Network,
+                BarModule::Bluetooth,
+                BarModule::Volume,
+                BarModule::Battery,
+                BarModule::Clock,
+            ],
+        }
+    }
 }
 
 /// `[launcher]` section.
@@ -240,6 +263,12 @@ impl Config {
                         "{key} expects file names such as \"app.exe\", not paths: {value}"
                     ));
                 }
+            }
+        }
+        let modules = &self.bar.modules;
+        for (index, module) in modules.iter().enumerate() {
+            if modules[..index].contains(module) {
+                return invalid(format!("bar.modules contains {module:?} twice"));
             }
         }
         let Tiling {
@@ -362,5 +391,24 @@ mod tests {
         let text = "[tiling.monitors]\n'\\\\.\\DISPLAY2' = \"rows\"";
         let layouts = Config::parse(text).unwrap().tiling.layouts();
         assert_eq!(layouts.get(r"\\.\DISPLAY2"), Some(&Layout::Rows));
+    }
+
+    #[test]
+    fn the_bar_shows_known_modules_once() {
+        let modules = |list: &str| Config::parse(&format!("[bar]\nmodules = [{list}]"));
+        let config = modules(r#""clock", "volume""#).unwrap();
+        assert_eq!(config.bar.modules, [BarModule::Clock, BarModule::Volume]);
+        assert!(modules("").unwrap().bar.modules.is_empty());
+        assert!(modules(r#""weather""#).is_err());
+        let twice = modules(r#""clock", "clock""#).unwrap_err();
+        assert!(twice.to_string().contains("twice"), "{twice}");
+    }
+
+    #[test]
+    fn a_workspace_has_one_symbol() {
+        let icon = |icon: &str| Config::parse(&format!("[workspaces.1]\nicon = \"{icon}\""));
+        assert_eq!(icon("🌐").unwrap().workspaces["1"].icon, "🌐");
+        assert!(icon("👩‍💻").is_ok());
+        assert!(icon("too many of them").is_err());
     }
 }
