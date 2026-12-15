@@ -38,7 +38,6 @@ Aún no hay interfaz gráfica. De los workspaces de la especificación faltan el
 ## Problemas conocidos
 
 - Maximizar, mover por programa o salir de pantalla completa no actualiza el estado hasta el siguiente aviso; `rheoctl windows` sí es exacto.
-- Si los tamaños mínimos de todas las ventanas no caben en el monitor, se solapan.
 - Los layouts y tamaños elegidos con la CLI o el ratón se pierden al parar el motor.
 - Un motor bloqueado, no caído, hay que terminarlo a mano; `rheoctl recover` muestra antes las ventanas ocultas.
 - Las paletas de herramientas que Rheo ignora siguen a la vista al ocultar su ventana principal.
@@ -49,7 +48,7 @@ Aún no hay interfaz gráfica. De los workspaces de la especificación faltan el
 
 Realizadas el 2026-12-15 en Windows 11 Home 26200, dos monitores al 100 %:
 
-- `scripts/check.ps1` completo: formato, Clippy sin avisos, 155 pruebas (más 8 bajo demanda, que toman el foco o pulsan la tecla Windows), documentación y dependencias.
+- `scripts/check.ps1` completo: formato, Clippy sin avisos, 159 pruebas (más 8 bajo demanda, que toman el foco o pulsan la tecla Windows), documentación y dependencias.
 - Tiling con ventanas reales de otro proceso: activar, pausar, parar, **matar el motor**, aplicación colgada, abrir, cerrar, minimizar, maximizar, mover, flotar, foco, tamaño mínimo, arrastrar, pantalla completa y ventanas con más privilegios. Sin fallos en 30 repeticiones del conjunto y 300 de la prueba que fallaba a veces, tras corregir dos carreras que dejaban ventanas con un tamaño equivocado.
 - Workspaces con ventanas reales de otro proceso: cambiar, enviar, pausar, parar, **matar el motor y su árbol de procesos**, arrancar otro en el acto, falta del vigilante, aplicación colgada, ventana fuera de los monitores, minimizada, maximizada y con más privilegios, y envío entre los dos monitores. Las pruebas del motor, 40 repeticiones sin fallos.
 - Atajos con pulsaciones simuladas: solo se oculta lo configurado, Inicio no se abre, el foco cambia con el equipo en uso, y pausar, parar o matar el motor devuelve el teclado.
@@ -59,7 +58,7 @@ Realizadas el 2026-12-15 en Windows 11 Home 26200, dos monitores al 100 %:
 
 Pendientes:
 
-- **Tiling con aplicaciones reales:** no se ha activado sobre el escritorio del usuario.
+- **Tiling con más aplicaciones reales:** el usuario lo activó con Edge, ChatGPT, dos Exploradores y Orca. Apareció un solape porque no cabían en una columna; corregido, pendiente de que lo repita.
 - Ventanas elevadas reales y juegos reales: solo se han probado equivalentes simulados.
 - **Atajos con un teclado físico**, incluidos AltGr, Win+L y una ventana elevada enfocada.
 - Que el hook se recupere tras retirarlo Windows: la reinstalación periódica no se ha visto actuar en un caso real.

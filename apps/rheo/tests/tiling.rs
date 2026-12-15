@@ -223,6 +223,37 @@ fn a_window_with_a_large_minimum_does_not_overlap_its_neighbour() {
     b.wait_for_original();
 }
 
+/// Side by side they do not fit, and they refuse to shrink.
+#[test]
+fn windows_that_do_not_fit_in_a_line_never_cover_part_of_another() {
+    let (_guard, home) = setup("");
+    let area = column(0, 1);
+    let (width, height) = (area.width * 2 / 5, area.height / 3);
+    let size = [width.to_string(), height.to_string()];
+    let open = || TestWindow::open_with(&[&size[0], &size[1]]);
+    let windows = [open(), open(), open(), open()];
+    let engine = home.start();
+    tiling(&engine, true);
+    wait("two lines of two", || {
+        let mut frames: Vec<_> = windows
+            .iter()
+            .map(|window| window.frame())
+            .map(|frame| (frame.x, frame.y, frame.width, frame.height))
+            .collect();
+        frames.sort_unstable();
+        let (x, y, w, h) = (area.x, area.y, area.width / 2, area.height / 2);
+        frames
+            == [
+                (x, y, w, h),
+                (x, y + h, w, h),
+                (x + w, y, w, h),
+                (x + w, y + h, w, h),
+            ]
+    });
+    engine.stop();
+    windows.iter().for_each(TestWindow::wait_for_original);
+}
+
 #[test]
 fn dragging_resizes_and_swaps() {
     let (_guard, home) = setup("");

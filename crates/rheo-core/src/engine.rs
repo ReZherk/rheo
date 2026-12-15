@@ -1035,20 +1035,19 @@ impl<P: Platform> Engine<P> {
         (i64::from(self.tiling.gap) * i64::from(monitor.dpi) / 96) as i32
     }
 
-    /// In monocle every window has the same frame, so directions follow the
-    /// order instead. Returns an index into `tiles`.
+    /// Windows that share one place, as in monocle or when they do not all fit,
+    /// have the same frame, so directions follow the order instead. Returns an
+    /// index into `tiles`.
     fn beside_in_stack(&self, direction: Direction) -> Option<usize> {
-        let monitor = self
-            .tiles
-            .iter()
-            .find(|tile| Some(tile.id) == self.focused)?
-            .space;
-        let monitor = self.monitor_showing(monitor)?;
-        let layout = self.layout_of(monitor);
-        if !self.is_tiling() || layout != Layout::Monocle {
+        if !self.is_tiling() {
             return None;
         }
-        let stack = self.members(monitor.id);
+        let arrangement = self.arrangement();
+        let (_, place) = arrangement
+            .iter()
+            .find(|(tile, _)| Some(tile.id) == self.focused)?;
+        let here = arrangement.iter().filter(|(_, frame)| frame == place);
+        let stack: Vec<Tile> = here.map(|(tile, _)| *tile).collect();
         let current = stack
             .iter()
             .position(|tile| Some(tile.id) == self.focused)?;
@@ -1568,6 +1567,25 @@ mod tests {
         focus(&fake, &mut engine, 2);
         assert_eq!(engine.focus_target(Direction::Left), Some(WindowId(1)));
         assert_eq!(engine.focus_target(Direction::Right), Some(WindowId(3)));
+    }
+
+    #[test]
+    fn arrows_visit_every_window_that_shares_a_place() {
+        let (fake, mut engine) = tiled(Layout::Columns, &[(1, 1), (2, 1), (3, 1), (4, 2)]);
+        for id in [1, 2, 3] {
+            let mut desktop = fake.0.borrow_mut();
+            desktop.min_sizes.insert(WindowId(id), (400, 400));
+        }
+        assert_eq!(
+            settle(&fake, &mut engine),
+            [(1, 0, 500), (2, 500, 500), (3, 500, 500), (4, 1000, 1000)]
+        );
+        for next in [2, 3, 4] {
+            assert_eq!(engine.focus_target(Direction::Right), Some(WindowId(next)));
+            focus(&fake, &mut engine, next);
+        }
+        focus(&fake, &mut engine, 3);
+        assert_eq!(engine.focus_target(Direction::Left), Some(WindowId(2)));
     }
 
     #[test]

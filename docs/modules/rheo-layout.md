@@ -40,11 +40,11 @@ Funciones puras.
 
 ## Errores
 
-No falla: si no cabe la separación, se elimina; si no cabe un píxel por ventana, devuelve una lista vacía. Si los mínimos no caben, se reparte la falta en proporción a ellos.
+No falla: si no cabe la separación, se elimina; si no cabe un píxel por ventana, devuelve una lista vacía. Si los mínimos no caben en una línea, se usan varias; si tampoco, las últimas ventanas comparten un hueco. Solo si no cabe ni una ventana se reparte la falta en proporción.
 
 ## Restricciones
 
-Los rectángulos nunca salen del área ni, salvo en `monocle`, se solapan. Los nombres de los layouts son un contrato con la configuración y la CLI.
+Los rectángulos nunca salen del área, y dos de ellos están separados o son idénticos: nunca se tapan a medias. Los nombres de los layouts son un contrato con la configuración y la CLI.
 
 ## Pruebas
 
@@ -52,7 +52,7 @@ Por propiedades: miles de combinaciones de área, cantidad, separación, pesos y
 
 ## Rendimiento
 
-Con 100 ventanas, entre 0,2 y 7 µs por cálculo; 110 µs en `bsp`, que suma los mínimos de las ventanas restantes en cada corte (`examples/bench.rs`). Cambiar un tamaño repite el cálculo varias decenas de veces.
+Con 100 ventanas, menos de 13 µs por cálculo, o 57 µs en `bsp`, que suma los mínimos de las ventanas restantes en cada corte. Si no caben, hasta 0,2 ms, porque prueba varios repartos (`examples/bench.rs`). Cambiar un tamaño repite el cálculo varias decenas de veces.
 
 ## Seguridad
 

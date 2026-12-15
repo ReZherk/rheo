@@ -27,4 +27,5 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y [versio
 
 ### Corregido
 
+- Las ventanas se tapaban entre sí cuando sus tamaños mínimos no cabían en una columna: ahora se reparten en varias o comparten un hueco.
 - Una ventana podía quedar con un tamaño equivocado si Rheo la medía mientras aún se movía.

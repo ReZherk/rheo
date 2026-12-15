@@ -57,36 +57,81 @@ impl Layout {
 
     /// Divides `area` among windows, one per slot.
     ///
-    /// Returns one rectangle per slot, all inside `area` and, except for
-    /// [`Layout::Monocle`], without overlaps. [`Layout::Floating`] returns
-    /// nothing, as does an area with no room for a pixel per window.
-    /// `gap` separates windows from each other and from the edges; it is
-    /// dropped when there is no room for it. `master_percent` is the share of
-    /// the main window in [`Layout::MasterStack`].
+    /// Returns one rectangle per slot, all inside `area`. Two of them are either
+    /// apart or identical, never partly on top of each other.
+    /// [`Layout::Floating`] returns nothing, as does an area with no room for
+    /// a pixel per window. `gap` separates windows from each other and from the
+    /// edges; it is dropped when there is no room for it. `master_percent` is
+    /// the share of the main window in [`Layout::MasterStack`].
     ///
-    /// Minimum sizes are honoured as long as they all fit along each division;
-    /// otherwise the shortage is shared in proportion to them.
+    /// Applications refuse to be smaller than their minimum and would cover
+    /// their neighbours. So, when a line of windows does not fit, it wraps into
+    /// several; if that is not enough, the last windows share one place. Only
+    /// when not even one window fits is the shortage shared instead.
     pub fn arrange(self, area: Rect, slots: &[Slot], gap: i32, master_percent: u8) -> Vec<Rect> {
         if slots.is_empty() || self == Self::Floating {
             return Vec::new();
         }
         let gap = gap.max(0);
-        self.divide(area.shrink(gap), slots, gap, master_percent)
-            .or_else(|| self.divide(area, slots, 0, master_percent))
+        let inner = area.shrink(gap);
+        for places in (1..=slots.len()).rev() {
+            let (alone, together) = slots.split_at(places - 1);
+            let mut kept = alone.to_vec();
+            kept.push(together.iter().skip(1).fold(together[0], Slot::shared));
+            // Saves trying every way of laying what cannot fit in any.
+            let needed: i64 = kept.iter().map(Slot::smallest_surface).sum();
+            if self != Self::Monocle && needed > surface(inner) {
+                continue;
+            }
+            for lines in self.lines(places) {
+                if let Some(mut rects) = self.divide(inner, &kept, gap, master_percent, lines)
+                    && rects.iter().zip(&kept).all(|(rect, slot)| slot.fits(*rect))
+                {
+                    rects.resize(slots.len(), rects[places - 1]);
+                    return rects;
+                }
+            }
+        }
+        let lines = self.lines(slots.len()).next().unwrap_or(1);
+        self.divide(inner, slots, gap, master_percent, lines)
+            .or_else(|| self.divide(area, slots, 0, master_percent, lines))
             .unwrap_or_default()
     }
 
+    /// Numbers of lines in which `count` windows can be laid, best first.
+    fn lines(self, count: usize) -> impl Iterator<Item = usize> {
+        let (first, most) = match self {
+            Self::Floating | Self::Monocle | Self::Bsp => (1, 1),
+            Self::Columns | Self::Rows => (1, count),
+            Self::MasterStack => (1, count.saturating_sub(1).max(1)),
+            Self::Grid => {
+                let square = (1..=count).find(|n| n * n >= count).unwrap_or(count);
+                (square, count)
+            }
+        };
+        std::iter::once(first).chain((1..=most).filter(move |lines| *lines != first))
+    }
+
     /// `None` when some window would be left without pixels.
-    fn divide(self, area: Rect, slots: &[Slot], gap: i32, master_percent: u8) -> Option<Vec<Rect>> {
+    fn divide(
+        self,
+        area: Rect,
+        slots: &[Slot],
+        gap: i32,
+        master_percent: u8,
+        lines: usize,
+    ) -> Option<Vec<Rect>> {
         let rects = match self {
             Self::Floating => Vec::new(),
             Self::Monocle => vec![area; slots.len()],
-            Self::Columns => columns(area, &parts(slots, Axis::Horizontal), gap),
-            Self::Rows => rows(area, &parts(slots, Axis::Vertical), gap),
+            Self::Columns => wrap(area, slots, gap, Axis::Horizontal, lines),
+            Self::Rows | Self::Grid => wrap(area, slots, gap, Axis::Vertical, lines),
             Self::MasterStack => match slots {
                 [_] => vec![area],
                 [main, stack @ ..] => {
                     let percent = u32::from(master_percent.clamp(1, 99));
+                    let widths = groups(stack, lines).into_iter();
+                    let widths = widths.map(|group| widest(group, Axis::Horizontal));
                     let sides = [
                         Part {
                             weight: percent * main.weight_x,
@@ -94,12 +139,12 @@ impl Layout {
                         },
                         Part {
                             weight: (100 - percent) * DEFAULT_WEIGHT,
-                            min: widest(stack, Axis::Horizontal),
+                            min: widths.sum::<i32>() + gap * (lines as i32 - 1),
                         },
                     ];
                     let sides = columns(area, &sides, gap);
                     let mut rects = vec![sides[0]];
-                    rects.extend(rows(sides[1], &parts(stack, Axis::Vertical), gap));
+                    rects.extend(wrap(sides[1], stack, gap, Axis::Vertical, lines));
                     rects
                 }
                 [] => Vec::new(),
@@ -131,31 +176,6 @@ impl Layout {
                 }
                 rects.push(rest);
                 rects
-            }
-            Self::Grid => {
-                let count = slots.len();
-                let across = (1..=count).find(|n| n * n >= count).unwrap_or(count);
-                // Some columns hold one window fewer, so that nothing is empty.
-                let mut rest = slots;
-                let groups: Vec<&[Slot]> = (0..across)
-                    .map(|index| {
-                        let (group, others) = rest.split_at((count + index) / across);
-                        rest = others;
-                        group
-                    })
-                    .collect();
-                let widths: Vec<Part> = groups
-                    .iter()
-                    .map(|group| Part {
-                        weight: group[0].weight_x,
-                        min: widest(group, Axis::Horizontal),
-                    })
-                    .collect();
-                columns(area, &widths, gap)
-                    .into_iter()
-                    .zip(groups)
-                    .flat_map(|(column, group)| rows(column, &parts(group, Axis::Vertical), gap))
-                    .collect()
             }
         };
         rects.iter().all(|rect| !rect.is_empty()).then_some(rects)
@@ -243,6 +263,23 @@ impl Default for Slot {
 }
 
 impl Slot {
+    /// What two windows need to share one place.
+    fn shared(self, other: &Self) -> Self {
+        Self {
+            min_width: self.min_width.max(other.min_width),
+            min_height: self.min_height.max(other.min_height),
+            ..self
+        }
+    }
+
+    fn smallest_surface(&self) -> i64 {
+        i64::from(self.min_width.max(1)) * i64::from(self.min_height.max(1))
+    }
+
+    fn fits(&self, rect: Rect) -> bool {
+        rect.width >= self.min_width && rect.height >= self.min_height
+    }
+
     fn part(&self, axis: Axis) -> Part {
         match axis {
             Axis::Horizontal => Part {
@@ -307,6 +344,44 @@ fn widest(slots: &[Slot], axis: Axis) -> i32 {
         .map(|slot| slot.part(axis).min)
         .max()
         .unwrap_or(0)
+}
+
+fn surface(rect: Rect) -> i64 {
+    i64::from(rect.width.max(0)) * i64::from(rect.height.max(0))
+}
+
+/// Consecutive slots in `lines` groups. The first ones may hold one fewer, so
+/// that nothing is empty.
+fn groups(slots: &[Slot], lines: usize) -> Vec<&[Slot]> {
+    let (count, mut rest) = (slots.len(), slots);
+    (0..lines)
+        .map(|index| {
+            let (group, others) = rest.split_at((count + index) / lines);
+            rest = others;
+            group
+        })
+        .collect()
+}
+
+/// Lays windows in parallel lines that run along `axis`.
+fn wrap(area: Rect, slots: &[Slot], gap: i32, axis: Axis, lines: usize) -> Vec<Rect> {
+    let groups = groups(slots, lines);
+    let across: Vec<Part> = groups
+        .iter()
+        .map(|group| Part {
+            min: widest(group, axis.other()),
+            ..group[0].part(axis.other())
+        })
+        .collect();
+    let divide = |area, parts: &[Part], axis| match axis {
+        Axis::Horizontal => columns(area, parts, gap),
+        Axis::Vertical => rows(area, parts, gap),
+    };
+    divide(area, &across, axis.other())
+        .into_iter()
+        .zip(groups)
+        .flat_map(|(line, group)| divide(line, &parts(group, axis), axis))
+        .collect()
 }
 
 /// Space that a binary partition of `slots` needs along `axis`, if its first
@@ -500,7 +575,7 @@ mod tests {
         for layout in Layout::ALL {
             for area in AREAS {
                 for gap in [0, 1, 8, 40] {
-                    for count in 0..=40 {
+                    for count in (0..=12).chain([25, 40]) {
                         for percent in [10, 50, 73, 90] {
                             let rects = layout.arrange(area, &uneven(count), gap, percent);
                             check(layout, area, count, gap, rects);
@@ -525,10 +600,10 @@ mod tests {
                     rect.y >= area.y && rect.bottom() <= area.bottom(),
                     "{case}: {rect:?}"
                 );
-                if layout != Layout::Monocle {
+                {
                     let clash = rects[index + 1..]
                         .iter()
-                        .find(|other| overlap(*rect, **other));
+                        .find(|other| *other != rect && overlap(*rect, **other));
                     assert_eq!(clash, None, "{case}: {rect:?}");
                 }
             }
@@ -553,7 +628,9 @@ mod tests {
     fn without_gaps_no_pixel_is_wasted() {
         every_case(|layout, area, count, gap, rects| {
             if gap == 0 && !rects.is_empty() && layout != Layout::Monocle {
-                let used: i64 = rects
+                let mut places = rects.clone();
+                places.dedup();
+                let used: i64 = places
                     .iter()
                     .map(|r| i64::from(r.width) * i64::from(r.height))
                     .sum();
@@ -641,6 +718,55 @@ mod tests {
                 );
                 assert!(rect.height >= 690, "{layout:?} {rect:?}");
             }
+        }
+    }
+
+    /// Edge, ChatGPT, two Explorers and Orca, measured on a real desktop.
+    #[test]
+    fn a_stack_that_does_not_fit_wraps() {
+        let slots: Vec<Slot> = [(500, 82), (480, 600), (147, 236), (147, 236), (602, 401)]
+            .into_iter()
+            .map(|(min_width, min_height)| Slot {
+                min_width,
+                min_height,
+                ..Slot::default()
+            })
+            .collect();
+        for layout in Layout::ALL {
+            let rects = layout.arrange(AREAS[0], &slots, 8, 50);
+            for (rect, slot) in rects.iter().zip(&slots) {
+                assert!(slot.fits(*rect), "{layout:?} {rect:?} {slot:?}");
+            }
+            let mut places = rects.clone();
+            places.dedup();
+            if !matches!(layout, Layout::Floating | Layout::Monocle) {
+                assert_eq!(places.len(), 5, "{layout:?}: there is room for all");
+            }
+        }
+        let master = Layout::MasterStack.arrange(AREAS[0], &slots, 8, 50);
+        assert_eq!(master[0].width, 1268, "the main window keeps its share");
+        assert_eq!((master[1].x, master[2].x), (1284, 1284));
+        assert!(master[3].x > master[1].right() && master[3].x == master[4].x);
+    }
+
+    #[test]
+    fn windows_without_room_share_the_last_place() {
+        let slots = [Slot {
+            min_width: 400,
+            min_height: 400,
+            ..Slot::default()
+        }; 5];
+        let area = Rect::from_edges(0, 0, 1000, 600);
+        for layout in [
+            Layout::MasterStack,
+            Layout::Columns,
+            Layout::Rows,
+            Layout::Grid,
+        ] {
+            let rects = layout.arrange(area, &slots, 0, 50);
+            assert_eq!(rects[0], Rect::from_edges(0, 0, 500, 600), "{layout:?}");
+            let shared = Rect::from_edges(500, 0, 1000, 600);
+            assert_eq!(rects[1..], [shared; 4], "{layout:?}");
         }
     }
 

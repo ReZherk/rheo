@@ -51,7 +51,9 @@ Rheo anota dónde estaba cada ventana antes de moverla. Si el motor se cierra de
 
 Cada monitor puede tener su layout fijo en la sección `[tiling.monitors]`; `rheoctl monitors` muestra los nombres.
 
-Limitaciones actuales: si los tamaños mínimos de todas las ventanas no caben en el monitor, se solapan, y las ventanas de programas ejecutados como administrador quedan fuera del mosaico.
+Cada programa tiene un tamaño mínimo. Si las ventanas no caben en una columna, Rheo usa varias; si tampoco, las últimas comparten un hueco, una encima de otra, y las flechas pasan de una a otra.
+
+Limitación actual: las ventanas de programas ejecutados como administrador quedan fuera del mosaico.
 
 ## Workspaces
 
