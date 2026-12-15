@@ -41,6 +41,9 @@ pub(crate) struct Tile {
     pub(crate) space: usize,
     /// Windows did not let Rheo hide it.
     pub(crate) stuck: bool,
+    /// The user put it in the main side of the master-stack layout. If nobody is
+    /// there, the first window is.
+    pub(crate) main: bool,
     /// The user took the window out of the layout.
     pub(crate) floating: bool,
     /// Windows did not let Rheo move it.

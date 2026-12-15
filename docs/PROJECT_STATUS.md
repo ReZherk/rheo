@@ -14,7 +14,7 @@ Actualizado: 2026-12-15. Se actualiza en cada cambio relevante.
 - **Workspaces:** nueve, en varios monitores, con o sin tiling; enviar ventanas con sus diálogos, nombre, layout, monitor y aplicaciones propias, y memoria entre ejecuciones.
 - **Vigilante:** si el motor muere, las ventanas ocultas reaparecen y vuelven a su sitio.
 - Configuración, registro con rotación, IPC, CLI, diagnóstico, modo seguro y reparación.
-- Documentación, 18 ADR, validación local y definición de CI.
+- Documentación, 19 ADR, validación local y definición de CI.
 
 Aún no hay interfaz gráfica. De los workspaces de la especificación faltan el icono, el cambio con el ratón y la previsualización, que necesitan la barra (fase 5), y el fondo y el perfil (fase 7).
 
@@ -43,12 +43,13 @@ Aún no hay interfaz gráfica. De los workspaces de la especificación faltan el
 - Las paletas de herramientas que Rheo ignora siguen a la vista al ocultar su ventana principal.
 - Una aplicación que se oculte a sí misma (a la bandeja, por ejemplo) mientras Rheo ya la ocultaba reaparecerá al volver a su workspace.
 - Las aplicaciones UWP no se distinguen entre sí por nombre de proceso.
+- Cancelar un arrastre con Esc no deshace el reparto hecho mientras duraba.
 
 ## Validaciones
 
 Realizadas el 2026-12-15 en Windows 11 Home 26200, dos monitores al 100 %:
 
-- `scripts/check.ps1` completo: formato, Clippy sin avisos, 159 pruebas (más 8 bajo demanda, que toman el foco o pulsan la tecla Windows), documentación y dependencias.
+- `scripts/check.ps1` completo: formato, Clippy sin avisos, 165 pruebas (más 8 bajo demanda, que toman el foco o pulsan la tecla Windows), documentación y dependencias.
 - Tiling con ventanas reales de otro proceso: activar, pausar, parar, **matar el motor**, aplicación colgada, abrir, cerrar, minimizar, maximizar, mover, flotar, foco, tamaño mínimo, arrastrar, pantalla completa y ventanas con más privilegios. Sin fallos en 30 repeticiones del conjunto y 300 de la prueba que fallaba a veces, tras corregir dos carreras que dejaban ventanas con un tamaño equivocado.
 - Workspaces con ventanas reales de otro proceso: cambiar, enviar, pausar, parar, **matar el motor y su árbol de procesos**, arrancar otro en el acto, falta del vigilante, aplicación colgada, ventana fuera de los monitores, minimizada, maximizada y con más privilegios, y envío entre los dos monitores. Las pruebas del motor, 40 repeticiones sin fallos.
 - Atajos con pulsaciones simuladas: solo se oculta lo configurado, Inicio no se abre, el foco cambia con el equipo en uso, y pausar, parar o matar el motor devuelve el teclado.
@@ -58,13 +59,13 @@ Realizadas el 2026-12-15 en Windows 11 Home 26200, dos monitores al 100 %:
 
 Pendientes:
 
-- **Tiling con más aplicaciones reales:** el usuario lo activó con Edge, ChatGPT, dos Exploradores y Orca. Apareció un solape porque no cabían en una columna; corregido, pendiente de que lo repita.
+- **Tiling con más aplicaciones reales:** el usuario lo activó con Edge, ChatGPT, dos Exploradores y Orca. Apareció un solape porque no cabían en una columna; corregido, y el usuario confirmó que ya se ve bien. Señaló también que arrastrar al lado izquierdo no añadía la ventana; corregido, pendiente de que lo repita.
 - Ventanas elevadas reales y juegos reales: solo se han probado equivalentes simulados.
 - **Atajos con un teclado físico**, incluidos AltGr, Win+L y una ventana elevada enfocada.
 - Que el hook se recupere tras retirarlo Windows: la reinstalación periódica no se ha visto actuar en un caso real.
 - **Desconectar un monitor de verdad:** probado solo con una plataforma simulada.
 - **Workspaces con aplicaciones reales**, sobre todo UWP, Office y las de la bandeja.
-- Arrastrar con el ratón de verdad: las pruebas generan el aviso que Windows emite al soltar.
+- Arrastrar con el ratón de verdad: las pruebas mueven la ventana y generan los avisos que Windows emite al agarrar y soltar, sin ratón.
 - CI en GitHub Actions: definida, **nunca ejecutada** porque el repositorio no se ha publicado.
 - Todas las [comprobaciones manuales](TESTING.md#solo-a-mano): monitores en caliente, suspensión, cierre de sesión, Ctrl+C.
 - Escalados distintos del 100 %, DPI mixto, ARM64 y otras versiones de Windows 11.

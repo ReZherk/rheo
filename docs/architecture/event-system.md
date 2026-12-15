@@ -9,7 +9,9 @@ Un evento de Windows llega tarde, puede repetirse, y el `HWND` puede estar ya re
 | Evento de Rheo | Origen en Windows | Reacción del motor |
 |---|---|---|
 | `WindowChanged(id)` | `EVENT_OBJECT_SHOW/HIDE/DESTROY`, `CLOAKED/UNCLOAKED`, `EVENT_SYSTEM_MINIMIZESTART/END` | Reinspecciona la ventana, la olvida si ya no es visible y recoloca lo necesario |
-| `WindowDragged(id)` | `EVENT_SYSTEM_MOVESIZEEND` | Si cambió de tamaño, reparte de nuevo; si se soltó sobre otra, las intercambia; si cambió de monitor, la adopta allí; si no, la devuelve a su hueco |
+| `WindowGrabbed(id)` | `EVENT_SYSTEM_MOVESIZESTART` | Recuerda cuál es y dónde estaba; no la mueve hasta que se suelte |
+| `WindowDragging(id)` | `EVENT_OBJECT_LOCATIONCHANGE` de esa ventana, como mucho cada 30 ms | Las demás le hacen sitio donde apunta el ratón ([ADR 0019](../adr/0019-arrastre-en-vivo.md)) |
+| `WindowDragged(id)` | `EVENT_SYSTEM_MOVESIZEEND` | Si cambió de tamaño, reparte de nuevo; si se movió, ocupa el hueco al que apunta, también en otro monitor; si no, vuelve al suyo |
 | `ForegroundChanged` | `EVENT_SYSTEM_FOREGROUND` | Consulta el foco y reinspecciona esa ventana |
 | `DesktopChanged` | `WM_DISPLAYCHANGE`, `WM_DPICHANGED`, `WM_SETTINGCHANGE` (área de trabajo), reanudación de energía | Reconstruye todo |
 | `Emergency` | `WM_HOTKEY` (Ctrl+Alt+Win+P) | Suelta el teclado y pausa; si ya estaba en pausa, reanuda |
@@ -20,7 +22,7 @@ Los eventos de ventanas hijas y de elementos internos (cursor, barras de desplaz
 
 ## Deliberadamente fuera
 
-- `EVENT_OBJECT_LOCATIONCHANGE`: se dispara sin parar, también al mover el cursor. Consecuencia: maximizar o mover una ventana por programa no avisa. `rheoctl windows` reconstruye antes de responder. Con el tiling activo tampoco hace falta: antes de cada plan se reinspeccionan las ventanas en mosaico, y maximizar se respeta a propósito. La contrapartida es que salir de pantalla completa no recoloca hasta el siguiente aviso.
+- `EVENT_OBJECT_LOCATIONCHANGE`, salvo en la ventana que se está arrastrando: se dispara sin parar, también al mover el cursor. Consecuencia: maximizar o mover una ventana por programa no avisa. `rheoctl windows` reconstruye antes de responder. Con el tiling activo tampoco hace falta: antes de cada plan se reinspeccionan las ventanas en mosaico, y maximizar se respeta a propósito. La contrapartida es que salir de pantalla completa no recoloca hasta el siguiente aviso.
 - `EVENT_OBJECT_NAMECHANGE`: los títulos no se leen.
 
 ## Añadir un evento

@@ -24,3 +24,4 @@ Para crear uno, copia [template.md](template.md) con el siguiente número y añ�
 | [0016](0016-colocacion-de-ventanas.md) | Planificar, anotar y después mover | Aceptada |
 | [0017](0017-atajos-sin-estado-y-foco.md) | Atajos sin estado y derecho al foco | Aceptada |
 | [0018](0018-workspaces-y-watchdog.md) | Reglas de los workspaces y proceso vigilante | Aceptada |
+| [0019](0019-arrastre-en-vivo.md) | Recolocar mientras se arrastra | Aceptada |

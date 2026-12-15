@@ -2,7 +2,7 @@
 //!
 //! `test_window [min_width min_height]` prints its handle and obeys one
 //! command per line: `show`, `maximize`, `minimize`, `restore`, `fullscreen`,
-//! `drag x y width height`, `close`, or `hang`, which stops responding.
+//! `grab`, `slide x y width height`, `drag x y width height`, `close`, or `hang`, which stops responding.
 
 #![allow(unsafe_code, clippy::unwrap_used, clippy::panic)]
 
@@ -18,12 +18,12 @@ use windows_sys::Win32::Graphics::Gdi::{
 };
 use windows_sys::Win32::UI::Accessibility::NotifyWinEvent;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DispatchMessageW, EVENT_SYSTEM_MOVESIZEEND, GWL_STYLE,
-    GetMessageW, HWND_BOTTOM, MINMAXINFO, MSG, OBJID_WINDOW, PostMessageW, RegisterClassExW,
-    SW_MAXIMIZE, SW_RESTORE, SW_SHOWMINNOACTIVE, SW_SHOWNOACTIVATE, SWP_FRAMECHANGED,
-    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetWindowLongPtrW, SetWindowPos,
-    ShowWindowAsync, WM_APP, WM_CLOSE, WM_GETMINMAXINFO, WNDCLASSEXW, WS_OVERLAPPEDWINDOW,
-    WS_POPUP, WS_VISIBLE,
+    CreateWindowExW, DefWindowProcW, DispatchMessageW, EVENT_SYSTEM_MOVESIZEEND,
+    EVENT_SYSTEM_MOVESIZESTART, GWL_STYLE, GetMessageW, HWND_BOTTOM, MINMAXINFO, MSG, OBJID_WINDOW,
+    PostMessageW, RegisterClassExW, SW_MAXIMIZE, SW_RESTORE, SW_SHOWMINNOACTIVE, SW_SHOWNOACTIVATE,
+    SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetWindowLongPtrW,
+    SetWindowPos, ShowWindowAsync, WM_APP, WM_CLOSE, WM_GETMINMAXINFO, WNDCLASSEXW,
+    WS_OVERLAPPEDWINDOW, WS_POPUP, WS_VISIBLE,
 };
 
 static MINIMUM: OnceLock<(i32, i32)> = OnceLock::new();
@@ -131,7 +131,12 @@ fn obey(window: HWND, command: &str) {
                 )
             }
         }
-        ["drag", x, y, width, height] => {
+        // SAFETY: see above. What Windows raises when the user starts a drag.
+        ["grab"] => unsafe {
+            NotifyWinEvent(EVENT_SYSTEM_MOVESIZESTART, window, OBJID_WINDOW, 0);
+            1
+        },
+        [action @ ("drag" | "slide"), x, y, width, height] => {
             let [x, y, width, height] = [x, y, width, height].map(|text| text.parse().unwrap());
             // SAFETY: see above. The event is the one Windows raises when the
             // user releases the mouse.
@@ -145,7 +150,9 @@ fn obey(window: HWND, command: &str) {
                     height,
                     SWP_NOACTIVATE | SWP_NOZORDER,
                 );
-                NotifyWinEvent(EVENT_SYSTEM_MOVESIZEEND, window, OBJID_WINDOW, 0);
+                if action == "drag" {
+                    NotifyWinEvent(EVENT_SYSTEM_MOVESIZEEND, window, OBJID_WINDOW, 0);
+                }
             }
             1
         }

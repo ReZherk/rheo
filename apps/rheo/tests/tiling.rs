@@ -223,6 +223,53 @@ fn a_window_with_a_large_minimum_does_not_overlap_its_neighbour() {
     b.wait_for_original();
 }
 
+#[test]
+fn the_rest_make_room_while_a_window_is_held_and_it_joins_that_side() {
+    let (_guard, home) = setup("");
+    home.write_config(
+        "[windows]\nonly_processes = [\"test_window.exe\"]\n[tiling]\ngap = 0\nlayout = \"master-stack\"",
+    );
+    let mut windows: Vec<TestWindow> = (0..4).map(|_| TestWindow::open()).collect();
+    let engine = home.start();
+    tiling(&engine, true);
+    let (left, right) = (column(0, 2), column(1, 2));
+    let count = |windows: &[TestWindow], side: Rect| {
+        let frames = windows.iter().map(TestWindow::frame);
+        frames
+            .filter(|f| f.x == side.x && f.width == side.width)
+            .count()
+    };
+    wait("one and three", || {
+        count(&windows, left) == 1 && count(&windows, right) == 3
+    });
+    let position = windows.iter().position(|w| w.frame().x == right.x).unwrap();
+    let mut held = windows.remove(position);
+    let outer = capture(held.id).unwrap().bounds;
+    let (width, height) = (outer.width, outer.height);
+    let (x, y) = (left.x + 20, left.bottom() - height - 20);
+    held.command("grab");
+    // Several steps, as a mouse does.
+    for step in [60, 30, 0] {
+        held.command(&format!("slide {} {y} {width} {height}", x + step));
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    wait("the rest to make room", || {
+        count(&windows, left) == 1
+            && count(&windows, right) == 2
+            && windows.iter().all(|w| w.frame().height == left.height / 2)
+    });
+    assert_ne!(held.frame().x, left.x, "still in the hand");
+    held.command(&format!("drag {x} {y} {width} {height}"));
+    held.wait_for_frame(Rect::from_edges(
+        left.x,
+        left.y + left.height / 2,
+        left.right(),
+        left.bottom(),
+    ));
+    engine.stop();
+    held.wait_for_original();
+}
+
 /// Side by side they do not fit, and they refuse to shrink.
 #[test]
 fn windows_that_do_not_fit_in_a_line_never_cover_part_of_another() {

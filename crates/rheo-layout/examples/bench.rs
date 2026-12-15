@@ -3,8 +3,12 @@
 use std::hint::black_box;
 use std::time::Instant;
 
-use rheo_layout::{Layout, Rect, Slot};
+use rheo_layout::{Layout, Main, Rect, Slot};
 
+const MAIN: Main = Main {
+    count: 1,
+    percent: 50,
+};
 const ROUNDS: u32 = 200;
 
 fn main() {
@@ -22,7 +26,7 @@ fn main() {
         for layout in Layout::ALL {
             let started = Instant::now();
             for _ in 0..ROUNDS {
-                black_box(layout.arrange(area, &slots, 8, 50));
+                black_box(layout.arrange(area, &slots, 8, MAIN));
             }
             println!(
                 "{:<14} {:?} for 100 windows of {min} px",

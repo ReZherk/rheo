@@ -2,7 +2,7 @@ use std::mem::size_of;
 use std::ptr::null;
 
 use rheo_core::{Monitor, MonitorId, Platform, Rect, WindowId, WindowSnapshot};
-use windows_sys::Win32::Foundation::{CloseHandle, HWND, LPARAM, RECT};
+use windows_sys::Win32::Foundation::{CloseHandle, HWND, LPARAM, POINT, RECT};
 use windows_sys::Win32::Graphics::Dwm::{
     DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute,
 };
@@ -16,9 +16,9 @@ use windows_sys::Win32::System::Threading::{
 use windows_sys::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GA_ROOT, GW_OWNER, GWL_EXSTYLE, GWL_STYLE, GetAncestor, GetClassNameW,
-    GetForegroundWindow, GetWindow, GetWindowLongPtrW, GetWindowRect, GetWindowThreadProcessId,
-    IsIconic, IsWindowVisible, IsZoomed, MONITORINFOF_PRIMARY, WS_EX_APPWINDOW, WS_EX_NOACTIVATE,
-    WS_EX_TOOLWINDOW, WS_THICKFRAME,
+    GetCursorPos, GetForegroundWindow, GetWindow, GetWindowLongPtrW, GetWindowRect,
+    GetWindowThreadProcessId, IsIconic, IsWindowVisible, IsZoomed, MONITORINFOF_PRIMARY,
+    WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_THICKFRAME,
 };
 
 use crate::from_wide;
@@ -127,6 +127,12 @@ impl Platform for Desktop {
 
     fn min_size(&self, id: WindowId) -> (i32, i32) {
         crate::placement::min_size(id)
+    }
+
+    fn cursor(&self) -> Option<(i32, i32)> {
+        let mut point = POINT::default();
+        // SAFETY: `point` is a live local.
+        (unsafe { GetCursorPos(&mut point) } != 0).then_some((point.x, point.y))
     }
 
     fn foreground(&self) -> Option<WindowId> {

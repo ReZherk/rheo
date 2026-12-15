@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
-use rheo_layout::{Axis, DEFAULT_WEIGHT, Direction, Layout, Rect, Slot, neighbor};
+use rheo_layout::{Axis, DEFAULT_WEIGHT, Direction, Layout, Main, Rect, Slot, neighbor};
 
 use crate::tiling::Tile;
 use crate::workspace::Space;
@@ -28,6 +28,8 @@ pub trait Platform {
     fn monitors(&self) -> Vec<Monitor>;
     /// Window that currently has the foreground.
     fn foreground(&self) -> Option<WindowId>;
+    /// Where the mouse is.
+    fn cursor(&self) -> Option<(i32, i32)>;
     /// Smallest visible width and height the window accepts; zero if unknown.
     fn min_size(&self, id: WindowId) -> (i32, i32);
 }
@@ -40,12 +42,30 @@ pub trait Platform {
 pub enum PlatformEvent {
     /// A window was created, shown, hidden, moved, minimized or destroyed.
     WindowChanged(WindowId),
+    /// The user started moving or resizing a window with the mouse.
+    WindowGrabbed(WindowId),
+    /// That window moved or changed size, and is still held.
+    WindowDragging(WindowId),
     /// The user finished moving or resizing a window with the mouse.
     WindowDragged(WindowId),
     /// The foreground window changed.
     ForegroundChanged,
     /// Displays, work areas or scaling changed, or the system resumed.
     DesktopChanged,
+}
+
+/// Height of the part of a window used to drag it, in logical units.
+const HANDLE_HEIGHT: i32 = 64;
+
+/// A window in the hands of the user.
+#[derive(Debug, Clone, Copy)]
+struct Drag {
+    id: WindowId,
+    start: Rect,
+    /// It is being moved, not resized.
+    moving: bool,
+    /// The mouse holds it, so the mouse tells where it goes.
+    by_mouse: bool,
 }
 
 /// Whether Rheo is allowed to act on the desktop.
@@ -99,6 +119,7 @@ pub struct Engine<P> {
     followers: Vec<WindowId>,
     /// Workspace where a new window opened because of its application.
     opened: Option<usize>,
+    drag: Option<Drag>,
 }
 
 impl<P: Platform> Engine<P> {
@@ -128,14 +149,16 @@ impl<P: Platform> Engine<P> {
             wish: None,
             followers: Vec::new(),
             opened: None,
+            drag: None,
         };
         engine.set_presets(presets);
         engine.resync();
         engine
     }
 
-    /// Updates the state in response to a platform hint.
-    pub fn handle(&mut self, event: PlatformEvent) {
+    /// Updates the state in response to a platform hint. Returns whether there
+    /// may be something to do about it.
+    pub fn handle(&mut self, event: PlatformEvent) -> bool {
         match event {
             PlatformEvent::WindowChanged(id) => {
                 let seen = self.refresh(id);
@@ -146,6 +169,11 @@ impl<P: Platform> Engine<P> {
                     self.adopt_position(id);
                 }
             }
+            PlatformEvent::WindowGrabbed(id) => {
+                self.grab(id);
+                return false;
+            }
+            PlatformEvent::WindowDragging(id) => return self.drag_over(id),
             PlatformEvent::WindowDragged(id) => self.drop_window(id),
             PlatformEvent::ForegroundChanged => {
                 self.refresh_focus();
@@ -164,6 +192,7 @@ impl<P: Platform> Engine<P> {
         if let Some(space) = self.opened.take() {
             self.show_space(space);
         }
+        true
     }
 
     /// Rebuilds the picture from the platform. The order of the tiles and the
@@ -391,6 +420,10 @@ impl<P: Platform> Engine<P> {
         for (tile, frame) in arrangement {
             // A window that looks in place may have an earlier move on its way,
             // so only what was last requested counts, not where it is.
+            if self.drag.is_some_and(|drag| drag.id == tile.id) {
+                // In the hands of the user. Its place waits for it, empty.
+                continue;
+            }
             if self.placed.insert(tile.id, frame) != Some(frame) {
                 plan.push(Placement { id: tile.id, frame });
             }
@@ -714,6 +747,7 @@ impl<P: Platform> Engine<P> {
             self.tiles.iter().partition(|tile| root(tile.id) == family);
         for tile in &mut sent {
             tile.space = space;
+            tile.main = false;
             self.followers.push(tile.id);
         }
         // New in its workspace, so last in its layout.
@@ -788,7 +822,8 @@ impl<P: Platform> Engine<P> {
         let loose = self
             .tiles
             .iter()
-            .filter(|tile| tile.floating || free.contains(&tile.space));
+            .filter(|tile| tile.floating || free.contains(&tile.space))
+            .filter(|tile| self.drag.is_none_or(|drag| drag.id != tile.id));
         loose.map(|tile| tile.id).collect()
     }
 
@@ -921,8 +956,14 @@ impl<P: Platform> Engine<P> {
         let Some(target) = neighbor(origin, places, direction) else {
             return false;
         };
-        if let Some((other, _)) = arrangement.get(target) {
-            if let Some(to) = self.tiles.iter().position(|tile| tile.id == other.id) {
+        if target < arrangement.len() {
+            let (other, place) = arrangement[target];
+            let crosses =
+                other.space == tile.space && self.main_side(other.id) != self.main_side(tile.id);
+            if crosses {
+                let middle = |rect: Rect| rect.y + rect.height / 2;
+                self.join(tile.id, other.id, middle(origin) > middle(place));
+            } else if let Some(to) = self.tiles.iter().position(|tile| tile.id == other.id) {
                 self.swap(from, to);
             }
         } else {
@@ -940,13 +981,126 @@ impl<P: Platform> Engine<P> {
         for (index, place) in [(a, second), (b, first)] {
             let tile = &mut self.tiles[index];
             tile.space = place.space;
+            tile.main = place.main;
             tile.slot.weight_x = place.slot.weight_x;
             tile.slot.weight_y = place.slot.weight_y;
         }
     }
 
-    /// The user finished dragging a window or one of its edges.
+    /// Whether a window is in the main side of the master-stack layout. `None`
+    /// in the other layouts, which have no sides.
+    fn main_side(&self, id: WindowId) -> Option<bool> {
+        let arrangement = self.arrangement();
+        let (tile, place) = arrangement.iter().find(|(tile, _)| tile.id == id)?;
+        let monitor = self.monitor_showing(tile.space)?;
+        if self.layout_of(monitor) != Layout::MasterStack {
+            return None;
+        }
+        let first = arrangement
+            .iter()
+            .find(|(other, _)| other.space == tile.space);
+        first.map(|(_, main)| main.x == place.x)
+    }
+
+    /// Puts a window next to another one, on the same side, and the rest make
+    /// room. If that would leave a side empty, or the layout has no sides, they
+    /// exchange places. Returns whether anything changed.
+    fn join(&mut self, id: WindowId, other: WindowId, after: bool) -> bool {
+        let find = |tiles: &[Tile], id| tiles.iter().position(|tile| tile.id == id);
+        let (Some(from), Some(to)) = (find(&self.tiles, id), find(&self.tiles, other)) else {
+            return false;
+        };
+        let space = self.tiles[to].space;
+        let before: Vec<(WindowId, u32, Option<bool>)> = self
+            .arrangement()
+            .iter()
+            .filter(|(tile, _)| tile.space == space)
+            .map(|(tile, _)| (tile.id, tile.slot.weight_x, self.main_side(tile.id)))
+            .collect();
+        let side = |id| before.iter().find(|entry| entry.0 == id).and_then(|e| e.2);
+        let (Some(own), Some(theirs)) = (side(id), side(other)) else {
+            self.swap(from, to);
+            return true;
+        };
+        let alone = before.iter().filter(|entry| entry.2 == Some(own)).count() == 1;
+        if own != theirs && alone {
+            self.swap(from, to);
+            return true;
+        }
+        for (id, _, main) in &before {
+            if let Some(tile) = self.tiles.iter_mut().find(|tile| tile.id == *id) {
+                tile.main = *main == Some(true);
+            }
+        }
+        let mut tile = self.tiles.remove(from);
+        tile.main = theirs;
+        let to = find(&self.tiles, other).unwrap_or(0);
+        self.tiles.insert(to + usize::from(after), tile);
+        // The width belongs to the place and the height to whoever arrives.
+        let order = self.monitor_showing(space).map(|monitor| monitor.id);
+        let order = order.map(|id| self.members(id)).unwrap_or_default();
+        if own == theirs
+            && order
+                .iter()
+                .zip(&before)
+                .all(|(tile, old)| tile.id == old.0)
+        {
+            return false;
+        }
+        for (member, (_, weight, _)) in order.iter().zip(&before) {
+            if let Some(tile) = self.tiles.iter_mut().find(|tile| tile.id == member.id) {
+                tile.slot.weight_x = *weight;
+                if tile.id == id {
+                    tile.slot.weight_y = DEFAULT_WEIGHT;
+                }
+            }
+        }
+        true
+    }
+
+    /// The user took hold of a window or one of its edges.
+    fn grab(&mut self, id: WindowId) {
+        self.refresh(id);
+        self.drag = self.windows.get(&id).map(|(window, _)| Drag {
+            id,
+            start: window.frame,
+            // It leaves that state, and that size, as soon as it moves.
+            moving: window.maximized,
+            by_mouse: false,
+        });
+    }
+
+    /// The rest make room for the window that the user is holding. Returns
+    /// whether any of them has to move.
+    fn drag_over(&mut self, id: WindowId) -> bool {
+        self.refresh(id);
+        let Some((window, _)) = self.windows.get(&id) else {
+            return false;
+        };
+        let (frame, dpi) = (window.frame, self.scale_at(window.monitor));
+        let cursor = self.platform.cursor();
+        let Some(drag) = self.drag.as_mut().filter(|drag| drag.id == id) else {
+            return false;
+        };
+        let same = |a: i32, b: i32| (a - b).abs() <= 2;
+        drag.moving |= same(frame.width, drag.start.width)
+            && same(frame.height, drag.start.height)
+            && (frame.x, frame.y) != (drag.start.x, drag.start.y);
+        if !drag.moving {
+            return false;
+        }
+        let held = |(x, y): &(i32, i32)| {
+            (frame.x..frame.right()).contains(x)
+                && (frame.y..frame.y + HANDLE_HEIGHT * dpi / 96).contains(y)
+        };
+        drag.by_mouse |= cursor.as_ref().is_some_and(held);
+        let point = cursor.filter(|_| drag.by_mouse);
+        self.put_under(id, point.unwrap_or_else(|| center(frame)), true)
+    }
+
+    /// The user let go of a window or one of its edges.
     fn drop_window(&mut self, id: WindowId) {
+        let drag = self.drag.take().filter(|drag| drag.id == id);
         let before = self.placed.get(&id).copied();
         self.refresh(id);
         let Some((window, _)) = self.windows.get(&id) else {
@@ -958,41 +1112,84 @@ impl<P: Platform> Engine<P> {
             return;
         }
         self.placed.remove(&id);
-        let Some(index) = self.tiles.iter().position(|tile| tile.id == id) else {
+        let Some(tile) = self.tiles.iter().find(|tile| tile.id == id) else {
             return;
         };
-        let space = self.shown_at(monitor);
-        if self.tiles[index].space != space {
-            self.tiles[index].space = space;
+        let arranged = self.arranged().contains(&id);
+        if !arranged {
+            self.adopt_position(id);
             return;
         }
-        let Some(before) = before.filter(|_| self.is_tiling()) else {
-            return;
-        };
-        let mut resized = false;
-        for axis in [Axis::Horizontal, Axis::Vertical] {
-            // Rounding to the scale of the monitor is not a resize.
-            if (axis.length(frame) - axis.length(before)).abs() > 2 {
-                self.resize(id, axis, axis.length(frame));
-                resized = true;
+        // Dropped at an edge of the screen, Windows also changes its size.
+        let moving = drag.is_some_and(|drag| drag.moving);
+        if !moving && tile.space == self.shown_at(monitor) {
+            let Some(before) = before else { return };
+            let mut resized = false;
+            for axis in [Axis::Horizontal, Axis::Vertical] {
+                // Rounding to the scale of the monitor is not a resize.
+                if (axis.length(frame) - axis.length(before)).abs() > 2 {
+                    self.resize(id, axis, axis.length(frame));
+                    resized = true;
+                }
+            }
+            if resized {
+                return;
             }
         }
-        if resized {
-            return;
+        let cursor = self.platform.cursor();
+        let point = cursor.filter(|_| drag.is_some_and(|drag| drag.by_mouse));
+        self.put_under(id, point.unwrap_or_else(|| center(frame)), false);
+    }
+
+    /// Gives a tiled window the place at `point`. While the user still holds
+    /// it, only if that place ends up under `point`: otherwise the next move of
+    /// the mouse would undo it, over and over.
+    fn put_under(&mut self, id: WindowId, point: (i32, i32), held: bool) -> bool {
+        let (x, y) = point;
+        let inside = |rect: Rect| {
+            (rect.x..rect.right()).contains(&x) && (rect.y..rect.bottom()).contains(&y)
+        };
+        let Some(index) = self.tiles.iter().position(|tile| tile.id == id) else {
+            return false;
+        };
+        let arrangement = self.arrangement();
+        let Some((_, own)) = arrangement.iter().find(|(tile, _)| tile.id == id) else {
+            return false;
+        };
+        if inside(*own) {
+            return false;
         }
-        let (x, y) = (frame.x + frame.width / 2, frame.y + frame.height / 2);
-        let under = self.arrangement().into_iter().find(|(tile, place)| {
-            tile.id != id
-                && (place.x..place.right()).contains(&x)
-                && (place.y..place.bottom()).contains(&y)
-        });
-        // In monocle every window is under every other one.
-        if let Some((other, place)) = under
-            && place != before
-            && let Some(other) = self.tiles.iter().position(|tile| tile.id == other.id)
-        {
-            self.swap(index, other);
+        let Some(monitor) = self.monitors.iter().find(|m| inside(m.bounds)) else {
+            return false;
+        };
+        let space = self.shown_at(monitor.id);
+        let saved = self.tiles.clone();
+        let mut changed = self.tiles[index].space != space;
+        if changed {
+            self.tiles[index].space = space;
+            self.tiles[index].main = false;
         }
+        let under = arrangement
+            .iter()
+            .find(|(tile, place)| tile.id != id && inside(*place) && place != own);
+        if let Some((other, place)) = under {
+            changed |= self.join(id, other.id, y > center(*place).1);
+        }
+        if held && changed {
+            let arrangement = self.arrangement();
+            let own = arrangement.iter().find(|(tile, _)| tile.id == id);
+            // In a monitor that Rheo does not arrange there is no place.
+            if own.is_some_and(|(_, place)| !inside(*place)) {
+                self.tiles = saved;
+                return false;
+            }
+        }
+        changed
+    }
+
+    fn scale_at(&self, monitor: MonitorId) -> i32 {
+        let found = self.monitors.iter().find(|other| other.id == monitor);
+        found.map_or(96, |monitor| monitor.dpi as i32)
     }
 
     /// Changes shares so that a tile measures `size` along `axis`.
@@ -1014,7 +1211,7 @@ impl<P: Platform> Engine<P> {
             index,
             (axis, size),
             self.gap_on(monitor),
-            self.tiling.master_percent,
+            self.main_of(&tiles),
         );
         for (changed, slot) in tiles.iter().zip(slots) {
             if let Some(tile) = self.tiles.iter_mut().find(|tile| tile.id == changed.id) {
@@ -1081,7 +1278,19 @@ impl<P: Platform> Engine<P> {
                         *disposition == Disposition::Tile && !window.minimized
                     })
         };
-        self.tiles.iter().filter(present).copied().collect()
+        let mut members: Vec<Tile> = self.tiles.iter().filter(present).copied().collect();
+        let layout = self.monitors.iter().find(|other| other.id == monitor);
+        if layout.is_some_and(|monitor| self.layout_of(monitor) == Layout::MasterStack) {
+            members.sort_by_key(|tile| !tile.main);
+        }
+        members
+    }
+
+    fn main_of(&self, members: &[Tile]) -> Main {
+        Main {
+            count: members.iter().filter(|tile| tile.main).count().max(1),
+            percent: self.tiling.master_percent,
+        }
     }
 
     /// Every tile with the frame it should have.
@@ -1095,7 +1304,7 @@ impl<P: Platform> Engine<P> {
                     monitor.work_area,
                     &slots,
                     self.gap_on(monitor),
-                    self.tiling.master_percent,
+                    self.main_of(&tiles),
                 );
                 tiles.into_iter().zip(frames)
             })
@@ -1115,6 +1324,7 @@ impl<P: Platform> Engine<P> {
             self.veiled.remove(&id);
             self.arriving.remove(&id);
             self.tiles.retain(|tile| tile.id != id);
+            self.drag = self.drag.filter(|drag| drag.id != id);
         }
         false
     }
@@ -1156,11 +1366,25 @@ impl<P: Platform> Engine<P> {
         let managed = !matches!(disposition, Disposition::Ignore(_));
         if managed && !self.tiles.iter().any(|tile| tile.id == id) {
             let space = self.home_for(&window);
+            // If only windows of the main side are left, the last one fills the
+            // other, and stays there when somebody arrives.
+            let mut present: Vec<&mut Tile> = self
+                .tiles
+                .iter_mut()
+                .filter(|tile| tile.space == space)
+                .collect();
+            if present.len() > 1
+                && present.iter().all(|tile| tile.main)
+                && let Some(last) = present.last_mut()
+            {
+                last.main = false;
+            }
             self.tiles.push(Tile {
                 id,
                 pid,
                 space,
                 stuck: false,
+                main: false,
                 floating: false,
                 denied: false,
                 slot: Slot::default(),
@@ -1206,6 +1430,10 @@ impl<P: Platform> Engine<P> {
     }
 }
 
+fn center(rect: Rect) -> (i32, i32) {
+    (rect.x + rect.width / 2, rect.y + rect.height / 2)
+}
+
 /// Workspaces are numbered from 1 outside of the engine.
 fn number(space: usize) -> u8 {
     u8::try_from(space + 1).unwrap_or(u8::MAX)
@@ -1232,6 +1460,7 @@ mod tests {
         hidden: Vec<WindowSnapshot>,
         monitors: Vec<Monitor>,
         foreground: Option<WindowId>,
+        cursor: Option<(i32, i32)>,
         min_sizes: BTreeMap<WindowId, (i32, i32)>,
     }
 
@@ -1255,6 +1484,9 @@ mod tests {
         }
         fn foreground(&self) -> Option<WindowId> {
             self.0.borrow().foreground
+        }
+        fn cursor(&self) -> Option<(i32, i32)> {
+            self.0.borrow().cursor
         }
         fn min_size(&self, id: WindowId) -> (i32, i32) {
             self.0
@@ -1710,6 +1942,120 @@ mod tests {
         // A short drag changes nothing: the window returns.
         drag(&fake, &mut engine, 1, Rect::from_edges(480, 10, 980, 610));
         assert_eq!(settle(&fake, &mut engine), [(1, 500, 500)]);
+    }
+
+    /// Places as `(id, x, y, height)` on the first monitor.
+    fn places(engine: &Engine<Fake>) -> Vec<(isize, i32, i32, i32)> {
+        let mut all: Vec<_> = engine
+            .arrangement()
+            .iter()
+            .filter(|(_, frame)| frame.x < 1000)
+            .map(|(tile, frame)| (tile.id.0, frame.x, frame.y, frame.height))
+            .collect();
+        all.sort_by_key(|(_, x, y, _)| (*x, *y));
+        all
+    }
+
+    /// Holds a window by the middle of its title and takes it to a point.
+    fn hold(fake: &Fake, engine: &mut Engine<Fake>, id: isize, (x, y): (i32, i32)) -> bool {
+        fake.0.borrow_mut().cursor = Some((x, y));
+        change(fake, id, |window| {
+            window.frame.x = x - window.frame.width / 2;
+            window.frame.y = y - 10;
+        });
+        engine.handle(PlatformEvent::WindowDragging(WindowId(id)))
+    }
+
+    #[test]
+    fn a_window_taken_to_the_other_side_joins_it_while_it_is_held() {
+        let windows = [(1, 1), (2, 1), (3, 1), (4, 1)];
+        let (fake, mut engine) = tiled(Layout::MasterStack, &windows);
+        settle(&fake, &mut engine);
+        engine.handle(PlatformEvent::WindowGrabbed(WindowId(4)));
+        assert!(!hold(&fake, &mut engine, 4, (700, 500)), "its own place");
+        assert!(hold(&fake, &mut engine, 4, (200, 450)));
+        let two_and_two = [
+            (1, 0, 0, 300),
+            (4, 0, 300, 300),
+            (2, 500, 0, 300),
+            (3, 500, 300, 300),
+        ];
+        assert_eq!(places(&engine), two_and_two);
+        // The others move at once; the one in the hand, when it is dropped.
+        let moved: Vec<isize> = settle(&fake, &mut engine).iter().map(|w| w.0).collect();
+        assert_eq!(moved, [1, 2, 3]);
+        assert!(!hold(&fake, &mut engine, 4, (210, 440)), "already there");
+        engine.handle(PlatformEvent::WindowDragged(WindowId(4)));
+        assert_eq!(settle(&fake, &mut engine), [(4, 0, 500)]);
+
+        // Above the other one, and back to the right.
+        engine.handle(PlatformEvent::WindowGrabbed(WindowId(4)));
+        assert!(hold(&fake, &mut engine, 4, (200, 100)));
+        assert_eq!(places(&engine)[..2], [(4, 0, 0, 300), (1, 0, 300, 300)]);
+        assert!(hold(&fake, &mut engine, 4, (700, 590)));
+        engine.handle(PlatformEvent::WindowDragged(WindowId(4)));
+        let one_and_three = [
+            (1, 0, 0, 600),
+            (2, 500, 0, 200),
+            (3, 500, 200, 200),
+            (4, 500, 400, 200),
+        ];
+        assert_eq!(places(&engine), one_and_three);
+    }
+
+    #[test]
+    fn no_side_is_ever_left_empty() {
+        let (fake, mut engine) = tiled(Layout::MasterStack, &[(1, 1), (2, 1), (3, 1)]);
+        settle(&fake, &mut engine);
+        engine.handle(PlatformEvent::WindowGrabbed(WindowId(1)));
+        assert!(hold(&fake, &mut engine, 1, (700, 100)));
+        engine.handle(PlatformEvent::WindowDragged(WindowId(1)));
+        let swapped = [(2, 0, 0, 600), (1, 500, 0, 300), (3, 500, 300, 300)];
+        assert_eq!(places(&engine), swapped);
+    }
+
+    #[test]
+    fn a_window_snapped_by_windows_when_dropped_was_moved_not_resized() {
+        let (fake, mut engine) = tiled(Layout::MasterStack, &[(1, 1), (2, 1), (3, 1)]);
+        settle(&fake, &mut engine);
+        engine.handle(PlatformEvent::WindowGrabbed(WindowId(3)));
+        hold(&fake, &mut engine, 3, (1, 500));
+        drag(&fake, &mut engine, 3, Rect::from_edges(0, 0, 480, 590));
+        let joined = [(1, 0, 0, 300), (3, 0, 300, 300), (2, 500, 0, 600)];
+        assert_eq!(places(&engine), joined);
+        // The width of each side has not changed.
+        assert_eq!(engine.arrangement()[0].1.width, 500);
+    }
+
+    #[test]
+    fn sides_survive_windows_that_come_and_go() {
+        let windows = [(1, 1), (2, 1), (3, 1), (4, 1)];
+        let (fake, mut engine) = tiled(Layout::MasterStack, &windows);
+        settle(&fake, &mut engine);
+        focus(&fake, &mut engine, 4);
+        assert!(engine.move_focused(Direction::Left));
+        assert_eq!(places(&engine)[..2], [(1, 0, 0, 300), (4, 0, 300, 300)]);
+        for id in [2, 3] {
+            fake.0.borrow_mut().windows.retain(|w| w.id.0 != id);
+            engine.handle(PlatformEvent::WindowChanged(WindowId(id)));
+        }
+        assert_eq!(places(&engine), [(1, 0, 0, 600), (4, 500, 0, 600)]);
+        fake.0.borrow_mut().windows.push(WindowSnapshot::sample(5));
+        engine.handle(PlatformEvent::WindowChanged(WindowId(5)));
+        let after = [(1, 0, 0, 600), (4, 500, 0, 300), (5, 500, 300, 300)];
+        assert_eq!(places(&engine), after);
+    }
+
+    #[test]
+    fn a_window_held_over_another_monitor_joins_it() {
+        let (fake, mut engine) = tiled(Layout::MasterStack, &[(1, 1), (2, 1), (3, 2)]);
+        settle(&fake, &mut engine);
+        engine.handle(PlatformEvent::WindowGrabbed(WindowId(2)));
+        assert!(hold(&fake, &mut engine, 2, (1700, 100)));
+        change(&fake, 2, |w| w.monitor = MonitorId(2));
+        engine.handle(PlatformEvent::WindowDragged(WindowId(2)));
+        assert_eq!(places(&engine), [(1, 0, 0, 600)]);
+        assert_eq!(engine.workspace_of(WindowId(2)), Some((2, false)));
     }
 
     #[test]

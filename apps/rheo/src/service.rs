@@ -101,7 +101,9 @@ impl Service {
     }
 
     pub(crate) fn handle(&mut self, event: PlatformEvent) {
-        self.engine.handle(event);
+        if !self.engine.handle(event) {
+            return;
+        }
         self.settle();
         // Windows removes a hook that answers late, e.g. after a suspension.
         let renew = match event {

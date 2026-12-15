@@ -32,7 +32,7 @@ Recibe `PlatformEvent`. No emite: `plan` devuelve las ventanas que deben moverse
 
 ## Ciclo de vida
 
-`Engine::new` enumera todo; `handle` por cada aviso; `resync` reconstruye. No necesita cierre.
+`Engine::new` enumera todo; `handle` por cada aviso, que devuelve si puede haber algo que hacer; `resync` reconstruye. No necesita cierre.
 
 ## Concurrencia
 
@@ -60,4 +60,4 @@ Las fotos no incluyen títulos de ventana.
 
 ## Estado y limitaciones
 
-Tiling funcional. Cada workspace tiene su layout y cada ventana su parte del espacio, que no se guardan al parar. Las ventanas ignoradas no pertenecen a ningún workspace. El tamaño mínimo se pregunta una vez por ventana, y de nuevo si cambian los monitores. No hay reglas para flotar por aplicación. Desde el escritorio o una ventana ignorada, cualquier flecha lleva al mosaico. Salir de pantalla completa no se detecta hasta el siguiente aviso.
+Tiling funcional. Cada workspace tiene su layout, y cada ventana su parte del espacio y su lado en `master-stack`, que no se guardan al parar. Las ventanas ignoradas no pertenecen a ningún workspace. El tamaño mínimo se pregunta una vez por ventana, y de nuevo si cambian los monitores. No hay reglas para flotar por aplicación. Desde el escritorio o una ventana ignorada, cualquier flecha lleva al mosaico. Salir de pantalla completa no se detecta hasta el siguiente aviso.

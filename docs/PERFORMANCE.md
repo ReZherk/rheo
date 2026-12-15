@@ -10,7 +10,7 @@ Aspiraciones, no garantías.
 | Memoria del entorno residente completo | < 80 MB | Motor más vigilante, si se usan workspaces: 2,7 MB privada |
 | CPU en reposo | ≈ 0 % | Entre 0 y 16 ms de CPU en 60 s (0,03 %), el límite de la medida |
 | Inicio del motor | < 500 ms | 14 ms mediana · 15 ms máximo (10 arranques) |
-| Cálculo de layouts | < 16 ms | ≈ 0,2 ms el más lento, con 100 ventanas que no caben; ≤ 0,06 ms si caben |
+| Cálculo de layouts | < 16 ms | ≈ 0,3 ms el más lento, con 100 ventanas que no caben; ≤ 0,06 ms si caben |
 | Cambiar de workspace | Sin objetivo | 66 ms mediana · 108 ms máximo con 10 ventanas, incluidos unos 21 ms de `rheoctl`. La primera vez, 246 ms: arranca el vigilante |
 | Recuperar ventanas tras matar el motor | Sin objetivo | 36 ms hasta ver las 10 (una medida) |
 | Decidir sobre un atajo | < 1 s, límite de Windows | 0,9 ms la más lenta observada, en compilación de desarrollo |

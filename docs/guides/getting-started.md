@@ -35,13 +35,13 @@ rheoctl layout list              # master-stack, bsp, columns, rows, grid, monoc
 rheoctl layout set grid          # en el workspace en uso
 rheoctl layout set grid all      # en todos
 rheoctl focus right              # también left, up, down
-rheoctl move right               # intercambia, o lleva la ventana a un monitor vacío
+rheoctl move right               # la pasa a ese lado, la intercambia o la lleva a un monitor vacío
 rheoctl resize wider             # narrower, taller, shorter; reset para empezar de nuevo
 rheoctl float                    # saca del mosaico la ventana enfocada, o la devuelve
 rheoctl tiling off               # todo vuelve a su sitio
 ```
 
-También con el ratón: arrastra un borde para cambiar el reparto, o suelta una ventana sobre otra para intercambiarlas.
+También con el ratón: arrastra un borde para cambiar el reparto, o arrastra una ventana por su título y las demás le hacen sitio mientras la mueves. En `master-stack`, llevarla al otro lado la añade a esa columna, encima o debajo de la ventana a la que apuntas; si era la única de su lado, se intercambian. En los demás layouts siempre se intercambian.
 
 `float`, `move` y `resize` actúan sobre la ventana enfocada, que suele ser la propia terminal.
 

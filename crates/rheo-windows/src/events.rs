@@ -1,10 +1,10 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::io;
 use std::mem::size_of;
 use std::ptr::{null, null_mut};
 use std::sync::mpsc;
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use rheo_core::{PlatformEvent, WindowId};
 use rheo_input::Chord;
@@ -17,8 +17,9 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, EVENT_OBJECT_CLOAKED,
-    EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE, EVENT_OBJECT_UNCLOAKED, EVENT_SYSTEM_FOREGROUND,
-    EVENT_SYSTEM_MINIMIZEEND, EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MOVESIZEEND, GetMessageW,
+    EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE, EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_UNCLOAKED,
+    EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MINIMIZEEND, EVENT_SYSTEM_MINIMIZESTART,
+    EVENT_SYSTEM_MOVESIZEEND, EVENT_SYSTEM_MOVESIZESTART, GetMessageW, GetWindowThreadProcessId,
     MSG, OBJID_WINDOW, PBT_APMRESUMEAUTOMATIC, PostThreadMessageW, RegisterClassExW,
     SPI_SETWORKAREA, WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS, WM_DISPLAYCHANGE,
     WM_DPICHANGED, WM_ENDSESSION, WM_HOTKEY, WM_POWERBROADCAST, WM_QUIT, WM_SETTINGCHANGE,
@@ -29,14 +30,18 @@ use crate::keyboard::hotkey_flags;
 use crate::wide;
 
 /// Event ranges to subscribe to. Narrow on purpose: `LOCATIONCHANGE` and
-/// `NAMECHANGE` fire constantly and would wake the engine for nothing.
+/// `NAMECHANGE` fire constantly and would wake the engine for nothing. The
+/// first one is used only for a window that the user is dragging.
 const RANGES: [(u32, u32); 5] = [
     (EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND),
-    (EVENT_SYSTEM_MOVESIZEEND, EVENT_SYSTEM_MOVESIZEEND),
+    (EVENT_SYSTEM_MOVESIZESTART, EVENT_SYSTEM_MOVESIZEEND),
     (EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND),
     (EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE), // includes SHOW
     (EVENT_OBJECT_CLOAKED, EVENT_OBJECT_UNCLOAKED),
 ];
+
+/// Least time between two reports of a window being dragged.
+const DRAG_INTERVAL: Duration = Duration::from_millis(30);
 
 /// How long Windows may wait for a clean exit when the session ends.
 const SESSION_END_GRACE: Duration = Duration::from_secs(2);
@@ -62,6 +67,63 @@ thread_local! {
     // Win32 callbacks take no context argument, but they always run on the
     // thread that subscribed.
     static SINK: RefCell<Option<Sink>> = const { RefCell::new(None) };
+    static HELD: Cell<Option<Held>> = const { Cell::new(None) };
+}
+
+/// The window that the user is dragging.
+#[derive(Clone, Copy)]
+struct Held {
+    window: HWND,
+    hook: HWINEVENTHOOK,
+    reported: Option<Instant>,
+}
+
+/// Listens to every move of one window, until [`release`].
+fn hold(window: HWND) {
+    release();
+    let mut process = 0;
+    // SAFETY: any handle value is accepted; `process` is a live local.
+    unsafe { GetWindowThreadProcessId(window, &mut process) };
+    // Zero would mean every process.
+    if process == 0 {
+        return;
+    }
+    let hook = subscribe(
+        (EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_LOCATIONCHANGE),
+        process,
+    );
+    if !hook.is_null() {
+        HELD.set(Some(Held {
+            window,
+            hook,
+            reported: None,
+        }));
+    }
+}
+
+fn release() {
+    if let Some(held) = HELD.take() {
+        // SAFETY: created by this thread and released once.
+        unsafe { UnhookWinEvent(held.hook) };
+    }
+}
+
+/// Asks for a range of events of one process, or of all if it is zero. Null on
+/// failure.
+fn subscribe((first, last): (u32, u32), process: u32) -> HWINEVENTHOOK {
+    // SAFETY: `on_win_event` matches the required signature and is never
+    // unloaded; out-of-context hooks take a null module.
+    unsafe {
+        SetWinEventHook(
+            first,
+            last,
+            null_mut(),
+            Some(on_win_event),
+            process,
+            0,
+            WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS,
+        )
+    }
 }
 
 fn emit(event: SourceEvent) {
@@ -161,20 +223,8 @@ impl Subscription {
         subscription.has_emergency_key =
             unsafe { RegisterHotKey(subscription.window, EMERGENCY_ID, held, u32::from(key.0)) }
                 != 0;
-        for (first, last) in RANGES {
-            // SAFETY: `on_win_event` matches the required signature and is
-            // never unloaded; out-of-context hooks take a null module.
-            let hook = unsafe {
-                SetWinEventHook(
-                    first,
-                    last,
-                    null_mut(),
-                    Some(on_win_event),
-                    0,
-                    0,
-                    WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS,
-                )
-            };
+        for range in RANGES {
+            let hook = subscribe(range, 0);
             if hook.is_null() {
                 return Err(io::Error::other("Windows refused to report window events"));
             }
@@ -186,6 +236,7 @@ impl Subscription {
 
 impl Drop for Subscription {
     fn drop(&mut self) {
+        release();
         for hook in &self.hooks {
             // SAFETY: created by this thread and released once.
             unsafe { UnhookWinEvent(*hook) };
@@ -248,7 +299,30 @@ unsafe extern "system" fn on_win_event(
 ) {
     if event == EVENT_SYSTEM_FOREGROUND {
         emit(SourceEvent::Platform(PlatformEvent::ForegroundChanged));
+    } else if event == EVENT_OBJECT_LOCATIONCHANGE {
+        if object != OBJID_WINDOW || child != 0 {
+            return;
+        }
+        // The last one may be lost: the end of the drag makes up for it.
+        if let Some(held) = HELD.get()
+            && held.window == hwnd
+            && held.reported.is_none_or(|at| at.elapsed() >= DRAG_INTERVAL)
+        {
+            HELD.set(Some(Held {
+                reported: Some(Instant::now()),
+                ..held
+            }));
+            emit(SourceEvent::Platform(PlatformEvent::WindowDragging(
+                WindowId(hwnd as isize),
+            )));
+        }
+    } else if event == EVENT_SYSTEM_MOVESIZESTART {
+        hold(hwnd);
+        emit(SourceEvent::Platform(PlatformEvent::WindowGrabbed(
+            WindowId(hwnd as isize),
+        )));
     } else if event == EVENT_SYSTEM_MOVESIZEEND {
+        release();
         emit(SourceEvent::Platform(PlatformEvent::WindowDragged(
             WindowId(hwnd as isize),
         )));

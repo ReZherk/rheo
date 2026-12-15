@@ -8,7 +8,7 @@ pub use rect::Rect;
 /// Way of dividing an area.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Layout {
-    /// One large window on the left, the rest stacked on the right.
+    /// One or a few large windows on the left, the rest stacked on the right.
     #[default]
     MasterStack,
     /// Each window takes half of what is left, alternating direction.
@@ -61,14 +61,14 @@ impl Layout {
     /// apart or identical, never partly on top of each other.
     /// [`Layout::Floating`] returns nothing, as does an area with no room for
     /// a pixel per window. `gap` separates windows from each other and from the
-    /// edges; it is dropped when there is no room for it. `master_percent` is
-    /// the share of the main window in [`Layout::MasterStack`].
+    /// edges; it is dropped when there is no room for it. `main` only matters
+    /// in [`Layout::MasterStack`].
     ///
     /// Applications refuse to be smaller than their minimum and would cover
     /// their neighbours. So, when a line of windows does not fit, it wraps into
     /// several; if that is not enough, the last windows share one place. Only
     /// when not even one window fits is the shortage shared instead.
-    pub fn arrange(self, area: Rect, slots: &[Slot], gap: i32, master_percent: u8) -> Vec<Rect> {
+    pub fn arrange(self, area: Rect, slots: &[Slot], gap: i32, main: Main) -> Vec<Rect> {
         if slots.is_empty() || self == Self::Floating {
             return Vec::new();
         }
@@ -83,8 +83,9 @@ impl Layout {
             if self != Self::Monocle && needed > surface(inner) {
                 continue;
             }
-            for lines in self.lines(places) {
-                if let Some(mut rects) = self.divide(inner, &kept, gap, master_percent, lines)
+            for (count, lines) in self.options(places, main.count) {
+                let main = Main { count, ..main };
+                if let Some(mut rects) = self.divide(inner, &kept, gap, main, lines)
                     && rects.iter().zip(&kept).all(|(rect, slot)| slot.fits(*rect))
                 {
                     rects.resize(slots.len(), rects[places - 1]);
@@ -92,24 +93,36 @@ impl Layout {
                 }
             }
         }
-        let lines = self.lines(slots.len()).next().unwrap_or(1);
-        self.divide(inner, slots, gap, master_percent, lines)
-            .or_else(|| self.divide(area, slots, 0, master_percent, lines))
+        let best = self.options(slots.len(), main.count).next();
+        let (count, lines) = best.unwrap_or((1, 1));
+        let main = Main { count, ..main };
+        self.divide(inner, slots, gap, main, lines)
+            .or_else(|| self.divide(area, slots, 0, main, lines))
             .unwrap_or_default()
     }
 
-    /// Numbers of lines in which `count` windows can be laid, best first.
-    fn lines(self, count: usize) -> impl Iterator<Item = usize> {
-        let (first, most) = match self {
-            Self::Floating | Self::Monocle | Self::Bsp => (1, 1),
-            Self::Columns | Self::Rows => (1, count),
-            Self::MasterStack => (1, count.saturating_sub(1).max(1)),
-            Self::Grid => {
-                let square = (1..=count).find(|n| n * n >= count).unwrap_or(count);
-                (square, count)
-            }
+    /// Ways in which `count` windows can be laid, best first: how many on the
+    /// main side, if there is one, and how many lines for the others.
+    fn options(self, count: usize, wanted: usize) -> impl Iterator<Item = (usize, usize)> {
+        let mains = match self {
+            Self::MasterStack => wanted.clamp(1, count.saturating_sub(1).max(1)),
+            _ => 1,
         };
-        std::iter::once(first).chain((1..=most).filter(move |lines| *lines != first))
+        (1..=mains).rev().flat_map(move |main| {
+            let (first, most) = match self {
+                Self::Floating | Self::Monocle | Self::Bsp => (1, 1),
+                Self::Columns | Self::Rows => (1, count),
+                Self::MasterStack => (1, count.saturating_sub(main).max(1)),
+                Self::Grid => {
+                    let square = (1..=count).find(|n| n * n >= count).unwrap_or(count);
+                    (square, count)
+                }
+            };
+            let others = (1..=most).filter(move |lines| *lines != first);
+            std::iter::once(first)
+                .chain(others)
+                .map(move |lines| (main, lines))
+        })
     }
 
     /// `None` when some window would be left without pixels.
@@ -118,7 +131,7 @@ impl Layout {
         area: Rect,
         slots: &[Slot],
         gap: i32,
-        master_percent: u8,
+        main: Main,
         lines: usize,
     ) -> Option<Vec<Rect>> {
         let rects = match self {
@@ -128,14 +141,15 @@ impl Layout {
             Self::Rows | Self::Grid => wrap(area, slots, gap, Axis::Vertical, lines),
             Self::MasterStack => match slots {
                 [_] => vec![area],
-                [main, stack @ ..] => {
-                    let percent = u32::from(master_percent.clamp(1, 99));
+                [first, ..] => {
+                    let (mains, stack) = slots.split_at(main.count);
+                    let percent = u32::from(main.percent.clamp(1, 99));
                     let widths = groups(stack, lines).into_iter();
                     let widths = widths.map(|group| widest(group, Axis::Horizontal));
                     let sides = [
                         Part {
-                            weight: percent * main.weight_x,
-                            min: main.min_width,
+                            weight: percent * first.weight_x,
+                            min: widest(mains, Axis::Horizontal),
                         },
                         Part {
                             weight: (100 - percent) * DEFAULT_WEIGHT,
@@ -143,7 +157,7 @@ impl Layout {
                         },
                     ];
                     let sides = columns(area, &sides, gap);
-                    let mut rects = vec![sides[0]];
+                    let mut rects = rows(sides[0], &parts(mains, Axis::Vertical), gap);
                     rects.extend(wrap(sides[1], stack, gap, Axis::Vertical, lines));
                     rects
                 }
@@ -191,10 +205,10 @@ impl Layout {
         index: usize,
         (axis, size): (Axis, i32),
         gap: i32,
-        master_percent: u8,
+        main: Main,
     ) -> bool {
         let measure = |slots: &[Slot]| {
-            let rects = self.arrange(area, slots, gap, master_percent);
+            let rects = self.arrange(area, slots, gap, main);
             rects.get(index).map_or(0, |rect| axis.length(*rect))
         };
         // The division that limits a window belongs to itself or to an earlier
@@ -231,6 +245,15 @@ impl Layout {
         }
         false
     }
+}
+
+/// Main side of [`Layout::MasterStack`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Main {
+    /// Windows in it: the first ones. At least one, and never all of them.
+    pub count: usize,
+    /// Its share of the width.
+    pub percent: u8,
 }
 
 /// Weight of a slot that has not been resized.
@@ -551,6 +574,10 @@ mod tests {
         },
     ];
 
+    fn main(count: usize, percent: u8) -> Main {
+        Main { count, percent }
+    }
+
     fn equal(count: usize) -> Vec<Slot> {
         vec![Slot::default(); count]
     }
@@ -577,7 +604,12 @@ mod tests {
                 for gap in [0, 1, 8, 40] {
                     for count in (0..=12).chain([25, 40]) {
                         for percent in [10, 50, 73, 90] {
-                            let rects = layout.arrange(area, &uneven(count), gap, percent);
+                            let rects = layout.arrange(
+                                area,
+                                &uneven(count),
+                                gap,
+                                main(usize::from(percent) % 4, percent),
+                            );
                             check(layout, area, count, gap, rects);
                         }
                     }
@@ -616,7 +648,9 @@ mod tests {
             for count in 0..=12 {
                 let expected = if layout == Layout::Floating { 0 } else { count };
                 assert_eq!(
-                    layout.arrange(AREAS[0], &equal(count), 8, 50).len(),
+                    layout
+                        .arrange(AREAS[0], &equal(count), 8, main(1, 50))
+                        .len(),
                     expected,
                     "{layout:?}"
                 );
@@ -642,7 +676,8 @@ mod tests {
 
     #[test]
     fn gaps_separate_windows_from_the_edges_and_each_other() {
-        let rects = Layout::Columns.arrange(Rect::from_edges(0, 0, 110, 50), &equal(2), 10, 50);
+        let rects =
+            Layout::Columns.arrange(Rect::from_edges(0, 0, 110, 50), &equal(2), 10, main(1, 50));
         assert_eq!(
             rects,
             [
@@ -655,15 +690,23 @@ mod tests {
     #[test]
     fn layouts_have_their_characteristic_shape() {
         let area = Rect::from_edges(0, 0, 1000, 600);
-        let master = Layout::MasterStack.arrange(area, &equal(3), 0, 60);
+        let master = Layout::MasterStack.arrange(area, &equal(3), 0, main(1, 60));
         assert_eq!(master[0], Rect::from_edges(0, 0, 600, 600));
         assert_eq!(master[2], Rect::from_edges(600, 300, 1000, 600));
-        let bsp = Layout::Bsp.arrange(area, &equal(3), 0, 50);
+        let two = Layout::MasterStack.arrange(area, &equal(4), 0, main(2, 60));
+        assert_eq!(two[1], Rect::from_edges(0, 300, 600, 600));
+        assert_eq!(two[3], Rect::from_edges(600, 300, 1000, 600));
+        let all = Layout::MasterStack.arrange(area, &equal(2), 0, main(2, 60));
+        assert_eq!(
+            all,
+            Layout::MasterStack.arrange(area, &equal(2), 0, main(1, 60))
+        );
+        let bsp = Layout::Bsp.arrange(area, &equal(3), 0, main(1, 50));
         assert_eq!(bsp[1], Rect::from_edges(500, 0, 1000, 300));
-        let grid = Layout::Grid.arrange(area, &equal(4), 0, 50);
+        let grid = Layout::Grid.arrange(area, &equal(4), 0, main(1, 50));
         assert_eq!(grid[3], Rect::from_edges(500, 300, 1000, 600));
         assert_eq!(
-            Layout::Monocle.arrange(area, &equal(2), 0, 50),
+            Layout::Monocle.arrange(area, &equal(2), 0, main(1, 50)),
             [area, area]
         );
     }
@@ -680,7 +723,7 @@ mod tests {
     fn neighbors_follow_the_screen() {
         // 0 | 1
         //   | 2
-        let rects = Layout::MasterStack.arrange(AREAS[0], &equal(3), 8, 50);
+        let rects = Layout::MasterStack.arrange(AREAS[0], &equal(3), 8, main(1, 50));
         let next = |from: usize, direction| neighbor(rects[from], rects.clone(), direction);
         assert_eq!(next(0, Direction::Right), Some(1));
         assert_eq!(next(1, Direction::Down), Some(2));
@@ -711,7 +754,7 @@ mod tests {
             ..Slot::default()
         };
         for layout in Layout::ALL {
-            if let Some(rect) = layout.arrange(area, &slots, 8, 50).get(2) {
+            if let Some(rect) = layout.arrange(area, &slots, 8, main(1, 50)).get(2) {
                 assert!(
                     rect.width >= 1100 || layout == Layout::Rows,
                     "{layout:?} {rect:?}"
@@ -733,7 +776,7 @@ mod tests {
             })
             .collect();
         for layout in Layout::ALL {
-            let rects = layout.arrange(AREAS[0], &slots, 8, 50);
+            let rects = layout.arrange(AREAS[0], &slots, 8, main(1, 50));
             for (rect, slot) in rects.iter().zip(&slots) {
                 assert!(slot.fits(*rect), "{layout:?} {rect:?} {slot:?}");
             }
@@ -743,7 +786,7 @@ mod tests {
                 assert_eq!(places.len(), 5, "{layout:?}: there is room for all");
             }
         }
-        let master = Layout::MasterStack.arrange(AREAS[0], &slots, 8, 50);
+        let master = Layout::MasterStack.arrange(AREAS[0], &slots, 8, main(1, 50));
         assert_eq!(master[0].width, 1268, "the main window keeps its share");
         assert_eq!((master[1].x, master[2].x), (1284, 1284));
         assert!(master[3].x > master[1].right() && master[3].x == master[4].x);
@@ -763,7 +806,7 @@ mod tests {
             Layout::Rows,
             Layout::Grid,
         ] {
-            let rects = layout.arrange(area, &slots, 0, 50);
+            let rects = layout.arrange(area, &slots, 0, main(1, 50));
             assert_eq!(rects[0], Rect::from_edges(0, 0, 500, 600), "{layout:?}");
             let shared = Rect::from_edges(500, 0, 1000, 600);
             assert_eq!(rects[1..], [shared; 4], "{layout:?}");
@@ -774,7 +817,8 @@ mod tests {
     fn one_large_minimum_only_takes_what_it_needs() {
         let mut slots = equal(3);
         slots[0].min_width = 500;
-        let rects = Layout::Columns.arrange(Rect::from_edges(0, 0, 900, 100), &slots, 0, 50);
+        let rects =
+            Layout::Columns.arrange(Rect::from_edges(0, 0, 900, 100), &slots, 0, main(1, 50));
         assert_eq!(
             rects.iter().map(|r| r.width).collect::<Vec<_>>(),
             [500, 200, 200]
@@ -786,7 +830,8 @@ mod tests {
         let mut slots = equal(2);
         slots[0].min_width = 900;
         slots[1].min_width = 300;
-        let rects = Layout::Columns.arrange(Rect::from_edges(0, 0, 800, 100), &slots, 0, 50);
+        let rects =
+            Layout::Columns.arrange(Rect::from_edges(0, 0, 800, 100), &slots, 0, main(1, 50));
         assert_eq!(
             rects.iter().map(|r| r.width).collect::<Vec<_>>(),
             [600, 200]
@@ -800,9 +845,10 @@ mod tests {
             for index in 0..4 {
                 for (axis, size) in [(Axis::Horizontal, 900), (Axis::Vertical, 500)] {
                     let mut slots = equal(4);
-                    let before = layout.arrange(area, &slots, 8, 50);
-                    let changed = layout.resize(area, &mut slots, index, (axis, size), 8, 50);
-                    let after = layout.arrange(area, &slots, 8, 50);
+                    let before = layout.arrange(area, &slots, 8, main(1, 50));
+                    let changed =
+                        layout.resize(area, &mut slots, index, (axis, size), 8, main(1, 50));
+                    let after = layout.arrange(area, &slots, 8, main(1, 50));
                     let case = format!("{layout:?} {index} {axis:?}");
                     if changed {
                         assert!(
@@ -816,7 +862,7 @@ mod tests {
             }
         }
         let resizes = |layout: Layout, index, axis| {
-            layout.resize(area, &mut equal(3), index, (axis, 600), 0, 50)
+            layout.resize(area, &mut equal(3), index, (axis, 600), 0, main(1, 50))
         };
         assert!(resizes(Layout::MasterStack, 2, Axis::Horizontal));
         assert!(resizes(Layout::MasterStack, 2, Axis::Vertical));

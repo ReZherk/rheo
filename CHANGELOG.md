@@ -14,7 +14,7 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y [versio
 - `rheoctl`: `keys`, `keys on|off`, `layout next`, `maximize` y `close`.
 - Tiling, apagado de forma predeterminada: layouts `master-stack`, `bsp`, `columns`, `rows`, `grid`, `monocle` y `floating`, en varios monitores y con separación configurable.
 - `rheoctl`: `tiling on|off`, `layout list|set`, `focus`, `move`, `resize` y `float`.
-- Layout propio para cada monitor, tamaños ajustables por orden o arrastrando bordes, e intercambio al soltar una ventana sobre otra.
+- Layout propio para cada monitor, tamaños ajustables por orden o arrastrando bordes, y cambio de sitio arrastrando una ventana.
 - Respeto del tamaño mínimo de cada aplicación.
 - Posición original de cada ventana guardada antes de moverla, y restaurada al apagar, pausar, parar, volver a arrancar tras una caída o con `rheoctl recover`.
 - Sección `[tiling]` y opción `windows.only_processes` en la configuración.
@@ -27,5 +27,6 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y [versio
 
 ### Corregido
 
+- En `master-stack` el lado izquierdo tenía siempre una sola ventana: ahora, al arrastrar o mover una al otro lado, se añade a él, y las demás se recolocan mientras la arrastras.
 - Las ventanas se tapaban entre sí cuando sus tamaños mínimos no cabían en una columna: ahora se reparten en varias o comparten un hueco.
 - Una ventana podía quedar con un tamaño equivocado si Rheo la medía mientras aún se movía.

@@ -24,7 +24,7 @@ Ninguna.
 
 ## Interfaz pública
 
-`Rect`, `Layout`, `Slot` (peso y tamaño mínimo de una ventana), `Axis`, `Direction`, `neighbor`.
+`Rect`, `Layout`, `Main` (ventanas y anchura del lado principal), `Slot` (peso y tamaño mínimo de una ventana), `Axis`, `Direction`, `neighbor`.
 
 ## Eventos
 
@@ -52,7 +52,7 @@ Por propiedades: miles de combinaciones de área, cantidad, separación, pesos y
 
 ## Rendimiento
 
-Con 100 ventanas, menos de 13 µs por cálculo, o 57 µs en `bsp`, que suma los mínimos de las ventanas restantes en cada corte. Si no caben, hasta 0,2 ms, porque prueba varios repartos (`examples/bench.rs`). Cambiar un tamaño repite el cálculo varias decenas de veces.
+Con 100 ventanas, menos de 13 µs por cálculo, o 57 µs en `bsp`, que suma los mínimos de las ventanas restantes en cada corte. Si no caben, hasta 0,3 ms, porque prueba varios repartos (`examples/bench.rs`). Cambiar un tamaño repite el cálculo varias decenas de veces.
 
 ## Seguridad
 
