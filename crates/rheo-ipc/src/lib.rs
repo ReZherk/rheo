@@ -39,6 +39,8 @@ pub enum Request {
         /// On every monitor, instead of the one in use.
         everywhere: bool,
     },
+    /// Change the layout of the monitor in use to the next one.
+    NextLayout,
     /// Focus the next window in a direction.
     Focus {
         /// Where to look.
@@ -58,8 +60,91 @@ pub enum Request {
     ResetSizes,
     /// Take the focused window out of the layout, or put it back.
     ToggleFloating,
+    /// Maximize the focused window, or return it to its place.
+    ToggleMaximized,
+    /// Ask the focused window to close.
+    Close,
+    /// Start or stop using the shortcuts.
+    Keyboard {
+        /// Whether to use them.
+        enabled: bool,
+    },
+    /// Shortcuts and what they do.
+    Keys,
     /// Shut the engine down cleanly.
     Stop,
+}
+
+impl Request {
+    /// Reads a command as the user writes it, e.g. `["focus", "left"]`.
+    pub fn from_words(words: &[&str]) -> Option<Self> {
+        let direction = |name: &str| match name {
+            "left" => Some(Direction::Left),
+            "right" => Some(Direction::Right),
+            "up" => Some(Direction::Up),
+            "down" => Some(Direction::Down),
+            _ => None,
+        };
+        let switch = |name: &str| match name {
+            "on" => Some(true),
+            "off" => Some(false),
+            _ => None,
+        };
+        Some(match *words {
+            ["status"] => Self::Status,
+            ["windows"] => Self::Windows,
+            ["monitors"] => Self::Monitors,
+            ["pause"] => Self::Pause,
+            ["resume"] => Self::Resume,
+            ["reload"] => Self::Reload,
+            ["stop"] => Self::Stop,
+            ["tiling", enabled] => Self::Tiling {
+                enabled: switch(enabled)?,
+            },
+            ["keys"] => Self::Keys,
+            ["keys", enabled] => Self::Keyboard {
+                enabled: switch(enabled)?,
+            },
+            ["layout", "list"] => Self::Layouts,
+            ["layout", "next"] => Self::NextLayout,
+            ["layout", "set", name] => Self::SetLayout {
+                name: name.into(),
+                everywhere: false,
+            },
+            ["layout", "set", name, "all"] => Self::SetLayout {
+                name: name.into(),
+                everywhere: true,
+            },
+            ["focus", name] => Self::Focus {
+                direction: direction(name)?,
+            },
+            ["move", name] => Self::Move {
+                direction: direction(name)?,
+            },
+            ["resize", "reset"] => Self::ResetSizes,
+            ["resize", change] => Self::Resize {
+                change: match change {
+                    "wider" => Resize::Wider,
+                    "narrower" => Resize::Narrower,
+                    "taller" => Resize::Taller,
+                    "shorter" => Resize::Shorter,
+                    _ => return None,
+                },
+            },
+            ["float"] => Self::ToggleFloating,
+            ["maximize"] => Self::ToggleMaximized,
+            ["close"] => Self::Close,
+            _ => return None,
+        })
+    }
+
+    /// Whether it does something, rather than ask.
+    pub fn is_action(&self) -> bool {
+        !matches!(
+            self,
+            Self::Status | Self::Windows | Self::Monitors | Self::Layouts | Self::Keys
+        )
+    }
 }
 
 /// Change of size.
@@ -114,6 +199,15 @@ pub enum Response {
         /// Every layout.
         available: Vec<String>,
     },
+    /// Answer to [`Request::Keys`].
+    Keys {
+        /// The shortcuts are in use.
+        enabled: bool,
+        /// Every shortcut, e.g. `super+q`, with its action.
+        bindings: Vec<(String, String)>,
+        /// Longest time taken to decide about a key, in microseconds.
+        slowest_us: u64,
+    },
 }
 
 /// Engine summary.
@@ -129,6 +223,8 @@ pub struct Status {
     pub tiling: bool,
     /// Layout of the monitor in use, also when tiling is off.
     pub layout: String,
+    /// Shortcuts are in use.
+    pub keyboard: bool,
     /// Started with default settings after repeated failures.
     pub safe_mode: bool,
     /// Seconds since the engine started.

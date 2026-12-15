@@ -288,6 +288,20 @@ impl<P: Platform> Engine<P> {
         self.placed.clear();
     }
 
+    /// The focused window as it is now, if Rheo may act on it.
+    pub fn managed_focus(&mut self) -> Option<&WindowSnapshot> {
+        self.refresh_focus();
+        let (window, disposition) = self.windows.get(&self.focused?)?;
+        (!matches!(disposition, Disposition::Ignore(_))).then_some(window)
+    }
+
+    /// Puts a window back in its tile, wherever the user took it. Returns
+    /// whether it has one.
+    pub fn retile(&mut self, id: WindowId) -> bool {
+        self.placed.remove(&id);
+        self.is_tiling() && self.arrangement().iter().any(|(tile, _)| tile.id == id)
+    }
+
     /// Windows that could be tiled but that the user wants loose, one by one or
     /// with the floating layout.
     pub fn loose(&self) -> Vec<WindowId> {
@@ -378,8 +392,20 @@ impl<P: Platform> Engine<P> {
         if let Some(index) = self.beside_in_stack(direction) {
             return Some(self.tiles[index].id);
         }
-        neighbor(origin, stops.iter().map(|(_, frame)| *frame), direction)
-            .map(|index| stops[index].0)
+        let next = neighbor(origin, stops.iter().map(|(_, frame)| *frame), direction);
+        if let Some(index) = next {
+            return Some(stops[index].0);
+        }
+        // From the desktop, or a window that Rheo ignores, there may be nothing
+        // beside, only on top. Any arrow leads back to the windows.
+        let outside = !stops.iter().any(|(id, _)| Some(*id) == self.focused);
+        let here = self.current_monitor().map(|monitor| monitor.id);
+        let near = stops
+            .iter()
+            .find(|(id, _)| self.windows.get(id).map(|(window, _)| window.monitor) == here);
+        near.or(stops.first())
+            .filter(|_| outside)
+            .map(|(id, _)| *id)
     }
 
     /// Swaps the focused window with the one in `direction`, or sends it to an
@@ -1131,5 +1157,44 @@ mod tests {
         engine.handle(PlatformEvent::WindowChanged(WindowId(2)));
         // It looks in place, and would stop being so a moment later.
         assert_eq!(engine.plan().len(), 1);
+    }
+
+    #[test]
+    fn a_maximized_window_can_be_sent_back_to_its_tile() {
+        let (fake, mut engine) = tiled(Layout::Columns, &[(1, 1), (2, 1)]);
+        settle(&fake, &mut engine);
+        change(&fake, 1, |w| w.maximized = true);
+        assert!(engine.managed_focus().unwrap().maximized);
+        assert!(settle(&fake, &mut engine).is_empty());
+        assert!(engine.retile(WindowId(1)));
+        assert_eq!(settle(&fake, &mut engine), [(1, 0, 500)]);
+        engine.set_enabled(false);
+        assert!(!engine.retile(WindowId(1)));
+    }
+
+    #[test]
+    fn shortcuts_do_not_act_on_windows_rheo_ignores() {
+        let (fake, mut engine) = tiled(Layout::Columns, &[(1, 1)]);
+        assert!(engine.managed_focus().is_some());
+        change(&fake, 1, |w| w.system_surface = true);
+        assert_eq!(engine.managed_focus(), None);
+    }
+
+    #[test]
+    fn arrows_lead_from_the_desktop_to_the_windows() {
+        let (fake, mut engine) = tiled(Layout::Columns, &[(1, 1), (2, 2), (9, 2)]);
+        change(&fake, 9, |w| {
+            w.system_surface = true;
+            w.frame = Rect::from_edges(0, 0, 2000, 1000);
+        });
+        engine.resync();
+        settle(&fake, &mut engine);
+        focus(&fake, &mut engine, 9);
+        for direction in [Direction::Left, Direction::Up] {
+            assert_eq!(engine.focus_target(direction), Some(WindowId(2)));
+        }
+        // Among windows, the edge of the screen is still the end.
+        focus(&fake, &mut engine, 1);
+        assert_eq!(engine.focus_target(Direction::Left), None);
     }
 }

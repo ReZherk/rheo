@@ -2,7 +2,7 @@
 
 **Redefining the Windows Desktop.** Entorno de escritorio nativo con tiling para Windows 11, escrito en Rust. Del griego Ῥέω, «fluir».
 
-> **Estado: pre-alfa.** Organiza ventanas en mosaico, controlado desde la terminal y apagado hasta que lo pidas. Aún no hay atajos de teclado, workspaces, barra ni lanzador. El detalle real está en [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md).
+> **Estado: pre-alfa.** Organiza ventanas en mosaico, con atajos de teclado o desde la terminal, y apagado hasta que lo pidas. Aún no hay workspaces, barra ni lanzador. El detalle real está en [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md).
 
 ## Probarlo
 
@@ -13,6 +13,7 @@ cargo build --release
 .\target\release\rheo.exe            # motor; Ctrl+C para salir
 .\target\release\rheoctl.exe status  # desde otra terminal
 .\target\release\rheoctl.exe tiling on    # organiza tus ventanas
+.\target\release\rheoctl.exe keys on      # atajos: SUPER+flechas, SUPER+Q…
 .\target\release\rheoctl.exe tiling off   # las devuelve a su sitio
 ```
 

@@ -105,3 +105,19 @@ impl Drop for Engine<'_> {
         let _ = self.process.wait();
     }
 }
+
+/// Presses a shortcut. Returns whether somebody intercepted it.
+pub fn press(chord: &str) -> bool {
+    let engine = Path::new(env!("CARGO_BIN_EXE_rheo"));
+    let program = engine.with_file_name("examples").join("press.exe");
+    assert!(
+        program.exists(),
+        "run `cargo build -p rheo-windows --example press`"
+    );
+    let output = Command::new(program).arg(chord).output().unwrap();
+    match String::from_utf8(output.stdout).unwrap().trim() {
+        "hidden" => true,
+        "seen" => false,
+        other => panic!("unexpected output: {other:?}"),
+    }
+}

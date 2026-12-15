@@ -20,11 +20,11 @@ use windows_sys::Win32::System::Threading::{
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     ASFW_ANY, AllowSetForegroundWindow, GetForegroundWindow, GetWindowPlacement, GetWindowRect,
-    GetWindowThreadProcessId, IsIconic, IsZoomed, MINMAXINFO, SMTO_ABORTIFHUNG, SW_SHOWMAXIMIZED,
-    SW_SHOWMINNOACTIVE, SW_SHOWNOACTIVATE, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOOWNERZORDER,
-    SWP_NOZORDER, SendMessageTimeoutW, SetForegroundWindow, SetWindowPlacement, SetWindowPos,
-    ShowWindowAsync, WINDOWPLACEMENT, WM_GETMINMAXINFO, WPF_ASYNCWINDOWPLACEMENT,
-    WPF_RESTORETOMAXIMIZED,
+    GetWindowThreadProcessId, IsIconic, IsZoomed, MINMAXINFO, PostMessageW, SMTO_ABORTIFHUNG,
+    SW_MAXIMIZE, SW_RESTORE, SW_SHOWMAXIMIZED, SW_SHOWMINNOACTIVE, SW_SHOWNOACTIVATE,
+    SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_NOZORDER, SendMessageTimeoutW,
+    SetForegroundWindow, SetWindowPlacement, SetWindowPos, ShowWindowAsync, WINDOWPLACEMENT,
+    WM_CLOSE, WM_GETMINMAXINFO, WPF_ASYNCWINDOWPLACEMENT, WPF_RESTORETOMAXIMIZED,
 };
 
 use crate::desktop::{dwm_attribute, rect};
@@ -32,6 +32,12 @@ use crate::desktop::{dwm_attribute, rect};
 /// How long to wait for a window to leave the maximized state. Its borders
 /// cannot be measured before.
 const UNMAXIMIZE_WAIT: Duration = Duration::from_millis(150);
+
+/// How long to wait for a window that is moving, to measure its borders.
+const SETTLE_WAIT: Duration = Duration::from_millis(50);
+
+/// No border is wider, even on the largest scale.
+const WIDEST_BORDER: i32 = 64;
 
 /// How long an application may take to tell its minimum size.
 const ANSWER_WAIT_MS: u32 = 50;
@@ -69,14 +75,12 @@ pub fn place(id: WindowId, frame: Rect) -> io::Result<()> {
             thread::sleep(Duration::from_millis(2));
         }
     }
-    let outer = bounds(hwnd).ok_or_else(io::Error::last_os_error)?;
-    let seen = visible_bounds(hwnd).unwrap_or(outer);
-    // Invisible resize borders, different in every application.
+    let borders = borders(hwnd).ok_or_else(io::Error::last_os_error)?;
     let target = Rect::from_edges(
-        frame.x - (seen.x - outer.x),
-        frame.y - (seen.y - outer.y),
-        frame.right() + (outer.right() - seen.right()),
-        frame.bottom() + (outer.bottom() - seen.bottom()),
+        frame.x - borders.left,
+        frame.y - borders.top,
+        frame.right() + borders.right,
+        frame.bottom() + borders.bottom,
     );
     set_bounds(hwnd, target)
 }
@@ -103,10 +107,9 @@ pub(crate) fn min_size(id: WindowId) -> (i32, i32) {
     if answered == 0 {
         return (0, 0);
     }
-    let (borders_x, borders_y) = match (bounds(hwnd), visible_bounds(hwnd)) {
-        (Some(outer), Some(seen)) => (outer.width - seen.width, outer.height - seen.height),
-        _ => (0, 0),
-    };
+    let (borders_x, borders_y) = borders(hwnd).map_or((0, 0), |borders| {
+        (borders.left + borders.right, borders.top + borders.bottom)
+    });
     let POINT { x, y } = info.ptMinTrackSize;
     ((x - borders_x).max(0), (y - borders_y).max(0))
 }
@@ -180,6 +183,25 @@ pub fn focus(id: WindowId) -> io::Result<()> {
     }
 }
 
+/// Asks a window to close, as its close button does. The application may ask
+/// the user first.
+pub fn close(id: WindowId) -> io::Result<()> {
+    // SAFETY: any handle value is accepted.
+    check(unsafe { PostMessageW(id.0 as HWND, WM_CLOSE, 0, 0) })
+}
+
+/// Maximizes a window, or returns it to its normal size.
+pub fn toggle_maximized(id: WindowId) -> io::Result<()> {
+    let hwnd = id.0 as HWND;
+    let command = if is_maximized(hwnd) {
+        SW_RESTORE
+    } else {
+        SW_MAXIMIZE
+    };
+    // SAFETY: any handle value is accepted.
+    check(unsafe { ShowWindowAsync(hwnd, command) })
+}
+
 /// Lets the engine change the focus on behalf of this process, if this process
 /// may do it itself.
 pub fn allow_focus_change() {
@@ -239,6 +261,45 @@ fn bounds(hwnd: HWND) -> Option<Rect> {
     let mut bounds = RECT::default();
     // SAFETY: `bounds` is a live local.
     (unsafe { GetWindowRect(hwnd, &mut bounds) } != 0).then(|| rect(bounds))
+}
+
+/// Invisible resize borders of a window, different in every application.
+///
+/// They come from two questions to Windows, and the window may move between
+/// them, or the second answer may lag behind. Mixing the old position with the
+/// new one would give absurd borders, so the measure is repeated until it
+/// holds still.
+fn borders(hwnd: HWND) -> Option<RECT> {
+    let measure = || {
+        let outer = bounds(hwnd)?;
+        let seen = visible_bounds(hwnd).unwrap_or(outer);
+        let borders = RECT {
+            left: seen.x - outer.x,
+            top: seen.y - outer.y,
+            right: outer.right() - seen.right(),
+            bottom: outer.bottom() - seen.bottom(),
+        };
+        Some((outer, borders))
+    };
+    let sides = |b: &RECT| [b.left, b.top, b.right, b.bottom];
+    let deadline = Instant::now() + SETTLE_WAIT;
+    let mut last = measure()?;
+    loop {
+        thread::sleep(Duration::from_millis(1));
+        let next = measure()?;
+        let still = next.0 == last.0 && sides(&next.1) == sides(&last.1);
+        let plausible = sides(&next.1)
+            .iter()
+            .all(|side| (0..=WIDEST_BORDER).contains(side));
+        if still && plausible {
+            return Some(next.1);
+        }
+        if Instant::now() > deadline {
+            // Better a few pixels off than an absurd size.
+            return Some(if plausible { next.1 } else { RECT::default() });
+        }
+        last = next;
+    }
 }
 
 fn visible_bounds(hwnd: HWND) -> Option<Rect> {

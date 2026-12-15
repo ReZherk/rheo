@@ -12,6 +12,7 @@ Un evento de Windows llega tarde, puede repetirse, y el `HWND` puede estar ya re
 | `WindowDragged(id)` | `EVENT_SYSTEM_MOVESIZEEND` | Si cambió de tamaño, reparte de nuevo; si se soltó sobre otra, las intercambia; si cambió de monitor, la adopta allí; si no, la devuelve a su hueco |
 | `ForegroundChanged` | `EVENT_SYSTEM_FOREGROUND` | Consulta el foco y reinspecciona esa ventana |
 | `DesktopChanged` | `WM_DISPLAYCHANGE`, `WM_DPICHANGED`, `WM_SETTINGCHANGE` (área de trabajo), reanudación de energía | Reconstruye todo |
+| `Emergency` | `WM_HOTKEY` (Ctrl+Alt+Win+P) | Suelta el teclado y pausa; si ya estaba en pausa, reanuda |
 | `SessionEnding` | `WM_ENDSESSION` | Cierre limpio |
 | `Stopped` | Fin del hilo de eventos | Salida con error |
 

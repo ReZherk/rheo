@@ -6,6 +6,9 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y [versio
 
 ### Añadido
 
+- Atajos de teclado configurables con la tecla Windows, apagados de forma predeterminada: foco, mover, cerrar, maximizar, flotar, layouts y abrir programas. Se listan con `rheoctl keys`.
+- Ctrl+Alt+Win+P pausa y reanuda Rheo aunque lo demás falle.
+- `rheoctl`: `keys`, `keys on|off`, `layout next`, `maximize` y `close`.
 - Tiling, apagado de forma predeterminada: layouts `master-stack`, `bsp`, `columns`, `rows`, `grid`, `monocle` y `floating`, en varios monitores y con separación configurable.
 - `rheoctl`: `tiling on|off`, `layout list|set`, `focus`, `move`, `resize` y `float`.
 - Layout propio para cada monitor, tamaños ajustables por orden o arrastrando bordes, e intercambio al soltar una ventana sobre otra.
@@ -18,3 +21,7 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y [versio
 - Modo seguro automático tras tres ejecuciones fallidas seguidas, o manual con `rheo --safe-mode`.
 - IPC local versionado, restringido al usuario actual.
 - Documentación, ADR, validaciones automáticas y CI.
+
+### Corregido
+
+- Una ventana podía quedar con un tamaño equivocado si Rheo la medía mientras aún se movía.

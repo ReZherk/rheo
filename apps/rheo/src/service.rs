@@ -1,13 +1,19 @@
-use std::time::Instant;
+use std::collections::BTreeMap;
+use std::time::{Duration, Instant};
 
-use rheo_config::{Config, Paths};
+use rheo_config::{Action, Binding, Config, Paths};
 use rheo_core::{Axis, Disposition, Engine, Layout, Mode, PlatformEvent, Rules, Tiling};
+use rheo_input::Chord;
 use rheo_ipc::{Direction, Monitor, Rect, Request, Resize, Response, Status, Window};
 use rheo_recovery::{LoadedConfig, WindowJournal, reload_config};
-use rheo_windows::{Desktop, focus};
-use tracing::error;
+use rheo_windows::{Desktop, Keyboard, close, default_browser, focus, launch, toggle_maximized};
+use tracing::{debug, error, info, warn};
 
 use crate::mover::Mover;
+
+/// How often to make sure that Windows has not removed the keyboard hook, which
+/// it does in silence. Only checked when the user changes window.
+const HOOK_RENEWAL: Duration = Duration::from_secs(60);
 
 /// The engine plus what is needed to answer clients about it.
 pub(crate) struct Service {
@@ -15,6 +21,12 @@ pub(crate) struct Service {
     mover: Mover,
     /// What the configuration says, which the user may have overridden since.
     configured: Tiling,
+    keyboard: Keyboard,
+    keys_enabled: bool,
+    keys_configured: bool,
+    bindings: BTreeMap<Chord, Binding>,
+    /// When the shortcuts were last requested from Windows, if in use.
+    listening_since: Option<Instant>,
     paths: Paths,
     config_problem: Option<String>,
     safe_mode: bool,
@@ -27,6 +39,7 @@ impl Service {
         paths: Paths,
         loaded: LoadedConfig,
         journal: WindowJournal,
+        keyboard: Keyboard,
         safe_mode: bool,
         started: Instant,
     ) -> Self {
@@ -44,6 +57,11 @@ impl Service {
             engine,
             mover,
             configured,
+            keyboard,
+            keys_enabled: loaded.config.keyboard.enabled,
+            keys_configured: loaded.config.keyboard.enabled,
+            bindings: bindings(&loaded.config),
+            listening_since: None,
             paths,
             config_problem: loaded.problem,
             safe_mode,
@@ -51,17 +69,94 @@ impl Service {
             startup_ms,
         };
         service.settle();
+        service.sync_keyboard();
         service
     }
 
     pub(crate) fn handle(&mut self, event: PlatformEvent) {
         self.engine.handle(event);
         self.settle();
+        // Windows removes a hook that answers late, e.g. after a suspension.
+        let renew = match event {
+            PlatformEvent::DesktopChanged => true,
+            PlatformEvent::ForegroundChanged => self
+                .listening_since
+                .is_some_and(|since| since.elapsed() > HOOK_RENEWAL),
+            _ => false,
+        };
+        if renew {
+            self.sync_keyboard();
+        }
+    }
+
+    /// The emergency shortcut. Keys are already free when this runs.
+    pub(crate) fn toggle_pause(&mut self) {
+        info!("emergency shortcut");
+        self.answer(if self.engine.mode() == Mode::Paused {
+            &Request::Resume
+        } else {
+            &Request::Pause
+        });
+    }
+
+    /// Does what a shortcut says. Returns the command, if it was one.
+    pub(crate) fn run_shortcut(&mut self, chord: Chord) -> Option<Request> {
+        // Pressed just before a pause, or before the shortcuts changed.
+        self.listening_since?;
+        let binding = self.bindings.get(&chord)?;
+        let (program, arguments) = match binding.action.clone() {
+            Action::Command(request) => {
+                if let Response::Error { message } = self.answer(&request) {
+                    debug!(%message, "shortcut without effect");
+                }
+                return Some(request);
+            }
+            Action::Run { program, arguments } => (program, arguments),
+            Action::Browser => match default_browser() {
+                Some(program) => (program, String::new()),
+                None => {
+                    warn!("Windows has no default browser");
+                    return None;
+                }
+            },
+        };
+        let report = |outcome: std::io::Result<()>| {
+            if let Err(error) = outcome {
+                warn!(%error, "cannot open the program of a shortcut");
+            }
+        };
+        if let Err(error) = launch(program, arguments, report) {
+            warn!(%error, "cannot open the program of a shortcut");
+        }
+        None
+    }
+
+    /// Takes or gives back the keyboard, according to the current state.
+    fn sync_keyboard(&mut self) -> Option<String> {
+        self.listening_since = None;
+        if !self.keys_enabled || self.engine.mode() == Mode::Paused {
+            self.keyboard.control().release();
+            return None;
+        }
+        match self
+            .keyboard
+            .listen(self.bindings.keys().copied().collect())
+        {
+            Ok(()) => {
+                self.listening_since = Some(Instant::now());
+                None
+            }
+            Err(error) => {
+                error!(%error, "cannot use the shortcuts");
+                Some(format!("Windows did not allow the shortcuts: {error}"))
+            }
+        }
     }
 
     /// Returns every window to its original place.
     pub(crate) fn shut_down(&mut self) {
         self.engine.set_mode(Mode::Paused);
+        self.sync_keyboard();
         self.settle();
     }
 
@@ -131,11 +226,15 @@ impl Service {
             },
             Request::Pause => {
                 self.engine.set_mode(Mode::Paused);
+                self.sync_keyboard();
                 Response::Done
             }
             Request::Resume => {
                 self.engine.set_mode(Mode::Compatible);
-                Response::Done
+                match self.sync_keyboard() {
+                    Some(problem) => failure(&problem),
+                    None => Response::Done,
+                }
             }
             Request::Reload => self.reload(),
             Request::Tiling { enabled } => {
@@ -159,6 +258,46 @@ impl Service {
                     Response::Done
                 }
                 None => failure("unknown layout; see `rheoctl layout list`"),
+            },
+            Request::NextLayout => {
+                let current = self.layout_in_use();
+                let index = Layout::ALL.iter().position(|layout| *layout == current);
+                let next = index.map_or(0, |index| (index + 1) % Layout::ALL.len());
+                self.engine.set_layout(Layout::ALL[next], false);
+                self.release_loose();
+                Response::Done
+            }
+            Request::Close => match self.engine.managed_focus().map(|window| window.id) {
+                Some(id) => done(close(id)),
+                None => failure("Rheo does not manage the focused window"),
+            },
+            Request::ToggleMaximized => {
+                let focused = self.engine.managed_focus();
+                match focused.map(|window| (window.id, window.maximized)) {
+                    // Back to its tile, if it has one.
+                    Some((id, true)) if self.engine.retile(id) => Response::Done,
+                    Some((id, _)) => done(toggle_maximized(id)),
+                    None => failure("Rheo does not manage the focused window"),
+                }
+            }
+            Request::Keyboard { enabled } => {
+                self.keys_enabled = *enabled;
+                if *enabled && self.engine.mode() == Mode::Paused {
+                    return failure("Rheo is paused: shortcuts will work after `rheoctl resume`");
+                }
+                match self.sync_keyboard() {
+                    Some(problem) => failure(&problem),
+                    None => Response::Done,
+                }
+            }
+            Request::Keys => Response::Keys {
+                enabled: self.listening_since.is_some(),
+                bindings: self
+                    .bindings
+                    .iter()
+                    .map(|(chord, binding)| (chord.to_string(), binding.text.clone()))
+                    .collect(),
+                slowest_us: self.keyboard.slowest_us(),
             },
             Request::Focus { direction } => match self.engine.focus_target(side(*direction)) {
                 Some(id) => match focus(id) {
@@ -222,7 +361,17 @@ impl Service {
                     self.engine.set_tiling(configured);
                     self.release_loose();
                 }
+                let enabled = loaded.config.keyboard.enabled;
+                if enabled != self.keys_configured {
+                    self.keys_configured = enabled;
+                    self.keys_enabled = enabled;
+                }
+                self.bindings = bindings(&loaded.config);
+                let problem = self.sync_keyboard();
                 self.config_problem = None;
+                if let Some(message) = problem {
+                    return Response::Error { message };
+                }
                 Response::Done
             }
             Err(message) => {
@@ -247,6 +396,7 @@ impl Service {
             mode: self.engine.mode().as_str().into(),
             tiling: self.engine.is_tiling(),
             layout: self.layout_in_use().name().into(),
+            keyboard: self.listening_since.is_some(),
             safe_mode: self.safe_mode,
             uptime_seconds: self.started.elapsed().as_secs(),
             startup_ms: self.startup_ms,
@@ -304,6 +454,20 @@ fn rules(config: &Config) -> Rules {
         only_processes: config.windows.only_processes.clone(),
         ignore_processes: config.windows.ignore_processes.clone(),
         ignore_classes: config.windows.ignore_classes.clone(),
+    }
+}
+
+/// Validation guarantees that they can be read.
+fn bindings(config: &Config) -> BTreeMap<Chord, Binding> {
+    config.keyboard.bindings().unwrap_or_default()
+}
+
+fn done(outcome: std::io::Result<()>) -> Response {
+    match outcome {
+        Ok(()) => Response::Done,
+        Err(error) => Response::Error {
+            message: format!("Windows did not allow it: {error}"),
+        },
     }
 }
 

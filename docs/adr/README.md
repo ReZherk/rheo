@@ -22,3 +22,4 @@ Para crear uno, copia [template.md](template.md) con el siguiente número y añ�
 | [0014](0014-politica-de-dependencias.md) | Dependencias mínimas y auditadas | Aceptada |
 | [0015](0015-politica-de-documentacion.md) | Docs as Code, en español | Aceptada |
 | [0016](0016-colocacion-de-ventanas.md) | Planificar, anotar y después mover | Aceptada |
+| [0017](0017-atajos-sin-estado-y-foco.md) | Atajos sin estado y derecho al foco | Aceptada |

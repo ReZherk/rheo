@@ -24,7 +24,7 @@ Un módulo: mensajes y un sobre con la versión.
 
 ## Interfaz pública
 
-`Request`, `Response`, `encode`, `decode`, `PROTOCOL_VERSION`.
+`Request` (`from_words` lee los comandos de la CLI y de los atajos), `Response`, `encode`, `decode`, `PROTOCOL_VERSION`.
 
 ## Eventos
 

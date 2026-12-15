@@ -3,6 +3,7 @@
 //! Only settings that already have an effect exist here; unknown keys are
 //! rejected so that a typo never fails silently.
 
+mod keyboard;
 mod paths;
 
 use std::collections::BTreeMap;
@@ -11,6 +12,7 @@ use std::fmt;
 use rheo_layout::Layout;
 use serde::Deserialize;
 
+pub use keyboard::{Action, Binding, Keyboard};
 pub use paths::Paths;
 
 /// Schema version understood by this build.
@@ -28,6 +30,8 @@ pub struct Config {
     pub windows: Windows,
     /// How to arrange them.
     pub tiling: Tiling,
+    /// Shortcuts.
+    pub keyboard: Keyboard,
 }
 
 impl Default for Config {
@@ -37,6 +41,7 @@ impl Default for Config {
             log: Log::default(),
             windows: Windows::default(),
             tiling: Tiling::default(),
+            keyboard: Keyboard::default(),
         }
     }
 }
@@ -214,7 +219,11 @@ impl Config {
                 "tiling.master_percent must be between 10 and 90, not {master_percent}"
             ));
         }
-        Ok(())
+        let bindings = self.keyboard.bindings();
+        bindings.map_or_else(
+            |problem| invalid(format!("keyboard: {problem}")),
+            |_| Ok(()),
+        )
     }
 }
 

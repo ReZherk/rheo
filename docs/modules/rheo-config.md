@@ -16,15 +16,15 @@ No lee ni escribe archivos de configuración: recibe texto. De eso se encarga [r
 
 ## Arquitectura interna
 
-`lib` (esquema y validación) y `paths` (ubicaciones y `RHEO_HOME`).
+`lib` (esquema y validación), `keyboard` (atajos predeterminados y acciones) y `paths` (ubicaciones y `RHEO_HOME`).
 
 ## Dependencias
 
-`rheo-layout` (nombres de layouts), `serde`, `toml`.
+`rheo-layout` (nombres de layouts), `rheo-input` (atajos), `rheo-ipc` (comandos que ejecutan), `serde`, `toml`.
 
 ## Interfaz pública
 
-`Config::parse`, `Config` y sus secciones, `ConfigError`, `Paths`, `SCHEMA_VERSION`.
+`Config::parse`, `Config` y sus secciones, `Action`, `Binding`, `ConfigError`, `Paths`, `SCHEMA_VERSION`.
 
 ## Eventos
 

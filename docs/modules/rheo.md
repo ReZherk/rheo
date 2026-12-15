@@ -48,7 +48,7 @@ Una instancia por sesión y `RHEO_HOME`.
 
 ## Pruebas
 
-Extremo a extremo: ciclo de vida, instancia única, configuración rota, caídas repetidas y tiling con ventanas reales.
+Extremo a extremo: ciclo de vida, instancia única, configuración rota, caídas repetidas, tiling con ventanas reales y atajos con pulsaciones reales.
 
 ## Rendimiento
 
@@ -56,7 +56,7 @@ Cifras en [PERFORMANCE.md](../PERFORMANCE.md).
 
 ## Seguridad
 
-Se ejecuta sin elevación. El registro no incluye títulos ni pulsaciones.
+Se ejecuta sin elevación. El registro no incluye títulos ni pulsaciones, ni siquiera qué atajo se usó.
 
 ## Estado y limitaciones
 

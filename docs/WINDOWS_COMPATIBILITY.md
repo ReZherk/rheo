@@ -33,6 +33,10 @@ Versión mínima: Windows 11, build 22000. No se ha probado en otras builds, en 
 | **Todos** los atajos SUPER propuestos, y Alt+Tab, están ya registrados: `RegisterHotKey` devuelve 1409 | Comprobado | Hace falta `WH_KEYBOARD_LL` ([ADR 0008](adr/0008-motor-de-teclado.md)) |
 | Con Win solo quedaban libres J e Y; Win+Ctrl+Alt está libre para letras y números | Comprobado | `RegisterHotKey` sirve para un atajo de emergencia independiente |
 | Si el hook supera el límite (máximo 1000 ms), Windows lo elimina en silencio y no hay forma de saberlo | [Documentado](https://learn.microsoft.com/windows/win32/winmsg/lowlevelkeyboardproc) | Hilo dedicado, sin trabajo en el callback, y vigilancia propia |
+| Windows niega `SetForegroundWindow` a un proceso en segundo plano, también si la orden nace en su hook; lo concede a quien recibe un atajo de `RegisterHotKey` | Comprobado con el equipo en uso | El hook inserta una tecla neutra registrada como atajo propio ([ADR 0017](adr/0017-atajos-sin-estado-y-foco.md)) |
+| Soltar Win sin otra tecla en medio abre Inicio | Comprobado que la tecla neutra lo evita | La misma tecla neutra |
+| AltGr se comunica como Ctrl + Alt derecha | Por verificar con un teclado físico | La Alt derecha nunca forma parte de un atajo |
+| `GetWindowRect` y `DWMWA_EXTENDED_FRAME_BOUNDS` no son coherentes entre sí mientras la ventana se mueve | Comprobado | Los bordes se miden hasta que se repiten |
 | F12 está reservada para el depurador | [Documentado](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-registerhotkey) | No ofrecerla como atajo |
 | Ctrl+Alt+Supr y Win+L no se pueden interceptar | Por verificar | No ofrecerlas |
 | El hook no ve teclas dirigidas a ventanas elevadas | Por verificar | SUPER no funcionará sobre ellas |

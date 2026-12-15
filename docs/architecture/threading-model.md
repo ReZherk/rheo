@@ -4,6 +4,8 @@
 |---|---|---|
 | Principal | Posee todo el estado; procesa mensajes de uno en uno | Canal de mensajes |
 | `rheo-events` | Bucle de mensajes Win32; convierte callbacks en eventos | `GetMessage` |
+| `rheo-keyboard` | Decide sobre cada tecla con prioridad alta; sin atajos activos no ve el teclado | `GetMessage` |
+| `rheo-launch` | Abre un programa y termina | El shell de Windows |
 | `rheo-control` | Atiende el pipe, un cliente cada vez | Conexión o parada |
 
 Windows añade hilos propios (por ejemplo, el de Ctrl+C) y su grupo de hilos.
@@ -16,6 +18,6 @@ Windows añade hilos propios (por ejemplo, el de Ctrl+C) y su grupo de hilos.
 - Toda espera sobre un cliente externo tiene plazo. Un cliente mudo ocupa el pipe 2 s como máximo.
 - En reposo no despierta nadie. La única espera con plazo del motor es la que confirma la estabilidad a los 60 s del arranque, una sola vez.
 
-## Fase 3
+## Teclado
 
-El hook de teclado necesitará un **hilo propio** con prioridad alta que no comparta bucle con `rheo-events`: Windows lo elimina en silencio si tarda demasiado ([ADR 0008](../adr/0008-motor-de-teclado.md)).
+`rheo-keyboard` no comparte bucle con `rheo-events` porque Windows elimina el hook si tarda ([ADR 0008](../adr/0008-motor-de-teclado.md)). El atajo de emergencia llega por `rheo-events`, que ordena soltar el teclado **antes** de avisar al hilo principal: funciona aunque este se haya bloqueado.

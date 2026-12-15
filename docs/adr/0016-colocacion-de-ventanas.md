@@ -40,7 +40,7 @@ Las ventanas no se mueven en el mismo fotograma. Maximizar una ventana en mosaic
 
 - Una aplicación puede ignorar la petición o imponer un tamaño mínimo: habrá solape. *Actualizado el 2026-12-15:* Rheo pregunta antes el tamaño mínimo y lo respeta si cabe.
 - *Corregido el 2026-12-15:* se creía inevitable que volver a maximizar una ventana la activara. Pasar antes por minimizada lo evita, a cambio de una animación breve.
-- Que una ventana parezca estar en su sitio no basta para no moverla: puede tener un movimiento anterior en camino. Solo cuenta lo último que se pidió.
+- Que una ventana parezca estar en su sitio no basta para no moverla: puede tener un movimiento anterior en camino. Solo cuenta lo último que se pidió. Por lo mismo, los bordes invisibles se miden hasta obtener dos lecturas iguales y posibles.
 - Cada ventana nueva cuesta una escritura en disco.
 
 ## Decisiones relacionadas

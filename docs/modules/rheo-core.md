@@ -60,4 +60,4 @@ Las fotos no incluyen títulos de ventana.
 
 ## Estado y limitaciones
 
-Tiling funcional. Cada monitor tiene su layout y cada ventana su parte del espacio, que no se guardan al parar. El tamaño mínimo se pregunta una vez por ventana, y de nuevo si cambian los monitores. No hay reglas para flotar por aplicación. Salir de pantalla completa no se detecta hasta el siguiente aviso.
+Tiling funcional. Cada monitor tiene su layout y cada ventana su parte del espacio, que no se guardan al parar. El tamaño mínimo se pregunta una vez por ventana, y de nuevo si cambian los monitores. No hay reglas para flotar por aplicación. Desde el escritorio o una ventana ignorada, cualquier flecha lleva al mosaico. Salir de pantalla completa no se detecta hasta el siguiente aviso.

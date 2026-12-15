@@ -31,7 +31,7 @@ Hoy hay **un proceso residente**. La barra, el lanzador y el centro de control p
 
 ## Cierre
 
-Por `rheoctl stop`, Ctrl+C, cierre de consola o fin de sesión: se devuelven las ventanas a su sitio, se anota el cierre limpio, se liberan los hooks, se atiende al cliente en curso y se termina. Si el hilo de eventos muere, el motor sale con error en lugar de seguir a ciegas.
+Por `rheoctl stop`, Ctrl+C, cierre de consola o fin de sesión: se suelta el teclado, se devuelven las ventanas a su sitio, se anota el cierre limpio, se liberan los hooks, se atiende al cliente en curso y se termina. Si el hilo de eventos muere, el motor sale con error en lugar de seguir a ciegas.
 
 ## Mover ventanas
 
@@ -41,6 +41,15 @@ aviso o petición ─► Engine cambia ─► plan() ─► anotar originales �
 
 Decisión y garantías en el [ADR 0016](../adr/0016-colocacion-de-ventanas.md).
 
+## Atajos
+
+```text
+tecla ─► rheo-keyboard ─► ¿está en la tabla? ─ no ─► pasa intacta
+                                 └─ sí ─► se oculta ─► hilo principal ─► el mismo comando que rheoctl
+```
+
+Detalles en el [ADR 0017](../adr/0017-atajos-sin-estado-y-foco.md).
+
 ## Estado previsto
 
-Los demás crates propuestos (`rheo-input`, `rheo-workspace`, `rheo-render`, `rheo-bar`, `rheo-launcher`, `rheo-control`, `rheo-sessions`, `rheo-theme`) se crearán cuando empiece su fase ([ADR 0005](../adr/0005-arquitectura-modular.md)).
+Los demás crates propuestos (`rheo-workspace`, `rheo-render`, `rheo-bar`, `rheo-launcher`, `rheo-control`, `rheo-sessions`, `rheo-theme`) se crearán cuando empiece su fase ([ADR 0005](../adr/0005-arquitectura-modular.md)).

@@ -10,6 +10,8 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+rheo-input.workspace = true
+rheo-ipc.workspace = true
 rheo-layout.workspace = true
 serde.workspace = true
 toml.workspace = true

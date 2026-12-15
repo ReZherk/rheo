@@ -30,3 +30,30 @@ ignore_classes = []   # exact match
 # A layout of its own for some monitors. `rheoctl monitors` shows the names.
 [tiling.monitors]
 # '\\.\DISPLAY2' = "columns"
+
+[keyboard]
+# Use the shortcuts as soon as Rheo starts. `rheoctl keys on|off` changes it
+# until the next start. Ctrl+Alt+Win+P always pauses and resumes Rheo.
+enabled = false
+
+# Write here only what you want to change. An empty action ("") gives the
+# shortcut back to Windows. Actions are `rheoctl` commands, `browser`, or
+# `run` followed by a program. Right Alt (AltGr) never takes part.
+[keyboard.bindings]
+# "super+enter" = "run wt.exe"
+# "super+e" = "run explorer.exe"
+# "super+b" = "browser"
+# "super+q" = "close"
+# "super+f" = "maximize"
+# "super+v" = "float"
+# "super+t" = "layout next"
+# "super+left" = "focus left"
+# "super+right" = "focus right"
+# "super+up" = "focus up"
+# "super+down" = "focus down"
+# "super+shift+left" = "move left"
+# "super+shift+right" = "move right"
+# "super+shift+up" = "move up"
+# "super+shift+down" = "move down"
+# "super+shift+r" = "reload"
+# "super+shift+p" = "pause"

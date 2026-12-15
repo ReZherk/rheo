@@ -6,15 +6,16 @@ Aspiraciones, no garantías.
 
 | Métrica | Objetivo | Medido (2026-12-15) |
 |---|---|---|
-| Memoria del motor | < 20 MB | 1,4 MB privada · 8,8 MB working set |
+| Memoria del motor | < 20 MB | 1,6 MB privada · 9,9 MB working set |
 | Memoria del entorno residente completo | < 80 MB | No aplica: solo existe el motor |
 | CPU en reposo | ≈ 0 % | Entre 0 y 16 ms de CPU en 60 s (0,03 %), el límite de la medida |
-| Inicio del motor | < 500 ms | 12 ms mediana · 16 ms máximo (10 arranques) |
+| Inicio del motor | < 500 ms | 15 ms mediana · 19 ms máximo (10 arranques) |
 | Cálculo de layouts | < 16 ms | ≈ 0,11 ms el más lento (`bsp`), con 100 ventanas |
+| Decidir sobre un atajo | < 1 s, límite de Windows | 0,9 ms la más lenta observada, en compilación de desarrollo |
 | Animaciones propias | 60–144 FPS | Sin implementar |
 | Paleta de comandos visible | < 100 ms | Sin implementar |
 
-**Lectura honesta:** medido con el tiling apagado; el motor aún no dibuja ni intercepta teclado. Estas cifras son la base para detectar regresiones, no una comparación con otros productos.
+**Lectura honesta:** medido con el tiling y los atajos apagados; el motor aún no dibuja. Estas cifras son la base para detectar regresiones, no una comparación con otros productos.
 
 ## Método
 
@@ -32,3 +33,4 @@ Condiciones de la medida registrada: i5-12450H, Windows 11 Home 26200, dos monit
 - Registrar aquí solo resultados ejecutados, con fecha y condiciones.
 - Medir antes y después de añadir una dependencia, un hilo o una suscripción a eventos.
 - Layouts: `cargo run --release -p rheo-layout --example bench`. Mide solo el cálculo, no el tiempo que tarda cada aplicación en moverse y repintarse, que no depende de Rheo y está sin medir.
+- Teclado: `rheoctl keys` muestra el tiempo de la tecla más lenta desde el arranque. Colocar una ventana tarda al menos 1 ms, porque sus bordes se miden dos veces.

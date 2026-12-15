@@ -13,8 +13,9 @@
 - Un fallo corregido llega con la prueba que lo habría detectado.
 - Se espera por una condición con plazo, nunca por un tiempo fijo.
 - Las pruebas no tocan los datos reales del usuario, no roban el foco y limpian lo que crean.
+- Las de teclado pulsan F20 y F21, que ningún teclado normal tiene, con `examples/press.rs`. Las que pulsan la tecla Windows van en `#[ignore]`.
 - Las pruebas de tiling limitan el motor a `test_window.exe` con `windows.only_processes`.
-- Lo que roba el foco va en `#[ignore]`: `cargo test -p rheo --test tiling -- --ignored`, sin tocar el equipo mientras dura: si alguien lo usa, Windows no cede el foco y fallan.
+- Lo que roba el foco, abre ventanas ajenas o pulsa la tecla Windows va en `#[ignore]`: `cargo test -p rheo -- --ignored`.
 - Las ventanas de administrador se simulan al revés: un motor con integridad baja choca con la misma barrera ante ventanas normales.
 - El nombre de la prueba describe el comportamiento garantizado.
 - Los layouts se prueban por propiedades, con miles de combinaciones: sin solapes, sin salirse del área, sin huecos y deterministas.
@@ -30,3 +31,6 @@ Repetir antes de publicar una versión; anotar el resultado en [PROJECT_STATUS.m
 - [ ] Tiling con aplicaciones reales: navegador, Explorador, terminal, editor, Office y una UWP.
 - [ ] Pantalla completa (vídeo y juego reales) con el tiling activo: no se altera.
 - [ ] Monitores con escalas distintas: `move` entre ellos respeta el tamaño.
+- [ ] Atajos con un teclado físico: cada uno de `rheoctl keys`, y escribir `@`, `#` y `€` con AltGr.
+- [ ] Bloquear con Win+L con los atajos activos y volver: ninguna tecla queda pulsada.
+- [ ] Atajos con una ventana elevada en primer plano: no responden, pero el teclado sí.

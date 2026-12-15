@@ -11,7 +11,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use common::{Engine, Home};
+use common::{Engine, Home, press};
 use rheo_core::{OriginalWindow, Platform, Rect, WindowId};
 use rheo_ipc::{Direction, Request, Response};
 use rheo_windows::{Desktop, capture, enable_dpi_awareness};
@@ -77,11 +77,17 @@ impl TestWindow {
         Desktop.inspect(self.id).unwrap().frame
     }
 
+    #[track_caller]
     fn wait_for_frame(&self, expected: Rect) {
-        wait(
-            &format!("{expected:?}, last seen {:?}", self.frame()),
-            || self.frame() == expected,
-        );
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while self.frame() != expected {
+            let seen = self.frame();
+            assert!(
+                Instant::now() < deadline,
+                "still at {seen:?} instead of {expected:?}"
+            );
+            std::thread::sleep(Duration::from_millis(5));
+        }
     }
 
     fn wait_for_original(&self) {
@@ -118,13 +124,22 @@ fn column(index: i32, count: i32) -> Rect {
     Rect::from_edges(edge(index), area.y, edge(index + 1), area.bottom())
 }
 
-/// Windows denies the focus to new windows while somebody uses the computer.
-fn assert_focused(window: &TestWindow) {
-    assert_eq!(
-        Desktop.foreground(),
-        Some(window.id),
-        "this test needs the focus: run it without touching the computer"
-    );
+/// For tests that need the focus. Windows denies it to new windows while
+/// somebody uses the computer, but not to the shortcuts of the engine.
+const FOCUS_KEYS: &str = "[keyboard]\nenabled = true\n[keyboard.bindings]\n\
+     f20 = \"focus right\"\nf21 = \"focus left\"\nf22 = \"maximize\"\nf23 = \"close\"\n";
+
+fn take_focus(window: &TestWindow) {
+    wait("the focus", || {
+        for key in ["f20", "f21"] {
+            if Desktop.foreground() == Some(window.id) {
+                return true;
+            }
+            assert!(press(key));
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        false
+    });
 }
 
 fn tiling(engine: &Engine<'_>, enabled: bool) {
@@ -262,7 +277,7 @@ fn an_application_that_stopped_responding_does_not_stop_the_rest() {
 #[test]
 #[ignore = "takes the focus"]
 fn maximized_windows_are_tiled_and_maximized_again_and_focus_moves() {
-    let (_guard, home) = setup("");
+    let (_guard, home) = setup(FOCUS_KEYS);
     let (mut a, b) = (TestWindow::open(), TestWindow::open());
     a.command("maximize");
     wait("maximizing", || Desktop.inspect(a.id).unwrap().maximized);
@@ -279,7 +294,7 @@ fn maximized_windows_are_tiled_and_maximized_again_and_focus_moves() {
             Direction::Left
         }
     };
-    assert_focused(&a);
+    take_focus(&a);
     assert_eq!(
         engine.ask(Request::Move {
             direction: toward(&b)
@@ -303,7 +318,7 @@ fn maximized_windows_are_tiled_and_maximized_again_and_focus_moves() {
 #[test]
 #[ignore = "takes the focus"]
 fn maximizing_again_does_not_take_the_focus() {
-    let (_guard, home) = setup("");
+    let (_guard, home) = setup(FOCUS_KEYS);
     let (mut a, b) = (TestWindow::open(), TestWindow::open());
     a.command("maximize");
     wait("maximizing", || Desktop.inspect(a.id).unwrap().maximized);
@@ -315,7 +330,7 @@ fn maximizing_again_does_not_take_the_focus() {
     } else {
         Direction::Left
     };
-    assert_focused(&a);
+    take_focus(&a);
     assert_eq!(engine.ask(Request::Focus { direction }), Response::Done);
     wait("the focus", || Desktop.foreground() == Some(b.id));
 
@@ -460,5 +475,31 @@ fn windows_of_more_privileged_programs_are_left_alone() {
     });
     assert!(engine.status().tiling);
     assert_eq!(window.frame(), before);
+    engine.stop();
+}
+
+#[test]
+#[ignore = "takes the focus"]
+fn shortcuts_change_focus_maximize_and_close() {
+    let (_guard, home) = setup(FOCUS_KEYS);
+    let (a, b) = (TestWindow::open(), TestWindow::open());
+    let engine = home.start();
+    tiling(&engine, true);
+    let [left, right] = side_by_side(&a, &b);
+    take_focus(left);
+    press("f20");
+    wait("the right one", || Desktop.foreground() == Some(right.id));
+    press("f21");
+    wait("the left one", || Desktop.foreground() == Some(left.id));
+
+    press("f22");
+    wait("maximizing", || Desktop.inspect(left.id).unwrap().maximized);
+    press("f22");
+    left.wait_for_frame(column(0, 2));
+    assert!(!Desktop.inspect(left.id).unwrap().maximized);
+
+    press("f23");
+    wait("closing", || Desktop.inspect(left.id).is_none());
+    right.wait_for_frame(column(0, 1));
     engine.stop();
 }

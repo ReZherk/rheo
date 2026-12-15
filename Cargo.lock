@@ -78,6 +78,7 @@ version = "0.1.0"
 dependencies = [
  "rheo-config",
  "rheo-core",
+ "rheo-input",
  "rheo-ipc",
  "rheo-recovery",
  "rheo-windows",
@@ -89,6 +90,8 @@ dependencies = [
 name = "rheo-config"
 version = "0.1.0"
 dependencies = [
+ "rheo-input",
+ "rheo-ipc",
  "rheo-layout",
  "serde",
  "toml",
@@ -100,6 +103,10 @@ version = "0.1.0"
 dependencies = [
  "rheo-layout",
 ]
+
+[[package]]
+name = "rheo-input"
+version = "0.1.0"
 
 [[package]]
 name = "rheo-ipc"
@@ -128,6 +135,7 @@ name = "rheo-windows"
 version = "0.1.0"
 dependencies = [
  "rheo-core",
+ "rheo-input",
  "windows-sys",
 ]
 

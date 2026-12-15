@@ -8,7 +8,7 @@ Ser el único punto de contacto con Win32, con una interfaz segura.
 
 ## Responsabilidades
 
-Leer, mover y restaurar ventanas, leer monitores, escuchar eventos, transportar el IPC y consultar el sistema.
+Leer, mover y restaurar ventanas, leer monitores, escuchar eventos, transportar el IPC, interceptar atajos, abrir programas y consultar el sistema.
 
 ## Límites
 
@@ -16,15 +16,15 @@ No toma decisiones ni conoce la configuración. Mueve lo que se le pide; anotar 
 
 ## Arquitectura interna
 
-`desktop` (implementa `Platform`), `placement` (capturar, colocar, restaurar, enfocar), `events` (hilo con bucle de mensajes), `pipe` (E/S solapada con plazos), `system` (DPI, versión, procesos, privilegios, consola).
+`desktop` (implementa `Platform`), `placement` (capturar, colocar, restaurar, enfocar), `events` (hilo con bucle de mensajes), `keyboard` (hook y tecla neutra), `launch` (abrir programas), `pipe` (E/S solapada con plazos), `system` (DPI, versión, procesos, privilegios, consola).
 
 ## Dependencias
 
-`rheo-core`, `windows-sys`.
+`rheo-core`, `rheo-input`, `windows-sys`.
 
 ## Interfaz pública
 
-`Desktop`, `capture`, `place`, `restore`, `still_exists`, `focus`, `EventSource`, `SourceEvent`, `PipeServer`, `Stopper`, `call`, `pipe_name` y funciones de sistema.
+`Desktop`, `capture`, `place`, `restore`, `still_exists`, `focus`, `close`, `toggle_maximized`, `Keyboard`, `KeyboardRelease`, `launch`, `default_browser`, `EventSource`, `SourceEvent`, `PipeServer`, `Stopper`, `call`, `pipe_name` y funciones de sistema.
 
 ## Eventos
 
@@ -32,11 +32,11 @@ Emite `SourceEvent`. Catálogo en [event-system.md](../architecture/event-system
 
 ## Ciclo de vida
 
-`EventSource` y `PipeServer` liberan sus recursos al destruirse. Hay que llamar a `enable_dpi_awareness` antes de usar `Desktop`.
+`EventSource`, `Keyboard` y `PipeServer` liberan sus recursos al destruirse. Hay que llamar a `enable_dpi_awareness` antes de usar `Desktop`.
 
 ## Concurrencia
 
-`EventSource` crea su hilo; `serve` ocupa el de quien lo llama; `Stopper` se usa desde cualquiera. `Desktop` se puede usar en cualquier hilo.
+`EventSource` y `Keyboard` crean su hilo; `KeyboardRelease` se usa desde cualquiera; `serve` ocupa el de quien lo llama; `Stopper` se usa desde cualquiera. `Desktop` se puede usar en cualquier hilo.
 
 ## Errores
 
@@ -52,11 +52,11 @@ Integración contra Windows real; necesitan una sesión interactiva.
 
 ## Rendimiento
 
-Las ventanas ocultas se descartan con la primera llamada. Se abre cada proceso para leer su nombre, sin caché. `place` no espera a la aplicación, salvo hasta 150 ms para que una ventana deje de estar maximizada. Preguntar el tamaño mínimo espera como mucho 50 ms.
+Las ventanas ocultas se descartan con la primera llamada. Se abre cada proceso para leer su nombre, sin caché. `place` no espera a la aplicación, salvo hasta 150 ms para que una ventana deje de estar maximizada. Medir los bordes cuesta 1 ms, o hasta 50 si la ventana se está moviendo. Preguntar el tamaño mínimo espera como mucho 50 ms.
 
 ## Seguridad
 
-Único crate con `unsafe`. Pipe restringido al usuario, con límites de tamaño y tiempo. Permiso mínimo al abrir procesos.
+Único crate con `unsafe`. Pipe restringido al usuario, con límites de tamaño y tiempo. Permiso mínimo al abrir procesos. El callback del teclado no guarda ni registra lo que ve.
 
 ## Estado y limitaciones
 

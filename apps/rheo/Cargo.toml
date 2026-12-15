@@ -12,6 +12,7 @@ workspace = true
 [dependencies]
 rheo-core.workspace = true
 rheo-config.workspace = true
+rheo-input.workspace = true
 rheo-ipc.workspace = true
 rheo-recovery.workspace = true
 rheo-windows.workspace = true

@@ -13,6 +13,7 @@ rheo-core = { path = "crates/rheo-core" }
 rheo-layout = { path = "crates/rheo-layout" }
 rheo-config = { path = "crates/rheo-config" }
 rheo-ipc = { path = "crates/rheo-ipc" }
+rheo-input = { path = "crates/rheo-input" }
 rheo-windows = { path = "crates/rheo-windows" }
 rheo-recovery = { path = "crates/rheo-recovery" }
 

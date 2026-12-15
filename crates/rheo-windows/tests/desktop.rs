@@ -8,8 +8,10 @@ use std::process::{Child, Command, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use rheo_core::{Disposition, Platform, PlatformEvent, Rules, WindowId};
-use rheo_windows::{Desktop, EventSource, SourceEvent, enable_dpi_awareness};
+use rheo_core::{Disposition, Platform, PlatformEvent, Rect, Rules, WindowId};
+use rheo_windows::{
+    Desktop, EventSource, SourceEvent, default_browser, enable_dpi_awareness, place,
+};
 
 struct Helper(Child, WindowId);
 
@@ -96,4 +98,44 @@ fn monitors_are_consistent() {
         assert!(monitor.work_area.width <= monitor.bounds.width);
         assert!(monitor.dpi >= 96 && monitor.name.starts_with(r"\\.\DISPLAY"));
     }
+}
+
+/// The invisible borders are measured while earlier moves are on their way.
+#[test]
+fn moves_in_quick_succession_end_in_the_right_place() {
+    let _ = enable_dpi_awareness();
+    let mut helper = Helper::start();
+    helper.command("show");
+    let visible = Instant::now() + Duration::from_secs(5);
+    while Desktop.inspect(helper.1).is_none() {
+        assert!(Instant::now() < visible, "the window did not show");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let area = Desktop.monitors()[0].work_area;
+    let frame = |size: i32| Rect::from_edges(area.x, area.y, area.x + size, area.y + size);
+    // Large steps and small ones, which are harder to tell from a border.
+    for (one, other) in [(400, 800), (600, 610)] {
+        for round in 0..150 {
+            place(helper.1, frame(one)).unwrap();
+            std::thread::sleep(Duration::from_micros(round * 10));
+            place(helper.1, frame(other)).unwrap();
+            let deadline = Instant::now() + Duration::from_secs(1);
+            loop {
+                let seen = Desktop.inspect(helper.1).unwrap().frame;
+                if seen == frame(other) {
+                    break;
+                }
+                assert!(
+                    Instant::now() < deadline,
+                    "round {round}: {seen:?}, not {other}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn the_default_browser_is_a_program_that_exists() {
+    let browser = default_browser().unwrap();
+    assert!(std::path::Path::new(&browser).is_file(), "{browser}");
 }

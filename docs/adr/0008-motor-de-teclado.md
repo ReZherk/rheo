@@ -36,7 +36,7 @@ Al pulsar y soltar SUPER hay que decidir si se abre Inicio, lo que probablemente
 - Eliminación silenciosa por superar el límite (máximo 1 s): hacen falta medición y reinstalación.
 - Antivirus que sospechen de hooks globales: firmar los binarios en la fase 9.
 - Sin efecto sobre ventanas elevadas, por verificar.
-- Falta un prototipo; si contradice algo de esto, otro ADR reemplazará a este.
+- *Actualizado el 2026-12-15:* el prototipo confirmó esta decisión; el [ADR 0017](0017-atajos-sin-estado-y-foco.md) la completa.
 
 ## Decisiones relacionadas
 

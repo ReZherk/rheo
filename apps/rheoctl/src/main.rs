@@ -8,7 +8,7 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use rheo_config::Paths;
-use rheo_ipc::{Direction, Monitor, Rect, Request, Resize, Response, Status, Window};
+use rheo_ipc::{Monitor, Rect, Request, Response, Status, Window};
 use rheo_recovery::{RunState, WindowJournal, repair_config};
 use rheo_windows::{allow_focus_change, call, pipe_name, restore};
 
@@ -28,12 +28,20 @@ Windows:
   tiling on|off                  Start or stop arranging windows
   layout list                    List the layouts
   layout set <name> [all]        Change the layout of this monitor, or of all
+  layout next                    Change it to the next one
   focus left|right|up|down       Focus the next window in a direction
   move left|right|up|down        Move the focused window
   resize wider|narrower|taller|shorter|reset
                                  Change the size of the focused window
   float                          Take the focused window out of the layout,
                                  or put it back
+  maximize                       Maximize the focused window, or undo it
+  close                          Ask the focused window to close
+
+Keyboard:
+  keys                           List the shortcuts
+  keys on|off                    Start or stop using them
+  Ctrl+Alt+Win+P pauses and resumes Rheo, always
 
 With or without an engine:
   doctor     Check the system, the configuration and the last run
@@ -59,63 +67,8 @@ impl From<String> for Failure {
 
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
-    let request = match arguments.iter().map(String::as_str).collect::<Vec<_>>()[..] {
-        ["status"] => Request::Status,
-        ["windows"] => Request::Windows,
-        ["monitors"] => Request::Monitors,
-        ["pause"] => Request::Pause,
-        ["resume"] => Request::Resume,
-        ["reload"] => Request::Reload,
-        ["stop"] => Request::Stop,
-        ["tiling", "on"] => Request::Tiling { enabled: true },
-        ["tiling", "off"] => Request::Tiling { enabled: false },
-        ["layout", "list"] => Request::Layouts,
-        ["layout", "set", name] => Request::SetLayout {
-            name: name.into(),
-            everywhere: false,
-        },
-        ["layout", "set", name, "all"] => Request::SetLayout {
-            name: name.into(),
-            everywhere: true,
-        },
-        ["resize", "wider"] => Request::Resize {
-            change: Resize::Wider,
-        },
-        ["resize", "narrower"] => Request::Resize {
-            change: Resize::Narrower,
-        },
-        ["resize", "taller"] => Request::Resize {
-            change: Resize::Taller,
-        },
-        ["resize", "shorter"] => Request::Resize {
-            change: Resize::Shorter,
-        },
-        ["resize", "reset"] => Request::ResetSizes,
-        ["focus", "left"] => Request::Focus {
-            direction: Direction::Left,
-        },
-        ["focus", "right"] => Request::Focus {
-            direction: Direction::Right,
-        },
-        ["focus", "up"] => Request::Focus {
-            direction: Direction::Up,
-        },
-        ["focus", "down"] => Request::Focus {
-            direction: Direction::Down,
-        },
-        ["move", "left"] => Request::Move {
-            direction: Direction::Left,
-        },
-        ["move", "right"] => Request::Move {
-            direction: Direction::Right,
-        },
-        ["move", "up"] => Request::Move {
-            direction: Direction::Up,
-        },
-        ["move", "down"] => Request::Move {
-            direction: Direction::Down,
-        },
-        ["float"] => Request::ToggleFloating,
+    let words: Vec<&str> = arguments.iter().map(String::as_str).collect();
+    let request = match words[..] {
         ["doctor"] => return finish(with_paths(doctor::run)),
         ["recover"] => return finish(with_paths(recover)),
         ["--version"] => {
@@ -126,10 +79,13 @@ fn main() -> ExitCode {
             println!("{USAGE}");
             return ExitCode::SUCCESS;
         }
-        _ => {
-            eprintln!("{USAGE}");
-            return ExitCode::from(2);
-        }
+        _ => match Request::from_words(&words) {
+            Some(request) => request,
+            None => {
+                eprintln!("{USAGE}");
+                return ExitCode::from(2);
+            }
+        },
     };
     if matches!(request, Request::Focus { .. }) {
         allow_focus_change();
@@ -237,6 +193,19 @@ fn print(response: &Response) {
         Response::Status(status) => print_status(status),
         Response::Windows { windows } => print_windows(windows),
         Response::Monitors { monitors } => print_monitors(monitors),
+        Response::Keys {
+            enabled,
+            bindings,
+            slowest_us,
+        } => {
+            for (chord, action) in bindings {
+                println!("  {chord:<20} {action}");
+            }
+            println!(
+                "\nShortcuts are {}. Slowest key: {slowest_us} us",
+                if *enabled { "on" } else { "off" }
+            );
+        }
         Response::Layouts { current, available } => {
             for layout in available {
                 println!("{} {layout}", if layout == current { '*' } else { ' ' });
@@ -254,6 +223,7 @@ fn print_status(status: &Status) {
         if status.tiling { "on" } else { "off" },
         status.layout
     );
+    println!("Shortcuts {}", if status.keyboard { "on" } else { "off" });
     println!(
         "Uptime    {} s (ready in {} ms)",
         status.uptime_seconds, status.startup_ms

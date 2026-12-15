@@ -32,6 +32,11 @@ Tipos en `rheo-ipc`; transporte en `rheo-windows`. Decisión en [ADR 0011](../ad
 | `reset-sizes` | `done` | Reparto inicial en el monitor en uso |
 | `focus` / `move` + `direction` | `done` o `error` | `left`, `right`, `up`, `down` |
 | `toggle-floating` | `done` o `error` | Saca la ventana enfocada del mosaico, o la devuelve |
+| `next-layout` | `done` | Siguiente layout en el monitor en uso |
+| `toggle-maximized` | `done` o `error` | Maximiza la ventana enfocada, o la devuelve a su hueco |
+| `close` | `done` o `error` | Pide a la ventana enfocada que se cierre |
+| `keyboard` + `enabled` | `done` o `error` | Activa o apaga los atajos |
+| `keys` | `keys` | — |
 | `stop` | `done` | Restaura las ventanas y cierra tras responder |
 
 ## Compatibilidad

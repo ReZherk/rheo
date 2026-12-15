@@ -7,20 +7,25 @@ use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use rheo_core::{PlatformEvent, WindowId};
+use rheo_input::Chord;
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::Threading::GetCurrentThreadId;
 use windows_sys::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent};
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+    MOD_NOREPEAT, RegisterHotKey, UnregisterHotKey,
+};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, EVENT_OBJECT_CLOAKED,
     EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE, EVENT_OBJECT_UNCLOAKED, EVENT_SYSTEM_FOREGROUND,
     EVENT_SYSTEM_MINIMIZEEND, EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MOVESIZEEND, GetMessageW,
     MSG, OBJID_WINDOW, PBT_APMRESUMEAUTOMATIC, PostThreadMessageW, RegisterClassExW,
     SPI_SETWORKAREA, WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS, WM_DISPLAYCHANGE,
-    WM_DPICHANGED, WM_ENDSESSION, WM_POWERBROADCAST, WM_QUIT, WM_SETTINGCHANGE, WNDCLASSEXW,
-    WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP,
+    WM_DPICHANGED, WM_ENDSESSION, WM_HOTKEY, WM_POWERBROADCAST, WM_QUIT, WM_SETTINGCHANGE,
+    WNDCLASSEXW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP,
 };
 
+use crate::keyboard::hotkey_flags;
 use crate::wide;
 
 /// Event ranges to subscribe to. Narrow on purpose: `LOCATIONCHANGE` and
@@ -36,11 +41,15 @@ const RANGES: [(u32, u32); 5] = [
 /// How long Windows may wait for a clean exit when the session ends.
 const SESSION_END_GRACE: Duration = Duration::from_secs(2);
 
+const EMERGENCY_ID: i32 = 1;
+
 /// Something reported by an [`EventSource`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SourceEvent {
     /// The desktop changed.
     Platform(PlatformEvent),
+    /// The user pressed [`rheo_input::Chord::EMERGENCY`].
+    Emergency,
     /// The user is signing out or shutting down; exit now.
     SessionEnding,
     /// The source stopped; no more events will arrive.
@@ -68,6 +77,7 @@ fn emit(event: SourceEvent) {
 pub struct EventSource {
     thread_id: u32,
     thread: Option<JoinHandle<()>>,
+    has_emergency_key: bool,
 }
 
 impl EventSource {
@@ -80,9 +90,10 @@ impl EventSource {
             .spawn(move || {
                 SINK.set(Some(Box::new(sink)));
                 match Subscription::new() {
-                    Ok(_subscription) => {
+                    Ok(subscription) => {
+                        let emergency = subscription.has_emergency_key;
                         // SAFETY: no arguments.
-                        let _ = ready.send(Ok(unsafe { GetCurrentThreadId() }));
+                        let _ = ready.send(Ok((unsafe { GetCurrentThreadId() }, emergency)));
                         pump();
                     }
                     Err(error) => {
@@ -91,13 +102,19 @@ impl EventSource {
                 }
                 emit(SourceEvent::Stopped);
             })?;
-        let thread_id = started
+        let (thread_id, has_emergency_key) = started
             .recv()
             .unwrap_or_else(|_| Err(io::Error::other("the event thread ended unexpectedly")))?;
         Ok(Self {
             thread_id,
             thread: Some(thread),
+            has_emergency_key,
         })
+    }
+
+    /// Whether the emergency shortcut is ours; another program may have it.
+    pub fn has_emergency_key(&self) -> bool {
+        self.has_emergency_key
     }
 }
 
@@ -125,6 +142,7 @@ fn pump() {
 struct Subscription {
     window: HWND,
     hooks: Vec<HWINEVENTHOOK>,
+    has_emergency_key: bool,
 }
 
 impl Subscription {
@@ -132,7 +150,17 @@ impl Subscription {
         let mut subscription = Self {
             window: create_window()?,
             hooks: Vec::new(),
+            has_emergency_key: false,
         };
+        // Unlike the other shortcuts, Windows itself delivers this one, so it
+        // works whatever happens to the keyboard thread. It goes away with
+        // the window.
+        let Chord { modifiers, key } = Chord::EMERGENCY;
+        let held = hotkey_flags(modifiers) | MOD_NOREPEAT;
+        // SAFETY: the window belongs to this thread.
+        subscription.has_emergency_key =
+            unsafe { RegisterHotKey(subscription.window, EMERGENCY_ID, held, u32::from(key.0)) }
+                != 0;
         for (first, last) in RANGES {
             // SAFETY: `on_win_event` matches the required signature and is
             // never unloaded; out-of-context hooks take a null module.
@@ -162,8 +190,11 @@ impl Drop for Subscription {
             // SAFETY: created by this thread and released once.
             unsafe { UnhookWinEvent(*hook) };
         }
-        // SAFETY: as above.
-        unsafe { DestroyWindow(self.window) };
+        // SAFETY: as above. The first call fails if the key was not ours.
+        unsafe {
+            UnregisterHotKey(self.window, EMERGENCY_ID);
+            DestroyWindow(self.window);
+        }
     }
 }
 
@@ -238,6 +269,10 @@ unsafe extern "system" fn window_proc(
         WM_DISPLAYCHANGE | WM_DPICHANGED => true,
         WM_SETTINGCHANGE => wparam as u32 == SPI_SETWORKAREA,
         WM_POWERBROADCAST => wparam as u32 == PBT_APMRESUMEAUTOMATIC,
+        WM_HOTKEY => {
+            emit(SourceEvent::Emergency);
+            return 0;
+        }
         WM_ENDSESSION if wparam != 0 => {
             emit(SourceEvent::SessionEnding);
             // Windows may kill the process as soon as this returns. The engine

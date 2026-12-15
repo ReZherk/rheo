@@ -1,6 +1,6 @@
 # Guía de uso
 
-Rheo está en pre-alfa. Organiza ventanas en mosaico desde la terminal; los atajos de teclado llegarán en la fase 3.
+Rheo está en pre-alfa. Organiza ventanas en mosaico, con atajos de teclado o desde la terminal.
 
 ## Arrancar y parar
 
@@ -52,6 +52,40 @@ Rheo anota dónde estaba cada ventana antes de moverla. Si el motor se cierra de
 Cada monitor puede tener su layout fijo en la sección `[tiling.monitors]`; `rheoctl monitors` muestra los nombres.
 
 Limitaciones actuales: si los tamaños mínimos de todas las ventanas no caben en el monitor, se solapan, y las ventanas de programas ejecutados como administrador quedan fuera del mosaico.
+
+## Atajos de teclado
+
+También vienen apagados. SUPER es la tecla Windows:
+
+```powershell
+rheoctl keys on      # empezar a usarlos; keys off para dejarlo
+rheoctl keys         # lista completa
+```
+
+| Atajo | Acción | Atajo | Acción |
+|---|---|---|---|
+| SUPER+flechas | Cambiar foco | SUPER+Enter | Terminal |
+| SUPER+Shift+flechas | Mover ventana | SUPER+E | Explorador |
+| SUPER+Q | Cerrar ventana | SUPER+B | Navegador |
+| SUPER+F | Maximizar, o volver | SUPER+Shift+R | Recargar configuración |
+| SUPER+V | Sacar del mosaico, o volver | SUPER+Shift+P | Pausar Rheo |
+| SUPER+T | Siguiente layout | **Ctrl+Alt+Win+P** | **Pausar o reanudar, siempre** |
+
+Los demás atajos de Windows siguen igual, y todos vuelven al pausar, parar o cerrarse Rheo. Mientras está en pausa, SUPER+Shift+P no existe: reanuda con Ctrl+Alt+Win+P o `rheoctl resume`.
+
+Para cambiarlos, en `config.toml`:
+
+```toml
+[keyboard]
+enabled = true
+
+[keyboard.bindings]
+"super+n" = "run notepad.exe"
+"super+alt+right" = "resize wider"
+"super+e" = ""                      # devuelve este atajo a Windows
+```
+
+No funcionan mientras está enfocada una ventana de administrador: Windows no permite ver esas teclas.
 
 ## Configurar
 
