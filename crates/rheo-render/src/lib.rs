@@ -5,6 +5,8 @@
 
 mod theme;
 
+use std::sync::Arc;
+
 pub use theme::{Color, SystemColors, Theme};
 
 /// Language of the texts.
@@ -54,6 +56,16 @@ pub enum Role {
     Button,
 }
 
+/// A small square picture.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Image {
+    /// Pixels on each side.
+    pub size: u32,
+    /// Blue, green, red and opacity of each pixel, by rows. The colors are
+    /// already multiplied by the opacity.
+    pub pixels: Vec<u8>,
+}
+
 /// A part of a surface.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Element {
@@ -69,6 +81,8 @@ pub struct Element {
     pub text: String,
     /// Symbol before the text, from the icon font of Windows.
     pub icon: Option<char>,
+    /// Picture, instead of the symbol.
+    pub image: Option<Arc<Image>>,
     /// Centered, or aligned to the left.
     pub centered: bool,
     /// Color of the text.
@@ -77,6 +91,21 @@ pub struct Element {
     pub fill: Option<Color>,
     /// Color of the border.
     pub border: Option<Color>,
+}
+
+impl Element {
+    /// Width of the place of its symbol or picture, if it has one.
+    pub fn icon_width(&self) -> f32 {
+        // In tall rows there is room for a picture.
+        match (
+            self.icon.is_some() || self.image.is_some(),
+            self.area.height,
+        ) {
+            (false, _) => 0.0,
+            (true, height) if height > 32.0 => 30.0,
+            _ => 20.0,
+        }
+    }
 }
 
 /// Everything on a surface, in reading order.
@@ -164,6 +193,7 @@ mod tests {
             name: String::new(),
             text: String::new(),
             icon: None,
+            image: None,
             centered: true,
             ink: Color::rgb(0),
             fill: None,

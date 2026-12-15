@@ -16,7 +16,7 @@ No toma decisiones ni conoce la configuración. Mueve lo que se le pide; anotar 
 
 ## Arquitectura interna
 
-`apps` (aplicaciones instaladas), `desktop` (implementa `Platform`), `placement` (capturar, colocar, ocultar, mostrar, restaurar, enfocar), `process` (observar otro proceso), `events` (hilo con bucle de mensajes), `keyboard` (hook y tecla neutra), `launch` (abrir programas), `pipe` (E/S solapada con plazos), `signal` (avisar a otro proceso), `ui` (ventanas de la barra y del lanzador, dibujo, accesibilidad y preferencias del usuario), `system` (DPI, versión, procesos, privilegios, consola).
+`apps` (aplicaciones instaladas), `files` (nombres de los archivos del usuario), `icons` (iconos), `desktop` (implementa `Platform`), `placement` (capturar, colocar, ocultar, mostrar, restaurar, enfocar), `process` (observar otro proceso), `events` (hilo con bucle de mensajes), `keyboard` (hook y tecla neutra), `launch` (abrir programas), `pipe` (E/S solapada con plazos), `signal` (avisar a otro proceso), `ui` (ventanas de la barra y del lanzador, dibujo, accesibilidad y preferencias del usuario), `system` (DPI, versión, procesos, privilegios, consola).
 
 ## Dependencias
 

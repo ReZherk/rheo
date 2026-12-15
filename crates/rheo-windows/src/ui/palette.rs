@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use rheo_core::{Monitor, Platform, WindowId};
 use rheo_render::{Area, Attention, Color, Scene, Step};
 use windows::Win32::UI::Accessibility::UIA_PaneControlTypeId;
-use windows_sys::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, WPARAM};
+use windows_sys::Win32::Foundation::{COLORREF, GlobalFree, HWND, LPARAM, LRESULT, WPARAM};
 use windows_sys::Win32::Graphics::Dwm::{
     DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND, DwmSetWindowAttribute,
 };
@@ -16,7 +16,11 @@ use windows_sys::Win32::Graphics::Gdi::{
     DeleteObject, EndPaint, FW_NORMAL, GetDC, HBRUSH, HDC, HFONT, InvalidateRect, PAINTSTRUCT,
     ReleaseDC, SRCCOPY, SelectObject, SetBkColor, SetTextColor, TextOutW, UpdateWindow,
 };
+use windows_sys::Win32::System::DataExchange::{
+    CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData,
+};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows_sys::Win32::System::Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalUnlock};
 use windows_sys::Win32::UI::Controls::{EM_GETSEL, EM_REPLACESEL, EM_SETLIMITTEXT, EM_SETSEL};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     GetKeyState, SetFocus, VK_DOWN, VK_ESCAPE, VK_RETURN, VK_SHIFT, VK_TAB, VK_UP,
@@ -534,6 +538,38 @@ fn delete_word(field: HWND) {
     unsafe {
         SendMessageW(field, EM_SETSEL, start as WPARAM, end as LPARAM);
         SendMessageW(field, EM_REPLACESEL, 1, nothing.as_ptr() as LPARAM);
+    }
+}
+
+/// Copies a text. Only from the thread of the launcher, whose window has to own
+/// it.
+pub fn copy_text(text: &str) -> io::Result<()> {
+    const CF_UNICODETEXT: u32 = 13;
+    let units = wide(text);
+    // SAFETY: the memory has room for the text, and it is ours until the
+    // clipboard accepts it. The clipboard is closed if it was opened.
+    unsafe {
+        if OpenClipboard(FIELD.get().0) == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        EmptyClipboard();
+        let memory = GlobalAlloc(GMEM_MOVEABLE, size_of_val(&units[..]));
+        let place = GlobalLock(memory);
+        let mut copied = false;
+        if !place.is_null() {
+            std::ptr::copy_nonoverlapping(units.as_ptr(), place.cast(), units.len());
+            GlobalUnlock(memory);
+            copied = !SetClipboardData(CF_UNICODETEXT, memory).is_null();
+        }
+        let outcome = if copied {
+            Ok(())
+        } else {
+            let problem = io::Error::last_os_error();
+            GlobalFree(memory);
+            Err(problem)
+        };
+        CloseClipboard();
+        outcome
     }
 }
 

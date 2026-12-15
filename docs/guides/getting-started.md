@@ -101,11 +101,28 @@ Las ventanas se apartan mientras está a la vista y recuperan su espacio al quit
 
 ## Lanzador
 
-Con los atajos encendidos, **SUPER+Espacio** abre un buscador en la pantalla donde está el ratón. Escribe parte del nombre, aunque sea con erratas («exel»), y pulsa Enter. También encuentra acciones de Rheo: «pausar», «columnas», «workspace 3». Los workspaces y los layouts cambian en esa misma pantalla; lo demás actúa sobre la ventana que usabas.
+Con los atajos encendidos, **SUPER+Espacio** abre un buscador en la pantalla donde está el ratón. Escribe parte del nombre, aunque sea con erratas («exel»), y pulsa Enter:
+
+| Escribe | Para |
+|---|---|
+| `exel` | Abrir una aplicación |
+| `informe` | Abrir un archivo o una carpeta tuyos, desde tres letras |
+| `fondo de pantalla` | Abrir esa página de Configuración de Windows |
+| `pausar`, `columnas`, `workspace 3` | Una acción de Rheo |
+| `15 % de 80`, `(2 + 3) * 4` | Calcular; Enter copia el resultado |
+| `> ping localhost` | Ejecutar un programa con sus argumentos |
+
+ Los workspaces y los layouts cambian en esa misma pantalla; lo demás actúa sobre la ventana que usabas.
 
 Flechas o Tab para elegir otro resultado; Escape, el mismo atajo o un clic fuera para cerrarlo. Sin atajos, se abre con `rheoctl launcher`.
 
-Lo que más eliges sale primero. Ese recuento se guarda solo en tu equipo, en `%LOCALAPPDATA%\Rheo\launcher.toml`, sin lo que escribes; con Rheo parado, borra el archivo para empezar de cero.
+Lo que más eliges sale primero. Ese recuento se guarda solo en tu equipo, en `%LOCALAPPDATA%\Rheo\launcher.toml`, sin lo que escribes ni los archivos que abres. Los archivos se buscan por su nombre en Escritorio, Documentos, Descargas, Imágenes, Música y Vídeos, sin leer su contenido ni guardar la lista en disco; los proyectos de programación y lo oculto quedan fuera. Las dos cosas se apagan en `config.toml`:
+
+```toml
+[launcher]
+history = false   # también borra el recuento
+files = false
+```
 
 SUPER+Espacio cambia el idioma del teclado en Windows. Si lo usas, dale otro atajo al lanzador en `config.toml`:
 

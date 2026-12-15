@@ -66,10 +66,10 @@ fn text(item: &IShellItem, form: SIGDN) -> Result<String> {
 }
 
 /// Keeps COM ready in the current thread.
-struct Com(bool);
+pub(crate) struct Com(bool);
 
 impl Com {
-    fn start() -> Self {
+    pub(crate) fn start() -> Self {
         // SAFETY: the reserved argument is left out. It fails, harmlessly, if
         // the thread already uses COM in another mode.
         let result =
@@ -81,8 +81,8 @@ impl Com {
 impl Drop for Com {
     fn drop(&mut self) {
         if self.0 {
-            // SAFETY: balances the call in `start`. The only value lives and
-            // dies inside `installed_apps`, hence in the same thread, and after
+            // SAFETY: balances the call in `start`. Values live and
+            // die inside of one function, hence in the same thread, and after
             // every interface obtained there.
             unsafe { CoUninitialize() };
         }

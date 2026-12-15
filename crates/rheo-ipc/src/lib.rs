@@ -326,6 +326,12 @@ pub struct Status {
     /// The launcher is ready to open at once.
     #[serde(default)]
     pub launcher: bool,
+    /// The launcher remembers what is chosen.
+    #[serde(default)]
+    pub launcher_history: bool,
+    /// The launcher looks for files.
+    #[serde(default)]
+    pub launcher_files: bool,
 }
 
 /// Rectangle in physical pixels.

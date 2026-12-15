@@ -36,6 +36,8 @@ pub struct Config {
     pub keyboard: Keyboard,
     /// The bar.
     pub bar: Bar,
+    /// The launcher.
+    pub launcher: Launcher,
     /// Workspaces, by number as written.
     pub workspaces: Workspaces,
 }
@@ -49,6 +51,7 @@ impl Default for Config {
             tiling: Tiling::default(),
             keyboard: Keyboard::default(),
             bar: Bar::default(),
+            launcher: Launcher::default(),
             workspaces: Workspaces::new(),
         }
     }
@@ -138,6 +141,25 @@ impl Tiling {
 pub struct Bar {
     /// Show the bar as soon as Rheo starts.
     pub enabled: bool,
+}
+
+/// `[launcher]` section.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Launcher {
+    /// Remember what is chosen, to offer it first.
+    pub history: bool,
+    /// Look for files too.
+    pub files: bool,
+}
+
+impl Default for Launcher {
+    fn default() -> Self {
+        Self {
+            history: true,
+            files: true,
+        }
+    }
 }
 
 /// Why a configuration was rejected.

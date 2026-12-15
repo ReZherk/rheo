@@ -71,6 +71,9 @@ Consecuencias en el [ADR 0009](adr/0009-estrategia-de-workspaces.md) y el [ADR 0
 |---|---|---|
 | `SUPER+Espacio` cambia el idioma del teclado en Windows | [Documentado](https://support.microsoft.com/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec) | Con los atajos de Rheo encendidos abre el lanzador; se puede devolver a Windows con una acción vacía |
 | `AllowSetForegroundWindow` deja que `rheo-ui` tome el foco aunque el atajo lo reciba el motor | Comprobado con pulsaciones simuladas | El lanzador recibe lo que se escribe sin hacer clic |
+| Las carpetas de búsqueda del shell (`search-ms:` e `ISearchFolderItemFactory`) | Comprobado: la primera falla fuera de Explorer y la segunda no respondió en más de 6 minutos | No se usan |
+| El índice de Windows no tiene por qué contener los archivos del usuario | Comprobado: no encontró nombres que sí existían | Rheo lee los nombres de las carpetas personales: unos 5400 archivos en 0,1 s |
+| `IShellItemImageFactory` no dice si los colores vienen multiplicados por la opacidad | Comprobado: en `explorer.exe` no lo están | Se deduce de los píxeles |
 | Los controles clásicos no admiten texto de ayuda sin un manifiesto | Documentado para `EM_SETCUEBANNER` | Rheo lo dibuja sobre el campo vacío |
 
 ## Barra y shell

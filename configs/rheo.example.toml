@@ -45,6 +45,14 @@ ignore_classes = []   # exact match
 # `rheoctl bar on|off` changes it until the next start.
 enabled = false
 
+[launcher]
+# Offer first what you choose most. The count stays on this computer, in
+# launcher.toml; `false` also deletes it.
+history = true
+# Look for files in your folders too: desktop, documents, downloads, pictures,
+# music and videos. Only their names, and only in memory.
+files = true
+
 [keyboard]
 # Use the shortcuts as soon as Rheo starts. `rheoctl keys on|off` changes it
 # until the next start. Ctrl+Alt+Win+P always pauses and resumes Rheo.

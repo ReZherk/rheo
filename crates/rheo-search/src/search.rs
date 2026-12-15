@@ -1,6 +1,6 @@
 use std::cmp::Reverse;
 
-use crate::matching::{Score, compare};
+use crate::matching::{Likeness, Score, compare};
 use crate::text::{Name, Query};
 
 /// Something that can be found, with whatever the caller needs to act on it.
@@ -11,6 +11,8 @@ pub struct Entry<T> {
     /// The title first.
     names: Vec<Name>,
     weight: u64,
+    /// Whether the beginnings of its words find it.
+    initials: bool,
 }
 
 impl<T> Entry<T> {
@@ -21,12 +23,26 @@ impl<T> Entry<T> {
             value,
             names: vec![Name::new(title)],
             weight: 0,
+            initials: true,
         }
     }
 
     /// Adds other names that also find it, such as a translation.
     pub fn with_aliases<'a>(mut self, aliases: impl IntoIterator<Item = &'a str>) -> Self {
         self.names.extend(aliases.into_iter().map(Name::new));
+        self
+    }
+
+    /// Shows its title but is found only by this name.
+    pub fn found_only_by(mut self, name: &str) -> Self {
+        self.names = vec![Name::new(name)];
+        self
+    }
+
+    /// Is not found by the beginnings of its words. For long titles, which match
+    /// many things that way by chance.
+    pub fn without_initials(mut self) -> Self {
+        self.initials = false;
         self
     }
 
@@ -51,11 +67,34 @@ impl<T> Entry<T> {
 /// letters only count when nothing better is found. Without any letter or
 /// digit in `typed`, every entry is a result, all equally alike.
 pub fn search<'a, T>(entries: &'a [Entry<T>], typed: &str, limit: usize) -> Vec<&'a Entry<T>> {
+    look(entries, typed, limit, true)
+}
+
+/// As [`search`], but leaves out typos and scattered letters. For thousands of
+/// entries, among which a guess would be right by chance.
+pub fn search_surely<'a, T>(
+    entries: &'a [Entry<T>],
+    typed: &str,
+    limit: usize,
+) -> Vec<&'a Entry<T>> {
+    look(entries, typed, limit, false)
+}
+
+fn look<'a, T>(
+    entries: &'a [Entry<T>],
+    typed: &str,
+    limit: usize,
+    guess: bool,
+) -> Vec<&'a Entry<T>> {
     let query = Query::new(typed);
     let everything = query.letters.is_empty();
     let mut found: Vec<_> = entries
         .iter()
-        .map(|entry| (compare(&query, &entry.names), entry))
+        .map(|entry| {
+            let score = compare(&query, &entry.names, guess);
+            let by_chance = |score: &Score| !entry.initials && score.likeness == Likeness::Initials;
+            (score.filter(|score| !by_chance(score)), entry)
+        })
         .filter(|(score, _)| everything || score.is_some())
         .collect();
     let is_vague = |score: &Option<Score>| score.is_some_and(|score| score.likeness.is_vague());
@@ -117,6 +156,20 @@ mod tests {
         assert_eq!(titles(&entries, "word"), ["Word"]);
         assert_eq!(titles(&entries, "wrod"), ["Word"]);
         assert_eq!(titles(&entries, "wrkspc"), ["Workspace"]);
+    }
+
+    #[test]
+    fn initials_can_be_left_out() {
+        let entry = || Entry::new("About this computer", ());
+        let found = |entry| search(&[entry], "aboutc", 9).len();
+        assert_eq!([found(entry()), found(entry().without_initials())], [1, 0]);
+    }
+
+    #[test]
+    fn guesses_can_be_left_out() {
+        let entries = entries(&["Workspace", "Word"]);
+        let sure = |typed| search_surely(&entries, typed, 9).len();
+        assert_eq!([sure("wor"), sure("wrod"), sure("wrkspc")], [2, 0, 0]);
     }
 
     #[test]

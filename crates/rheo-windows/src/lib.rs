@@ -8,6 +8,8 @@
 mod apps;
 mod desktop;
 mod events;
+mod files;
+mod icons;
 mod keyboard;
 mod launch;
 mod pipe;
@@ -20,6 +22,8 @@ mod ui;
 pub use apps::{App, installed_apps};
 pub use desktop::Desktop;
 pub use events::{EventSource, SourceEvent};
+pub use files::{UserFile, user_files};
+pub use icons::icon;
 pub use keyboard::{Keyboard, KeyboardRelease};
 pub use launch::{default_browser, launch};
 pub use pipe::{PipeServer, Stopper, call, pipe_name};
@@ -34,7 +38,7 @@ pub use system::{
 };
 pub use ui::{
     FieldColors, PALETTE_CLASS, PaletteApp, PaletteShape, Power, Preferences, STRIP_CLASS, Signals,
-    Strip, StripApp, Wanted, app_name, clock, language, power, preferences, run_ui,
+    Strip, StripApp, Wanted, app_name, clock, copy_text, language, power, preferences, run_ui,
 };
 
 /// Null-terminated UTF-16 copy of `text`.

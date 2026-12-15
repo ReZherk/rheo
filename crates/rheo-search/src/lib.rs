@@ -7,7 +7,9 @@
 mod commands;
 mod matching;
 mod search;
+mod settings;
 mod text;
 
 pub use commands::{Command, commands};
-pub use search::{Entry, search};
+pub use search::{Entry, search, search_surely};
+pub use settings::{SETTINGS, SettingsPage};

@@ -1,9 +1,10 @@
 //! Draws the bar and the launcher. The engine starts it, and it ends with the engine.
 
+use std::collections::BTreeSet;
 use std::io;
 use std::path::PathBuf;
 use std::process::ExitCode;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -13,16 +14,20 @@ use rheo_core::{Layout, Platform, Rect};
 use rheo_ipc::{Request, Response, decode, encode};
 use rheo_launcher::{Choice, FIELD, Launcher, WIDTH};
 use rheo_recovery::{load_usage, save_usage};
-use rheo_render::{Attention, Language, Scene, Theme};
+use rheo_render::{Attention, Image, Language, Scene, Theme};
 use rheo_windows::{
     Desktop, FieldColors, PaletteApp, PaletteShape, Process, Signal, Signals, Strip, StripApp,
-    Wanted, allow_focus_change, app_name, call, clock, enable_dpi_awareness, installed_apps,
-    language, launch, pipe_name, power, preferences, run_ui,
+    Wanted, allow_focus_change, app_name, call, clock, copy_text, enable_dpi_awareness, icon,
+    installed_apps, language, launch, pipe_name, power, preferences, run_ui, user_files,
 };
 
 const TIMEOUT: Duration = Duration::from_secs(2);
 
-/// Applications are listed again if the launcher opens later than this.
+/// Pixels on each side of an icon: enough up to a scale of 160 %, and beyond
+/// that only a little blurred.
+const ICON: u32 = 32;
+
+/// Applications and files are listed again if the launcher opens later than this.
 const FRESH: Duration = Duration::from_secs(60);
 
 fn main() -> ExitCode {
@@ -62,8 +67,11 @@ fn run(pid: u32) -> Result<(), String> {
         launcher: Launcher::new(language(), &layouts, usage, today()),
         monitor: None,
         usage: paths.launcher,
+        opened: false,
         listed: None,
-        apps: Arc::default(),
+        files_listed: None,
+        asked: BTreeSet::new(),
+        news: Arc::default(),
     };
     let shape = PaletteShape {
         width: WIDTH,
@@ -72,14 +80,26 @@ fn run(pid: u32) -> Result<(), String> {
     run_ui(&mut app, HEIGHT, shape, &signals, &engine).map_err(say)
 }
 
+fn lock(news: &Mutex<News>) -> MutexGuard<'_, News> {
+    news.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 /// Days since a fixed date.
 fn today() -> u32 {
     let since = SystemTime::now().duration_since(UNIX_EPOCH);
     (since.unwrap_or_default().as_secs() / 86_400) as u32
 }
 
-/// Names and targets of the installed applications.
-type Apps = Vec<(String, String)>;
+/// What other threads find out, until the window looks at it.
+#[derive(Default)]
+struct News {
+    /// Names and targets of the installed applications.
+    apps: Option<Vec<(String, String)>>,
+    /// Names, folders and paths of the files of the user.
+    files: Option<Vec<(String, String, String)>>,
+    /// Icons, by application or file.
+    icons: Vec<(String, Image)>,
+}
 
 struct App {
     pipe: String,
@@ -92,10 +112,15 @@ struct App {
     monitor: Option<String>,
     /// File with what was chosen in the launcher.
     usage: PathBuf,
+    /// The launcher has been opened at least once.
+    opened: bool,
     /// When the installed applications were last asked for.
     listed: Option<Instant>,
-    /// The applications, as soon as they are known.
-    apps: Arc<Mutex<Option<Apps>>>,
+    /// When the files were last asked for.
+    files_listed: Option<Instant>,
+    /// Icons asked for and not received. Some do not exist.
+    asked: BTreeSet<String>,
+    news: Arc<Mutex<News>>,
 }
 
 impl App {
@@ -111,19 +136,95 @@ impl App {
         if self.listed.is_some_and(|at| at.elapsed() < FRESH) {
             return;
         }
-        let (pipe, inbox) = (self.pipe.clone(), Arc::clone(&self.apps));
-        let list = move || {
+        let started = self.find_out("rheo-apps", |news| {
             let Ok(apps) = installed_apps() else { return };
             let apps = apps.into_iter().map(|app| (app.name, app.target)).collect();
-            *inbox.lock().unwrap_or_else(PoisonError::into_inner) = Some(apps);
-            // Wakes the window, which then looks for them.
+            lock(news).apps = Some(apps);
+        });
+        if started {
+            self.listed = Some(Instant::now());
+        }
+    }
+
+    /// The same with the files of the user, only when the launcher opens.
+    fn list_files(&mut self) {
+        let wanted = self.content.as_ref();
+        if !wanted.is_some_and(|content| content.status.launcher_files)
+            || self.files_listed.is_some_and(|at| at.elapsed() < FRESH)
+        {
+            return;
+        }
+        let started = self.find_out("rheo-files", |news| {
+            let files = user_files().into_iter();
+            let files = files.map(|file| (file.name, file.folder, file.path));
+            let files = files.collect();
+            lock(news).files = Some(files);
+        });
+        if started {
+            self.files_listed = Some(Instant::now());
+        }
+    }
+
+    /// Asks for the icons of the results in sight.
+    fn find_icons(&mut self) {
+        let mut missing = self.launcher.missing_icons();
+        missing.retain(|target| !self.asked.contains(target));
+        if missing.is_empty() {
+            return;
+        }
+        let targets = missing.clone();
+        let started = self.find_out("rheo-icons", move |news| {
+            for target in targets {
+                // Without an icon there is a symbol.
+                if let Ok(image) = icon(&target, ICON) {
+                    lock(news).icons.push((target, image));
+                }
+            }
+        });
+        if started {
+            self.asked.extend(missing);
+        }
+    }
+
+    /// Does something slow on another thread and then wakes the window.
+    fn find_out(&self, name: &str, work: impl FnOnce(&Mutex<News>) + Send + 'static) -> bool {
+        let (pipe, news) = (self.pipe.clone(), Arc::clone(&self.news));
+        let work = move || {
+            work(&news);
             if let Ok(changed) = Signal::open(&pipe, "changed") {
                 changed.raise();
             }
         };
-        let started = thread::Builder::new().name("rheo-apps".into()).spawn(list);
-        if started.is_ok() {
-            self.listed = Some(Instant::now());
+        thread::Builder::new().name(name.into()).spawn(work).is_ok()
+    }
+
+    /// Takes what other threads have found out.
+    fn read_news(&mut self) {
+        let news = std::mem::take(&mut *lock(&self.news));
+        if let Some(apps) = news.apps {
+            self.launcher.set_apps(apps, today());
+        }
+        let wanted = self.content.as_ref();
+        if let Some(files) = news.files
+            && wanted.is_some_and(|content| content.status.launcher_files)
+        {
+            self.launcher.set_files(files);
+        }
+        for (target, image) in news.icons {
+            self.asked.remove(&target);
+            self.launcher.set_icon(target, image);
+        }
+    }
+
+    /// Does what the configuration says about the launcher.
+    fn obey(&mut self, history: bool, files: bool) {
+        self.launcher.set_history(history, today());
+        if !history && self.usage.exists() {
+            // The next time will try again.
+            let _ = std::fs::remove_file(&self.usage);
+        }
+        if !files && self.files_listed.take().is_some() {
+            self.launcher.set_files(Vec::new());
         }
     }
 
@@ -173,14 +274,6 @@ impl App {
 
 impl StripApp for App {
     fn refresh(&mut self) -> Wanted {
-        let apps = self
-            .apps
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .take();
-        if let Some(apps) = apps {
-            self.launcher.set_apps(apps, today());
-        }
         let state = (self.ask(&Request::Status), self.ask(&Request::Workspaces));
         let (Ok(Response::Status(status)), Ok(Response::Workspaces { workspaces })) = state else {
             // Busy or ending. If it ends, whoever waits for it will know.
@@ -194,6 +287,7 @@ impl StripApp for App {
         if status.launcher {
             self.list_apps();
         }
+        self.obey(status.launcher_history, status.launcher_files);
         let preferences = preferences();
         let theme = match (preferences.high_contrast, preferences.dark) {
             (Some(colors), _) => Theme::high_contrast(colors),
@@ -216,6 +310,11 @@ impl StripApp for App {
             },
             language: language(),
         });
+        self.read_news();
+        // Nothing is asked for until the launcher has been opened.
+        if self.opened {
+            self.find_icons();
+        }
         self.wanted
     }
 
@@ -244,9 +343,12 @@ impl StripApp for App {
 
 impl PaletteApp for App {
     fn opening(&mut self) -> Option<String> {
+        self.opened = true;
+        self.asked.clear();
         // Without bars nobody says when something changes.
         self.refresh();
         self.list_apps();
+        self.list_files();
         // Where the user is looking, whatever window was last in use.
         self.monitor = Desktop.cursor().and_then(|(x, y)| {
             let mut all = Desktop.monitors().into_iter();
@@ -264,6 +366,7 @@ impl PaletteApp for App {
 
     fn typed(&mut self, text: &str) {
         self.launcher.set_typed(text);
+        self.find_icons();
     }
 
     fn palette(&self, attention: Attention) -> Scene {
@@ -287,13 +390,20 @@ impl PaletteApp for App {
         let Some(choice) = self.launcher.choose(id, today()) else {
             return false;
         };
-        // Without it the order of the results is less useful, and nothing else.
-        let _ = save_usage(&self.usage, self.launcher.usage());
+        let history = self.content.as_ref();
+        if history.is_some_and(|content| content.status.launcher_history) {
+            // Without it the order of the results is less useful, and nothing else.
+            let _ = save_usage(&self.usage, self.launcher.usage());
+        }
+        let open = |program, arguments| {
+            launch(program, arguments, drop).map_err(|error| error.to_string())
+        };
         let outcome = match choice {
             // Windows itself tells the user if it cannot be opened.
-            Choice::Open(target) => {
-                launch(target, String::new(), drop).map_err(|error| error.to_string())
-            }
+            Choice::Open(target) | Choice::File(target) => open(target, String::new()),
+            Choice::Settings(page) => open(format!("ms-settings:{page}"), String::new()),
+            Choice::Run(program, arguments) => open(program, arguments),
+            Choice::Copy(text) => copy_text(&text).map_err(|error| error.to_string()),
             Choice::Ask(request) => {
                 let request = self.here(request);
                 if request.moves_focus() {

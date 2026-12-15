@@ -45,7 +45,8 @@ pub(crate) struct Score {
 
 /// Compares the whole query with the names of an entry, its title first.
 /// `None` if they have nothing to do with each other, or if the query is empty.
-pub(crate) fn compare(query: &Query, names: &[Name]) -> Option<Score> {
+/// Without `guess`, what is too vague does not count, and it is much faster.
+pub(crate) fn compare(query: &Query, names: &[Name], guess: bool) -> Option<Score> {
     let letters = &query.letters[..];
     if letters.is_empty() {
         return None;
@@ -59,7 +60,7 @@ pub(crate) fn compare(query: &Query, names: &[Name]) -> Option<Score> {
     let together = names
         .iter()
         .enumerate()
-        .filter_map(|(index, name)| Some(score(index, compare_name(letters, name)?)))
+        .filter_map(|(index, name)| Some(score(index, compare_name(letters, name, guess)?)))
         .min();
     if query.words.len() < 2 {
         return together;
@@ -71,7 +72,7 @@ pub(crate) fn compare(query: &Query, names: &[Name]) -> Option<Score> {
         .iter()
         .map(|word| {
             let found = names.iter().enumerate().filter_map(|(index, name)| {
-                let (likeness, distance) = compare_word(word, name)?;
+                let (likeness, distance) = compare_word(word, name, guess)?;
                 Some((likeness, distance, index > 0))
             });
             found.min()
@@ -89,17 +90,17 @@ pub(crate) fn compare(query: &Query, names: &[Name]) -> Option<Score> {
     together.into_iter().chain(apart).min()
 }
 
-fn compare_name(letters: &[char], name: &Name) -> Option<Match> {
+fn compare_name(letters: &[char], name: &Name, guess: bool) -> Option<Match> {
     if name.letters == letters {
         Some((Likeness::Exact, 0))
     } else if name.letters.starts_with(letters) {
         Some((Likeness::Prefix, 0))
     } else {
-        compare_word(letters, name)
+        compare_word(letters, name, guess)
     }
 }
 
-fn compare_word(word: &[char], name: &Name) -> Option<Match> {
+fn compare_word(word: &[char], name: &Name, guess: bool) -> Option<Match> {
     // Typos allow for that much, and nothing else for any.
     if word.len() > name.letters.len() + MOST_TYPOS {
         return None;
@@ -110,6 +111,8 @@ fn compare_word(word: &[char], name: &Name) -> Option<Match> {
         Some((Likeness::Initials, 0))
     } else if is_inside_a_word(word, name) {
         Some((Likeness::Inside, 0))
+    } else if !guess {
+        None
     } else if let Some(distance) = typos(word, name) {
         Some((Likeness::Typo, distance))
     } else {
@@ -222,7 +225,7 @@ mod tests {
     use super::*;
 
     fn likeness(query: &str, name: &str) -> Option<Likeness> {
-        compare(&Query::new(query), &[Name::new(name)]).map(|score| score.likeness)
+        compare(&Query::new(query), &[Name::new(name)], true).map(|score| score.likeness)
     }
 
     #[test]
@@ -283,11 +286,11 @@ mod tests {
     fn words_may_come_from_different_names() {
         let names = ["Ir al workspace 2", "espacio de trabajo"].map(Name::new);
         for (query, by_alias) in [("ir 2", false), ("espacio 2", true)] {
-            let score = compare(&Query::new(query), &names).unwrap();
+            let score = compare(&Query::new(query), &names, true).unwrap();
             assert_eq!(score.likeness, Likeness::WordStart, "{query}");
             assert_eq!(score.by_alias, by_alias, "{query}");
         }
-        assert_eq!(compare(&Query::new("espacio 3"), &names), None);
+        assert_eq!(compare(&Query::new("espacio 3"), &names, true), None);
     }
 
     #[test]

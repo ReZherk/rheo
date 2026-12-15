@@ -3,13 +3,14 @@ use std::io;
 use std::mem::size_of;
 use std::ptr::null_mut;
 
-use rheo_render::{Color, Element, Scene};
+use rheo_render::{Color, Element, Image, Scene};
 use windows::Win32::Foundation::RECT;
 use windows::Win32::Graphics::Direct2D::Common::{
-    D2D_RECT_F, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COLOR_F, D2D1_PIXEL_FORMAT,
+    D2D_RECT_F, D2D_SIZE_U, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COLOR_F, D2D1_PIXEL_FORMAT,
 };
 use windows::Win32::Graphics::Direct2D::{
-    D2D1_DRAW_TEXT_OPTIONS_CLIP, D2D1_FACTORY_TYPE_SINGLE_THREADED, D2D1_RENDER_TARGET_PROPERTIES,
+    D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, D2D1_BITMAP_PROPERTIES, D2D1_DRAW_TEXT_OPTIONS_CLIP,
+    D2D1_FACTORY_TYPE_SINGLE_THREADED, D2D1_RENDER_TARGET_PROPERTIES,
     D2D1_RENDER_TARGET_TYPE_SOFTWARE, D2D1_ROUNDED_RECT, D2D1CreateFactory, ID2D1DCRenderTarget,
     ID2D1Factory, ID2D1SolidColorBrush,
 };
@@ -31,7 +32,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{ULW_ALPHA, UpdateLayeredWindow
 
 const FONT_SIZE: f32 = 13.0;
 const ICON_SIZE: f32 = 15.0;
-const ICON_WIDTH: f32 = 20.0;
+const IMAGE_SIZE: f32 = 20.0;
 const PADDING: f32 = 8.0;
 const RADIUS: f32 = 6.0;
 
@@ -189,11 +190,15 @@ impl Painter {
             brush.SetColor(&color(element.ink));
         }
         let mut left = area.left + PADDING;
-        if let Some(icon) = element.icon {
+        let slot = element.icon_width();
+        if let Some(image) = &element.image {
+            // Without it the text is enough.
+            let _ = self.image(image, left, (area.top + bottom) / 2.0);
+        } else if let Some(icon) = element.icon {
             let icon = icon.to_string();
-            write(&icon, &self.icon, left - 2.0, left + ICON_WIDTH - 4.0);
-            left += ICON_WIDTH;
+            write(&icon, &self.icon, left - 2.0, left + slot.min(24.0) - 4.0);
         }
+        left += slot;
         let format = if element.centered {
             &self.centered
         } else {
@@ -201,6 +206,46 @@ impl Painter {
         };
         // One unit more on each side, so that rounding does not cut letters.
         write(&element.text, format, left - 1.0, right - PADDING + 1.0);
+    }
+}
+
+impl Painter {
+    /// Draws a picture from `left`, around the height `middle`.
+    fn image(&self, image: &Image, left: f32, middle: f32) -> Result<()> {
+        let bytes = image.size as usize * 4;
+        if image.size == 0 || image.pixels.len() != bytes * image.size as usize {
+            return Ok(());
+        }
+        let place = D2D_RECT_F {
+            left,
+            top: middle - IMAGE_SIZE / 2.0,
+            right: left + IMAGE_SIZE,
+            bottom: middle + IMAGE_SIZE / 2.0,
+        };
+        let size = D2D_SIZE_U {
+            width: image.size,
+            height: image.size,
+        };
+        let format = D2D1_BITMAP_PROPERTIES {
+            pixelFormat: D2D1_PIXEL_FORMAT {
+                format: DXGI_FORMAT_B8G8R8A8_UNORM,
+                alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
+            },
+            dpiX: 96.0,
+            dpiY: 96.0,
+        };
+        // SAFETY: the pixels are as many as announced, as checked above; COM
+        // calls with live arguments, while `draw` is drawing.
+        unsafe {
+            let pixels = Some(image.pixels.as_ptr().cast());
+            let bitmap = self
+                .target
+                .CreateBitmap(size, pixels, bytes as u32, &format)?;
+            let mode = D2D1_BITMAP_INTERPOLATION_MODE_LINEAR;
+            self.target
+                .DrawBitmap(&bitmap, Some(&place), 1.0, mode, None);
+        }
+        Ok(())
     }
 }
 

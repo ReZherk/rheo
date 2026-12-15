@@ -34,6 +34,7 @@ pub(crate) struct Service {
     hiding_problem: Option<String>,
     ui: Ui,
     bar_configured: bool,
+    launcher: rheo_config::Launcher,
     keyboard: Keyboard,
     keys_enabled: bool,
     keys_configured: bool,
@@ -90,6 +91,7 @@ impl Service {
             hiding_problem: None,
             ui,
             bar_configured: loaded.config.bar.enabled,
+            launcher: loaded.config.launcher.clone(),
             keyboard,
             keys_enabled: loaded.config.keyboard.enabled,
             keys_configured: loaded.config.keyboard.enabled,
@@ -553,6 +555,7 @@ impl Service {
                     self.bar_configured = !self.bar_configured;
                     self.sync_bar();
                 }
+                self.launcher = loaded.config.launcher.clone();
                 self.bindings = bindings(&loaded.config);
                 let problem = self.sync_keyboard();
                 self.config_problem = None;
@@ -600,6 +603,8 @@ impl Service {
             config_problem: self.config_problem.clone(),
             bar: self.ui.has_bar(),
             launcher: self.ui.has_launcher(),
+            launcher_history: self.launcher.history,
+            launcher_files: self.launcher.files,
         }
     }
 
