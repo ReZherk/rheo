@@ -1,0 +1,204 @@
+//! Rheo's resident engine.
+
+mod logging;
+mod service;
+
+use std::io;
+use std::process::ExitCode;
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::thread;
+use std::time::Instant;
+
+use rheo_config::{Config, Paths};
+use rheo_ipc::{Request, Response};
+use rheo_recovery::{Journal, LoadedConfig, STABLE_AFTER, Source, load_config};
+use rheo_windows::{
+    EventSource, PipeServer, SourceEvent, enable_dpi_awareness, on_console_close, pipe_name,
+};
+use tracing::{debug, error, info, warn};
+
+use service::Service;
+
+const USAGE: &str = "\
+Usage: rheo [--safe-mode]
+
+Runs the Rheo engine until `rheoctl stop` or Ctrl+C.
+
+  --safe-mode   Ignore the configuration file and start paused
+  --version     Print the version";
+
+/// Everything that can wake the engine.
+enum Message {
+    Source(SourceEvent),
+    Request(Request, Sender<Response>),
+    Shutdown,
+}
+
+fn main() -> ExitCode {
+    let started = Instant::now();
+    let mut safe_mode = false;
+    for argument in std::env::args().skip(1) {
+        match argument.as_str() {
+            "--safe-mode" => safe_mode = true,
+            "--version" => {
+                println!("rheo {}", env!("CARGO_PKG_VERSION"));
+                return ExitCode::SUCCESS;
+            }
+            "--help" | "-h" => {
+                println!("{USAGE}");
+                return ExitCode::SUCCESS;
+            }
+            other => {
+                eprintln!("unknown argument: {other}\n\n{USAGE}");
+                return ExitCode::from(2);
+            }
+        }
+    }
+    match run(started, safe_mode) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(message) => {
+            eprintln!("rheo: {message}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn run(started: Instant, safe_mode_requested: bool) -> Result<(), String> {
+    let paths = Paths::from_env()?;
+    // First of all: owning the pipe proves no other engine shares our files.
+    let server = PipeServer::bind(&pipe_name(paths.isolated_home.as_deref())).map_err(|e| {
+        if e.kind() == io::ErrorKind::AlreadyExists {
+            "already running (see `rheoctl status`)".to_owned()
+        } else {
+            format!("cannot open the control pipe: {e}")
+        }
+    })?;
+
+    let (journal, journal_written) = Journal::begin(&paths.journal);
+    let safe_mode = safe_mode_requested || journal.safe_mode();
+    let loaded = if safe_mode {
+        LoadedConfig {
+            config: Config::default(),
+            source: Source::Defaults,
+            problem: None,
+        }
+    } else {
+        load_config(&paths)
+    };
+    logging::init(&paths.log, loaded.config.log.level);
+    info!(version = env!("CARGO_PKG_VERSION"), safe_mode, config = ?loaded.source, "starting");
+    if let Err(error) = journal_written {
+        warn!(%error, "cannot write the run journal; crash loops will not be detected");
+    }
+    if let Some(problem) = &loaded.problem {
+        warn!(%problem, "the configuration file was not used");
+    }
+    if let Err(error) = enable_dpi_awareness() {
+        warn!(%error, "coordinates may be wrong on scaled monitors");
+    }
+
+    let (sender, messages) = mpsc::channel();
+    let on_close = sender.clone();
+    if let Err(error) = on_console_close(move || drop(on_close.send(Message::Shutdown))) {
+        warn!(%error, "Ctrl+C will not exit cleanly");
+    }
+    // Subscribe before the first enumeration so that no change falls between.
+    let on_event = sender.clone();
+    let source = EventSource::start(move |event| drop(on_event.send(Message::Source(event))))
+        .map_err(|e| format!("cannot observe the desktop: {e}"))?;
+    let mut service = Service::new(paths, loaded, safe_mode, started);
+
+    let stopper = server.stopper();
+    let control = thread::Builder::new()
+        .name("rheo-control".into())
+        .spawn(move || serve(server, &sender))
+        .map_err(|e| format!("cannot start the control thread: {e}"))?;
+
+    let outcome = run_loop(&mut service, &messages, &journal, started);
+    // Recorded first: if Windows is ending the session, time is short.
+    if outcome.is_ok()
+        && let Err(error) = journal.finish()
+    {
+        warn!(%error, "cannot record the clean exit");
+    }
+    drop(source);
+    // Releases clients whose request is still queued.
+    drop(messages);
+    stopper.stop();
+    let _ = control.join();
+    match &outcome {
+        Ok(()) => info!("stopped"),
+        Err(error) => error!(%error, "stopped unexpectedly"),
+    }
+    outcome
+}
+
+/// Handles messages one at a time until asked to stop. Sleeps when idle.
+fn run_loop(
+    service: &mut Service,
+    messages: &Receiver<Message>,
+    journal: &Journal,
+    started: Instant,
+) -> Result<(), String> {
+    let mut stable_at = Some(started + STABLE_AFTER);
+    loop {
+        let message = match stable_at {
+            Some(at) => match messages.recv_timeout(at.saturating_duration_since(Instant::now())) {
+                Err(RecvTimeoutError::Timeout) => {
+                    stable_at = None;
+                    if let Err(error) = journal.mark_stable() {
+                        warn!(%error, "cannot update the run journal");
+                    }
+                    continue;
+                }
+                other => other.ok(),
+            },
+            None => messages.recv().ok(),
+        };
+        match message {
+            Some(Message::Source(SourceEvent::Platform(event))) => {
+                debug!(?event, "desktop");
+                service.handle(event);
+            }
+            Some(Message::Source(SourceEvent::SessionEnding)) => {
+                info!("the Windows session is ending");
+                return Ok(());
+            }
+            Some(Message::Request(request, reply)) => {
+                info!(?request, "control");
+                let response = service.answer(&request);
+                let _ = reply.send(response);
+                if request == Request::Stop {
+                    return Ok(());
+                }
+            }
+            Some(Message::Shutdown) => return Ok(()),
+            Some(Message::Source(SourceEvent::Stopped)) | None => {
+                return Err("lost contact with the desktop".into());
+            }
+        }
+    }
+}
+
+/// Control thread: passes requests to the engine, which owns all the state.
+fn serve(server: PipeServer, engine: &Sender<Message>) {
+    let result = server.serve(|line| {
+        let response = rheo_ipc::decode(line)
+            .and_then(|request| {
+                let (reply, answer) = mpsc::channel();
+                engine
+                    .send(Message::Request(request, reply))
+                    .ok()
+                    .and_then(|()| answer.recv().ok())
+                    .ok_or_else(|| "the engine is shutting down".into())
+            })
+            .unwrap_or_else(|message| Response::Error { message });
+        rheo_ipc::encode(&response).unwrap_or_else(|error| {
+            error!(%error, "response lost");
+            b"\n".to_vec()
+        })
+    });
+    if let Err(error) = result {
+        error!(%error, "control pipe failed; rheoctl will not work until Rheo restarts");
+    }
+}

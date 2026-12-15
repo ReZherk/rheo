@@ -1,0 +1,19 @@
+[package]
+name = "rheo"
+description = "Rheo resident engine"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+rheo-core.workspace = true
+rheo-config.workspace = true
+rheo-ipc.workspace = true
+rheo-recovery.workspace = true
+rheo-windows.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true

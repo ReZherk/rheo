@@ -1,0 +1,18 @@
+name: Error
+description: Algo no funciona como debería
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes: { label: Qué ha pasado, description: Qué esperabas y cómo reproducirlo }
+    validations: { required: true }
+  - type: textarea
+    id: doctor
+    attributes: { label: Salida de `rheoctl doctor`, render: text }
+    validations: { required: true }
+  - type: textarea
+    id: log
+    attributes:
+      label: Registro
+      description: Parte relevante de %LOCALAPPDATA%\Rheo\logs\rheo.log. Revísalo antes de compartirlo.
+      render: text

@@ -1,0 +1,29 @@
+# Sistema de eventos
+
+## Principio
+
+Un evento de Windows llega tarde, puede repetirse, y el `HWND` puede estar ya reciclado. Por eso `PlatformEvent` solo dice *qué mirar*, y el motor consulta el estado real con `Platform`. Procesar dos veces un evento, o en otro orden, da el mismo resultado. Decisión en [ADR 0003](../adr/0003-arquitectura-orientada-a-eventos.md).
+
+## Catálogo
+
+| Evento de Rheo | Origen en Windows | Reacción del motor |
+|---|---|---|
+| `WindowChanged(id)` | `EVENT_OBJECT_SHOW/HIDE/DESTROY`, `CLOAKED/UNCLOAKED`, `EVENT_SYSTEM_MINIMIZESTART/END`, `MOVESIZEEND` | Reinspecciona la ventana; la olvida si ya no es visible |
+| `ForegroundChanged` | `EVENT_SYSTEM_FOREGROUND` | Consulta el foco y reinspecciona esa ventana |
+| `DesktopChanged` | `WM_DISPLAYCHANGE`, `WM_DPICHANGED`, `WM_SETTINGCHANGE` (área de trabajo), reanudación de energía | Reconstruye todo |
+| `SessionEnding` | `WM_ENDSESSION` | Cierre limpio |
+| `Stopped` | Fin del hilo de eventos | Salida con error |
+
+Los eventos de ventanas hijas y de elementos internos (cursor, barras de desplazamiento) se filtran en el callback o al inspeccionar.
+
+## Deliberadamente fuera
+
+- `EVENT_OBJECT_LOCATIONCHANGE`: se dispara sin parar, también al mover el cursor. Consecuencia: maximizar o mover una ventana por programa no avisa. `rheoctl windows` reconstruye antes de responder. La fase 2 deberá reconsiderarlo, probablemente suscrito solo a los procesos gestionados.
+- `EVENT_OBJECT_NAMECHANGE`: los títulos no se leen.
+
+## Añadir un evento
+
+1. Comprobar su frecuencia real con `log.level = "debug"`.
+2. Añadir el rango más estrecho posible en `rheo-windows/src/events.rs`.
+3. Reutilizar un `PlatformEvent` si la reacción es la misma.
+4. Actualizar esta tabla y probar la reacción con el `Platform` falso de `rheo-core`.

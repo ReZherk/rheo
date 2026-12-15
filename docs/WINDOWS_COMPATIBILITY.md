@@ -1,0 +1,57 @@
+# Compatibilidad y límites de Windows
+
+Qué permite Windows y cómo lo sabemos. **Comprobado**: ejecutado en el equipo de desarrollo (Windows 11 Home, build 26200, 2026-12-15). **Documentado**: Microsoft Learn. **Por verificar**: conocimiento general sin prueba propia; hay que comprobarlo antes de depender de ello.
+
+Versión mínima: Windows 11, build 22000. No se ha probado en otras builds, en ARM64 ni con escalados distintos del 100 %.
+
+## Ventanas
+
+| Hecho | Origen | Consecuencia |
+|---|---|---|
+| `GetWindowRect` incluye bordes invisibles; `DWMWA_EXTENDED_FRAME_BOUNDS` da lo que se ve | Comprobado | `frame` usa DWM. La fase 2 debe compensar la diferencia al posicionar |
+| `SetWindowPos` con `SWP_ASYNCWINDOWPOS` no espera a la ventana si es de otra cola de entrada | [Documentado](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-setwindowpos) | Imprescindible para que una ventana colgada no bloquee el motor |
+| `DeferWindowPos` exige el mismo padre y, si falla, se abandona el lote | [Documentado](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-deferwindowpos) | El ejecutor necesita una alternativa ventana a ventana |
+| `SetForegroundWindow` solo funciona bajo ciertas condiciones, y aun así puede negarse | [Documentado](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-setforegroundwindow) | Cambiar el foco puede fallar; el atajo recibido por Rheo debería contar como última entrada (por verificar) |
+| Un proceso sin elevar no puede mover ventanas elevadas (UIPI) | Por verificar | Se excluirán y se explicará al usuario |
+| Las aplicaciones UWP aparecen como `ApplicationFrameHost.exe` | Por verificar | Las reglas por proceso no las distinguen todavía |
+| `DWMWA_BORDER_COLOR` y esquinas desde 22000; `DWMWA_SYSTEMBACKDROP_TYPE` desde 22621 | [Documentado](https://learn.microsoft.com/windows/win32/api/dwmapi/ne-dwmapi-dwmwindowattribute) | Bordes nativos viables; el fondo translúcido necesita alternativa en 22000 |
+
+## Eventos
+
+| Hecho | Origen |
+|---|---|
+| `SetWinEventHook` fuera de contexto entrega en orden, en el hilo que se suscribió, y requiere bucle de mensajes | [Documentado](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-setwineventhook) · Comprobado |
+| Las ventanas *message-only* no reciben difusiones como `WM_DISPLAYCHANGE` | Por verificar; se usa una ventana oculta de nivel superior |
+| `WM_DISPLAYCHANGE`, `WM_ENDSESSION` y reanudación llegan a nuestra ventana | Por verificar: requiere cambiar monitores, cerrar sesión o suspender |
+
+## Teclado
+
+| Hecho | Origen | Consecuencia |
+|---|---|---|
+| **Todos** los atajos SUPER propuestos, y Alt+Tab, están ya registrados: `RegisterHotKey` devuelve 1409 | Comprobado | Hace falta `WH_KEYBOARD_LL` ([ADR 0008](adr/0008-motor-de-teclado.md)) |
+| Con Win solo quedaban libres J e Y; Win+Ctrl+Alt está libre para letras y números | Comprobado | `RegisterHotKey` sirve para un atajo de emergencia independiente |
+| Si el hook supera el límite (máximo 1000 ms), Windows lo elimina en silencio y no hay forma de saberlo | [Documentado](https://learn.microsoft.com/windows/win32/winmsg/lowlevelkeyboardproc) | Hilo dedicado, sin trabajo en el callback, y vigilancia propia |
+| F12 está reservada para el depurador | [Documentado](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-registerhotkey) | No ofrecerla como atajo |
+| Ctrl+Alt+Supr y Win+L no se pueden interceptar | Por verificar | No ofrecerlas |
+| El hook no ve teclas dirigidas a ventanas elevadas | Por verificar | SUPER no funcionará sobre ellas |
+
+## Workspaces
+
+| Hecho | Origen |
+|---|---|
+| `DWMWA_CLOAK` sobre una ventana de otro proceso devuelve `E_ACCESSDENIED` (0x80070005) | Comprobado |
+| `IVirtualDesktopManager` solo consulta el escritorio de una ventana y la mueve; no crea, enumera ni cambia escritorios, y Microsoft desaconseja cambiar al usuario automáticamente | [Documentado](https://learn.microsoft.com/windows/win32/api/shobjidl_core/nn-shobjidl_core-ivirtualdesktopmanager) |
+
+Consecuencias en [ADR 0009](adr/0009-estrategia-de-workspaces.md).
+
+## Barra y shell
+
+| Hecho | Origen | Consecuencia |
+|---|---|---|
+| Un AppBar reserva espacio del escritorio y debe ceder ante aplicaciones a pantalla completa | [Documentado](https://learn.microsoft.com/windows/win32/shell/application-desktop-toolbars) | Base de Rheo Bar |
+| Shell Launcher solo existe en Enterprise, Education e IoT Enterprise | [Documentado](https://learn.microsoft.com/windows/configuration/shell-launcher/) | En Home y Pro no hay mecanismo soportado para reemplazar Explorer; Immersive no puede depender de ello |
+| No hay API pública para ocultar la barra de tareas; ocultar su ventana funciona, pero no está soportado | Por verificar | Fase 8, siempre con restauración previa |
+
+## Compositor
+
+DWM no se puede reemplazar. Rheo anima libremente **sus** superficies; una ventana ajena solo se «anima» con muchos cambios de posición, que cada aplicación debe repintar. Por eso las animaciones de ventanas serán opcionales ([ADR 0007](adr/0007-conservar-dwm.md)).

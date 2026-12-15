@@ -1,0 +1,15 @@
+# Módulos
+
+| Módulo | Propósito |
+|---|---|
+| [rheo-core](rheo-core.md) | Decidir, sin conocer Windows, qué hay en el escritorio y qué debe hacer Rheo con ello. |
+| [rheo-config](rheo-config.md) | Definir qué se puede configurar y dónde están los archivos. |
+| [rheo-ipc](rheo-ipc.md) | Definir el contrato entre el motor y sus clientes. |
+| [rheo-recovery](rheo-recovery.md) | Que Rheo siempre pueda arrancar en un estado utilizable. |
+| [rheo-windows](rheo-windows.md) | Ser el único punto de contacto con Win32, con una interfaz segura. |
+| [rheo](rheo.md) | El motor residente: une los crates y mantiene el proceso vivo. |
+| [rheoctl](rheoctl.md) | Controlar y diagnosticar Rheo desde la terminal. |
+
+Cada documento sigue el mismo índice. La API detallada está en el código: `cargo doc --workspace --no-deps --open`.
+
+Los módulos futuros no tienen documento hasta que exista su código; sus requisitos están en la [especificación](../SPECIFICATION.md).

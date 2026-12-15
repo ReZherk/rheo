@@ -1,0 +1,34 @@
+# Rendimiento
+
+## Objetivos
+
+Aspiraciones, no garantías.
+
+| Métrica | Objetivo | Medido (2026-12-15) |
+|---|---|---|
+| Memoria del motor | < 20 MB | 1,4 MB privada · 8,7 MB working set |
+| Memoria del entorno residente completo | < 80 MB | No aplica: solo existe el motor |
+| CPU en reposo | ≈ 0 % | 0 ms de CPU en 60 s |
+| Inicio del motor | < 500 ms | 12 ms mediana · 16 ms máximo (10 arranques) |
+| Cálculo de layouts | < 16 ms | Sin implementar (fase 2) |
+| Animaciones propias | 60–144 FPS | Sin implementar |
+| Paleta de comandos visible | < 100 ms | Sin implementar |
+
+**Lectura honesta:** el motor aún no aplica layouts, no dibuja ni intercepta teclado. Estas cifras son la base para detectar regresiones, no una comparación con otros productos.
+
+## Método
+
+`powershell -File scripts/measure.ps1` compila en *release*, usa una carpeta aislada y mide:
+
+- **Inicio:** desde la entrada en `main` hasta tener el escritorio enumerado, según el propio motor. No incluye la carga del ejecutable. Se arranca en caliente, sin vaciar la caché de disco.
+- **Memoria privada:** bytes que solo usa el proceso; es la cifra que se compara con el objetivo.
+- **Working set:** incluye páginas compartidas con otros procesos; es orientativa.
+- **CPU:** tiempo consumido durante el intervalo tras 2 s de asentamiento. Su resolución es de unos 15,6 ms, y depende de que nadie use el equipo.
+
+Condiciones de la medida registrada: i5-12450H, Windows 11 Home 26200, dos monitores (2560×1440 y 1920×1080 al 100 %), 19 ventanas visibles, Rust 1.99, perfil `release`.
+
+## Reglas
+
+- Registrar aquí solo resultados ejecutados, con fecha y condiciones.
+- Medir antes y después de añadir una dependencia, un hilo o una suscripción a eventos.
+- Los layouts tendrán benchmark propio en la fase 2; la herramienta se elegirá entonces.

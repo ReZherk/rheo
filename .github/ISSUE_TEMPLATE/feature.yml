@@ -1,0 +1,11 @@
+name: Propuesta
+description: Una función o mejora
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes: { label: Qué problema resuelve }
+    validations: { required: true }
+  - type: textarea
+    id: idea
+    attributes: { label: Cómo lo imaginas, description: Comprueba antes docs/SPECIFICATION.md y ROADMAP.md }

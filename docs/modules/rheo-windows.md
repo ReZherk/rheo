@@ -1,0 +1,63 @@
+# rheo-windows
+
+Código: [crates/rheo-windows](../../crates/rheo-windows)
+
+## Propósito
+
+Ser el único punto de contacto con Win32, con una interfaz segura.
+
+## Responsabilidades
+
+Leer ventanas y monitores, escuchar eventos, transportar el IPC y consultar el sistema.
+
+## Límites
+
+No toma decisiones ni conoce la configuración. Hoy no modifica ninguna ventana.
+
+## Arquitectura interna
+
+`desktop` (implementa `Platform`), `events` (hilo con bucle de mensajes), `pipe` (E/S solapada con plazos), `system` (DPI, versión, procesos, privilegios, consola).
+
+## Dependencias
+
+`rheo-core`, `windows-sys`.
+
+## Interfaz pública
+
+`Desktop`, `EventSource`, `SourceEvent`, `PipeServer`, `Stopper`, `call`, `pipe_name` y funciones de sistema.
+
+## Eventos
+
+Emite `SourceEvent`. Catálogo en [event-system.md](../architecture/event-system.md).
+
+## Ciclo de vida
+
+`EventSource` y `PipeServer` liberan sus recursos al destruirse. Hay que llamar a `enable_dpi_awareness` antes de usar `Desktop`.
+
+## Concurrencia
+
+`EventSource` crea su hilo; `serve` ocupa el de quien lo llama; `Stopper` se usa desde cualquiera. `Desktop` se puede usar en cualquier hilo.
+
+## Errores
+
+`io::Error` con el código de Windows. Una ventana desaparecida es `None`, no un error.
+
+## Restricciones
+
+Límites de Windows en [WINDOWS_COMPATIBILITY.md](../WINDOWS_COMPATIBILITY.md). `on_console_close` solo se puede fijar una vez por proceso.
+
+## Pruebas
+
+Integración contra Windows real; necesitan una sesión interactiva.
+
+## Rendimiento
+
+Las ventanas ocultas se descartan con la primera llamada. Se abre cada proceso para leer su nombre, sin caché.
+
+## Seguridad
+
+Único crate con `unsafe`. Pipe restringido al usuario, con límites de tamaño y tiempo. Permiso mínimo al abrir procesos.
+
+## Estado y limitaciones
+
+Completo para la fase 1. Maximizar o mover por programa no genera aviso. Las aplicaciones UWP aparecerán como `ApplicationFrameHost.exe`. Los avisos de pantalla, energía y fin de sesión no se han probado con cambios reales.

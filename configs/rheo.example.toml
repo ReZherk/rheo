@@ -1,0 +1,14 @@
+# Rheo works without any configuration file. Copy this one to
+# %APPDATA%\Rheo\config.toml only if you want to change something.
+# Every value below is the default. Apply changes with `rheoctl reload`.
+
+schema_version = 1
+
+[log]
+# error | warn | info | debug   (takes effect the next time Rheo starts)
+level = "info"
+
+[windows]
+# Windows Rheo must never manage. `rheoctl windows` shows both names.
+ignore_processes = [] # e.g. ["obs64.exe"], case-insensitive
+ignore_classes = []   # exact match

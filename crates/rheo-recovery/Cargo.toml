@@ -1,0 +1,15 @@
+[package]
+name = "rheo-recovery"
+description = "Run journal, safe mode and configuration fallback"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+rheo-config.workspace = true
+serde.workspace = true
+toml.workspace = true

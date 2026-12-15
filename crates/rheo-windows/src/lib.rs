@@ -1,0 +1,32 @@
+//! Safe wrappers over the public Win32 APIs used by Rheo.
+//!
+//! This is the only crate allowed to contain `unsafe` code. Nothing here makes
+//! decisions: it reports facts about the system and carries bytes.
+
+#![allow(unsafe_code)]
+
+mod desktop;
+mod events;
+mod pipe;
+mod system;
+
+pub use desktop::Desktop;
+pub use events::{EventSource, SourceEvent};
+pub use pipe::{PipeServer, Stopper, call, pipe_name};
+pub use system::{
+    enable_dpi_awareness, is_elevated, on_console_close, os_build, running_processes,
+};
+
+/// Null-terminated UTF-16 copy of `text`.
+fn wide(text: &str) -> Vec<u16> {
+    text.encode_utf16().chain(Some(0)).collect()
+}
+
+/// Text up to the first null, replacing invalid UTF-16.
+fn from_wide(buffer: &[u16]) -> String {
+    let end = buffer
+        .iter()
+        .position(|&unit| unit == 0)
+        .unwrap_or(buffer.len());
+    String::from_utf16_lossy(&buffer[..end])
+}
