@@ -27,6 +27,7 @@ Dependencias directas admitidas:
 | `serde_json` | IPC |
 | `tracing`, `tracing-subscriber` | Registro estructurado, con las funciones mínimas |
 | `windows-sys` | Win32 |
+| `windows`, `windows-core` | Interfaces COM, que `windows-sys` no cubre: Direct2D, DirectWrite y UI Automation |
 
 Todo lo demás se escribe si es pequeño (argumentos de la CLI, rotación del registro, errores). Una dependencia nueva exige justificarla aquí o en otro ADR, desactivar sus funciones innecesarias y medir. `cargo-deny` comprueba vulnerabilidades, licencias, duplicados y origen.
 

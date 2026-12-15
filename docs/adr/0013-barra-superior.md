@@ -1,6 +1,6 @@
 # ADR 0013: Barra como AppBar
 
-- **Estado:** Propuesta
+- **Estado:** Aceptada
 - **Fecha:** 2026-12-15
 
 ## Contexto
@@ -31,7 +31,9 @@ El motor detecta el cambio por `WM_SETTINGCHANGE` y no necesita conocer la barra
 
 ## Riesgos
 
-Hay que comprobar qué ocurre con el espacio reservado si el proceso muere sin enviar `ABM_REMOVE`, y el comportamiento con varios monitores y DPI distintos.
+- *Comprobado el 2026-12-15:* si el proceso muere sin enviar `ABM_REMOVE`, Windows libera el espacio en menos de 100 ms. Con dos monitores, cada barra reserva el suyo.
+- Reservar el espacio hace que Windows recoloque el escritorio: entre 1 y 2 s con muchas ventanas abiertas. La barra se dibuja antes.
+- Escalas distintas en cada monitor: sin probar.
 
 ## Decisiones relacionadas
 

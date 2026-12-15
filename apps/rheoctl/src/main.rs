@@ -44,6 +44,10 @@ Workspaces:
   workspace next|previous        Go to another workspace with windows
   workspace list                 List the workspaces
 
+Bar:
+  bar on|off                     Show or hide the bar
+  bar focus                      Use it with the keyboard: arrows, Enter, Escape
+
 Keyboard:
   keys                           List the shortcuts
   keys on|off                    Start or stop using them
@@ -249,6 +253,7 @@ fn print_status(status: &Status) {
         status.layout
     );
     println!("Workspace {}", status.workspace);
+    println!("Bar       {}", if status.bar { "on" } else { "off" });
     println!("Shortcuts {}", if status.keyboard { "on" } else { "off" });
     println!(
         "Uptime    {} s (ready in {} ms)",

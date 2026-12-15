@@ -88,6 +88,20 @@ pub enum Request {
     },
     /// Shortcuts and what they do.
     Keys,
+    /// Show or hide the bar.
+    Bar {
+        /// Whether to show it.
+        enabled: bool,
+    },
+    /// Give the keyboard focus to the bar.
+    FocusBar,
+    /// Do something as if the user were on a monitor.
+    OnMonitor {
+        /// Its device name.
+        monitor: String,
+        /// What to do.
+        request: Box<Request>,
+    },
     /// Shut the engine down cleanly.
     Stop,
 }
@@ -117,6 +131,10 @@ impl Request {
             ["reload"] => Self::Reload,
             ["stop"] => Self::Stop,
             ["tiling", enabled] => Self::Tiling {
+                enabled: switch(enabled)?,
+            },
+            ["bar", "focus"] => Self::FocusBar,
+            ["bar", enabled] => Self::Bar {
                 enabled: switch(enabled)?,
             },
             ["keys"] => Self::Keys,
@@ -167,17 +185,24 @@ impl Request {
 
     /// Whether it may change which window has the focus.
     pub fn moves_focus(&self) -> bool {
+        if let Self::OnMonitor { request, .. } = self {
+            return request.moves_focus();
+        }
         matches!(
             self,
             Self::Focus { .. }
                 | Self::ShowWorkspace { .. }
                 | Self::CycleWorkspace { .. }
                 | Self::MoveToWorkspace { .. }
+                | Self::FocusBar
         )
     }
 
     /// Whether it does something, rather than ask.
     pub fn is_action(&self) -> bool {
+        if let Self::OnMonitor { request, .. } = self {
+            return request.is_action();
+        }
         !matches!(
             self,
             Self::Status
@@ -291,6 +316,9 @@ pub struct Status {
     pub monitors: usize,
     /// Why the configuration file is not in use, if it is not.
     pub config_problem: Option<String>,
+    /// The bar is in sight.
+    #[serde(default)]
+    pub bar: bool,
 }
 
 /// Rectangle in physical pixels.
@@ -442,6 +470,19 @@ mod tests {
         ] {
             assert_eq!(parse(wrong), None, "{wrong}");
         }
+    }
+
+    #[test]
+    fn what_happens_on_a_monitor_is_judged_by_what_it_is() {
+        let on = |request| Request::OnMonitor {
+            monitor: "one".into(),
+            request: Box::new(request),
+        };
+        let go = on(Request::ShowWorkspace { number: 2 });
+        assert!(go.moves_focus() && go.is_action());
+        assert!(!on(Request::Status).is_action());
+        let line = encode(&go).unwrap();
+        assert_eq!(decode::<Request>(&line).unwrap(), go);
     }
 
     #[test]

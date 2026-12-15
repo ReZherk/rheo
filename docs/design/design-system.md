@@ -1,6 +1,6 @@
 # Sistema de diseño
 
-**Estado: propuesta.** No existe interfaz gráfica todavía. Estos valores son el punto de partida de la fase 5 y se ajustarán con prototipos reales.
+**Estado:** en uso en la barra. Lo demás es una propuesta que se ajustará con cada superficie.
 
 ## Carácter
 
@@ -17,19 +17,19 @@ Unidades lógicas: 1 = 1 píxel al 100 %.
 | `border.width` | 1–2 | Borde de ventana |
 | `space.1/2/3/4` | 4 / 8 / 12 / 16 | Espaciado |
 | `radius.control` / `radius.panel` | 6 / 10 | Esquinas |
-| `font.ui` | Inter 13 (alternativa: Segoe UI Variable) | Interfaz |
+| `font.ui` | Segoe UI Variable 13, incluida en Windows 11 | Interfaz |
 | `font.mono` | JetBrains Mono 12 (alternativa: Cascadia Mono) | Información técnica |
 | `motion.fast` / `motion.normal` | 120 / 200 ms | Estados / paneles |
 
 | Color | Dark | Light | AMOLED |
 |---|---|---|---|
-| `surface` | `#1B1D21` al 85 % | `#F6F7F9` al 88 % | `#000000` |
-| `surface.raised` | `#26292F` | `#FFFFFF` | `#0D0E10` |
+| `surface` | `#1B1D21` al 90 % | `#F6F7F9` al 92 % | `#000000` |
+| `surface.raised` | `#3A3F48` | `#FFFFFF` | `#0D0E10` |
 | `text` | `#ECEEF1` | `#1B1D21` | `#ECEEF1` |
-| `text.muted` | `#A3A9B3` | `#59606B` | `#A3A9B3` |
+| `text.muted` | `#B4BAC4` | `#4A515B` | `#B4BAC4` |
 | `accent` | Elegido por el usuario; inicial `#5FB3A8` | `#1F7A70` | `#5FB3A8` |
 
-El contraste está sin medir; hay que comprobarlo sobre el fondo translúcido en el peor caso.
+Las pruebas de `rheo-render` exigen 4,5:1 en el texto y 3:1 en el foco de Dark y Light, con un fondo blanco o negro detrás. La barra sigue el modo claro u oscuro de Windows, sus efectos de transparencia, el contraste alto y el tamaño del texto. AMOLED y el color elegido por el usuario llegan en la fase 7.
 
 ## Componentes y estados
 
@@ -45,4 +45,4 @@ Botón de barra, indicador de workspace, panel desplegable, control deslizante, 
 
 ## Iconografía
 
-Monocroma, trazo uniforme, rejilla de 16. Fuentes e iconos deben permitir redistribución; sus licencias se comprobarán antes de incluirlos.
+Monocroma, con la fuente Segoe Fluent Icons de Windows 11. Otras fuentes e iconos deben permitir redistribución; sus licencias se comprobarán antes de incluirlos.

@@ -337,6 +337,15 @@ impl<P: Platform> Engine<P> {
             .or_else(|| self.monitors.iter().find(|monitor| monitor.primary))
     }
 
+    /// Makes a monitor the one in use. Returns whether it exists.
+    pub fn use_monitor(&mut self, name: &str) -> bool {
+        let known = self.monitors.iter().any(|monitor| monitor.name == name);
+        if known {
+            self.in_use = Some(name.to_owned());
+        }
+        known
+    }
+
     /// Changes the operating mode.
     pub fn set_mode(&mut self, mode: Mode) {
         self.mode = mode;

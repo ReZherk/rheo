@@ -2,26 +2,29 @@
 
 Actualizado: 2026-12-15. Se actualiza en cada cambio relevante.
 
-**Fase actual:** 4, Workspaces. Implementada y probada con ventanas de prueba; falta usarla con aplicaciones reales y desconectar un monitor de verdad. Fases 0, 1 y 3 implementadas, la 3 sin probar con un teclado físico; de la 2 faltan los extras y usarla con aplicaciones reales.
+**Fase actual:** 5, Rheo Bar. Primera versión implementada y probada en los dos monitores del equipo; faltan los módulos del sistema y los paneles. En paralelo, la búsqueda de la fase 6, aún sin ventana. Fases 0, 1, 3 y 4 implementadas; de la 2 faltan los extras. El usuario usa el tiling, los atajos y los workspaces en su escritorio.
 
 ## Implementado
 
-- Workspace con siete crates y tres ejecutables ([módulos](modules/README.md)).
+- Workspace con diez crates y cuatro ejecutables ([módulos](modules/README.md)).
 - Motor: ciclo de vida, eventos, estado, clasificación de ventanas, monitores, foco.
 - **Tiling** en varios monitores, apagado de forma predeterminada: siete layouts, uno por monitor si se quiere, separación, tamaños ajustables por orden o con el ratón, tamaños mínimos, foco direccional, mover, flotar, pantalla completa respetada.
 - **Reversión:** la posición original se anota antes de mover y se restaura siempre, también tras matar el motor.
 - **Atajos** con la tecla Windows, configurables y apagados de forma predeterminada; el teclado vuelve al pausar, parar o matar el motor, y hay un atajo de emergencia independiente.
 - **Workspaces:** nueve, en varios monitores, con o sin tiling; enviar ventanas con sus diálogos, nombre, layout, monitor y aplicaciones propias, y memoria entre ejecuciones.
 - **Vigilante:** si el motor muere, las ventanas ocultas reaparecen y vuelven a su sitio.
+- **Barra**, apagada de forma predeterminada: una por monitor, con aplicación en uso, workspaces, tiling, layout, atajos, batería, fecha y hora. Ratón, teclado y lectores de pantalla; modo claro, oscuro y contraste alto. Español o inglés, según Windows.
+- **Búsqueda del lanzador**, sin ventana: aplicaciones instaladas y acciones de Rheo, tolerante a acentos, iniciales y erratas. Se prueba con `cargo run --release -p rheo-search --example search -- <texto>`.
 - Configuración, registro con rotación, IPC, CLI, diagnóstico, modo seguro y reparación.
 - Documentación, 19 ADR, validación local y definición de CI.
 
-Aún no hay interfaz gráfica. De los workspaces de la especificación faltan el icono, el cambio con el ratón y la previsualización, que necesitan la barra (fase 5), y el fondo y el perfil (fase 7).
+De los workspaces de la especificación faltan el icono y la previsualización (fase 5), y el fondo y el perfil (fase 7).
 
 ## Próximas tareas
 
 1. **Probar tiling, atajos y workspaces con aplicaciones y teclado reales** ([lista](TESTING.md#solo-a-mano)) y corregir lo que aparezca. Es lo más valioso ahora.
-2. Fase 5, Rheo Bar: prototipo según los [ADR 0012](adr/0012-renderizado-nativo.md) y [0013](adr/0013-barra-superior.md).
+2. Fase 5: audio, red, Bluetooth, rendimiento, notificaciones y multimedia; paneles desplegables; elegir qué módulos se muestran.
+   Fase 6: ventana del lanzador sobre `rheo-ui` y `rheo-search`. Debe listar las aplicaciones antes de abrirse: cuesta más de medio segundo.
 3. Extras pendientes de la fase 2:
    - Reglas por aplicación para flotar o elegir monitor; ventanas siempre visibles.
    - Bordes de la ventana enfocada, si DWM los permite entre procesos.
@@ -33,7 +36,6 @@ Aún no hay interfaz gráfica. De los workspaces de la especificación faltan el
 |---|---|---|
 | Licencia del proyecto | Creador | Antes de publicar |
 | Publicar el repositorio en GitHub y activar CI | Creador | Cuando quiera |
-| Renderizado y proceso de la interfaz: [ADR 0012](adr/0012-renderizado-nativo.md) | Prototipo | Inicio de la fase 5 |
 
 ## Problemas conocidos
 
@@ -49,7 +51,7 @@ Aún no hay interfaz gráfica. De los workspaces de la especificación faltan el
 
 Realizadas el 2026-12-15 en Windows 11 Home 26200, dos monitores al 100 %:
 
-- `scripts/check.ps1` completo: formato, Clippy sin avisos, 165 pruebas (más 8 bajo demanda, que toman el foco o pulsan la tecla Windows), documentación y dependencias.
+- `scripts/check.ps1` completo: formato, Clippy sin avisos, @@ pruebas (más 8 bajo demanda, que toman el foco o pulsan la tecla Windows), documentación y dependencias.
 - Tiling con ventanas reales de otro proceso: activar, pausar, parar, **matar el motor**, aplicación colgada, abrir, cerrar, minimizar, maximizar, mover, flotar, foco, tamaño mínimo, arrastrar, pantalla completa y ventanas con más privilegios. Sin fallos en 30 repeticiones del conjunto y 300 de la prueba que fallaba a veces, tras corregir dos carreras que dejaban ventanas con un tamaño equivocado.
 - Workspaces con ventanas reales de otro proceso: cambiar, enviar, pausar, parar, **matar el motor y su árbol de procesos**, arrancar otro en el acto, falta del vigilante, aplicación colgada, ventana fuera de los monitores, minimizada, maximizada y con más privilegios, y envío entre los dos monitores. Las pruebas del motor, 40 repeticiones sin fallos.
 - Atajos con pulsaciones simuladas: solo se oculta lo configurado, Inicio no se abre, el foco cambia con el equipo en uso, y pausar, parar o matar el motor devuelve el teclado.

@@ -18,6 +18,7 @@
 - Lo que roba el foco, abre ventanas ajenas o pulsa la tecla Windows va en `#[ignore]`: `cargo test -p rheo -- --ignored`.
 - Las ventanas de administrador se simulan al revés: un motor con integridad baja choca con la misma barrera ante ventanas normales.
 - Los workspaces 1 y 2 están a la vista con dos monitores: para ocultar, usa uno más alto.
+- La barra se prueba con `examples/reader.rs`, que la usa como un lector de pantalla. Durante esas pruebas aparece en los monitores y las ventanas maximizadas se reajustan.
 - El nombre de la prueba describe el comportamiento garantizado.
 - Los layouts se prueban por propiedades, con miles de combinaciones: sin solapes, sin salirse del área, sin huecos y deterministas.
 
@@ -35,6 +36,9 @@ Repetir antes de publicar una versión; anotar el resultado en [PROJECT_STATUS.m
 - [ ] Desconectar un monitor con ventanas visibles y ocultas: todas siguen accesibles.
 - [ ] Terminar `rheo.exe` desde el Administrador de tareas con ventanas ocultas: reaparecen.
 - [ ] Monitores con escalas distintas: `move` entre ellos respeta el tamaño.
+- [ ] Barra con Narrador: lee cada botón y avisa al mover el foco.
+- [ ] Barra en contraste alto, en modo claro y con el tamaño de texto al 200 %.
+- [ ] Reiniciar Explorer con la barra a la vista: vuelve a reservar su espacio.
 - [ ] Atajos con un teclado físico: cada uno de `rheoctl keys`, y escribir `@`, `#` y `€` con AltGr.
 - [ ] Bloquear con Win+L con los atajos activos y volver: ninguna tecla queda pulsada.
 - [ ] Atajos con una ventana elevada en primer plano: no responden, pero el teclado sí.

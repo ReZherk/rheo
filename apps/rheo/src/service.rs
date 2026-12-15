@@ -14,6 +14,7 @@ use rheo_windows::{
 };
 use tracing::{debug, error, info, warn};
 
+use crate::bar::Bar;
 use crate::mover::Mover;
 
 /// How often to make sure that Windows has not removed the keyboard hook, which
@@ -31,6 +32,8 @@ pub(crate) struct Service {
     remembered: Option<WorkspaceState>,
     /// Why the last change of workspace could not hide windows.
     hiding_problem: Option<String>,
+    bar: Bar,
+    bar_configured: bool,
     keyboard: Keyboard,
     keys_enabled: bool,
     keys_configured: bool,
@@ -58,6 +61,7 @@ impl Service {
         } else {
             Mode::Compatible
         };
+        let bar = Bar::new(paths.isolated_home.clone());
         // Before the first look at the desktop, so that it sees windows in place.
         let mover = Mover::new(journal, paths.isolated_home.clone());
         let configured = tiling(&loaded.config);
@@ -84,6 +88,8 @@ impl Service {
             presets,
             remembered,
             hiding_problem: None,
+            bar,
+            bar_configured: loaded.config.bar.enabled,
             keyboard,
             keys_enabled: loaded.config.keyboard.enabled,
             keys_configured: loaded.config.keyboard.enabled,
@@ -97,6 +103,8 @@ impl Service {
         };
         service.settle();
         service.sync_keyboard();
+        service.sync_bar();
+        service.tell_bar();
         service
     }
 
@@ -115,6 +123,30 @@ impl Service {
         };
         if renew {
             self.sync_keyboard();
+        }
+        self.tell_bar();
+    }
+
+    /// Shows or hides the bar, as the configuration says.
+    fn sync_bar(&mut self) {
+        if !self.bar_configured {
+            self.bar.hide();
+        } else if let Err(error) = self.bar.show() {
+            error!(%error, "cannot show the bar");
+        }
+    }
+
+    /// Wakes the bar if what it shows has changed.
+    fn tell_bar(&mut self) {
+        if self.bar.is_wanted() {
+            let status = Status {
+                // It changes all the time, and the bar does not show it.
+                uptime_seconds: 0,
+                ..self.status()
+            };
+            let focused = self.engine.focused();
+            let workspaces = self.workspaces();
+            self.bar.update((status, workspaces, focused));
         }
     }
 
@@ -278,13 +310,18 @@ impl Service {
         self.hiding_problem = None;
         let response = self.carry_out(request);
         self.settle();
+        let asked = match request {
+            Request::OnMonitor { request, .. } => request,
+            other => other,
+        };
         let used = matches!(
-            request,
+            asked,
             Request::ShowWorkspace { .. }
                 | Request::CycleWorkspace { .. }
                 | Request::MoveToWorkspace { .. }
         );
         self.remember(used);
+        self.tell_bar();
         match self.hiding_problem.take() {
             Some(message) if used && response == Response::Done => Response::Error { message },
             _ => response,
@@ -457,6 +494,28 @@ impl Service {
                     None => failure("the focused window cannot be tiled"),
                 }
             }
+            Request::Bar { enabled: true } => match self.bar.show() {
+                Ok(()) => Response::Done,
+                Err(error) => failure(&format!("cannot show the bar: {error}")),
+            },
+            Request::Bar { enabled: false } => {
+                self.bar.hide();
+                Response::Done
+            }
+            Request::FocusBar => {
+                let monitor = self.engine.current_monitor().map(|monitor| monitor.id);
+                match self.bar.window(monitor) {
+                    Some(id) => done(focus(id)),
+                    None => failure("the bar is not in sight; see `rheoctl bar on`"),
+                }
+            }
+            Request::OnMonitor { monitor, request } => {
+                if self.engine.use_monitor(monitor) {
+                    self.carry_out(request)
+                } else {
+                    failure("that monitor is not connected")
+                }
+            }
             Request::Stop => Response::Done,
         }
     }
@@ -478,6 +537,10 @@ impl Service {
                 if enabled != self.keys_configured {
                     self.keys_configured = enabled;
                     self.keys_enabled = enabled;
+                }
+                if loaded.config.bar.enabled != self.bar_configured {
+                    self.bar_configured = !self.bar_configured;
+                    self.sync_bar();
                 }
                 self.bindings = bindings(&loaded.config);
                 let problem = self.sync_keyboard();
@@ -524,6 +587,7 @@ impl Service {
             ignored: count(|d| matches!(d, Disposition::Ignore(_))),
             monitors: self.engine.monitors().len(),
             config_problem: self.config_problem.clone(),
+            bar: self.bar.is_wanted(),
         }
     }
 

@@ -40,6 +40,11 @@ ignore_classes = []   # exact match
 # monitor = '\\.\DISPLAY2'
 # apps = ["firefox.exe"]
 
+[bar]
+# Show the bar at the top of every monitor as soon as Rheo starts.
+# `rheoctl bar on|off` changes it until the next start.
+enabled = false
+
 [keyboard]
 # Use the shortcuts as soon as Rheo starts. `rheoctl keys on|off` changes it
 # until the next start. Ctrl+Alt+Win+P always pauses and resumes Rheo.
@@ -52,6 +57,7 @@ enabled = false
 # "super+enter" = "run wt.exe"
 # "super+e" = "run explorer.exe"
 # "super+b" = "browser"
+# "super+shift+b" = "bar focus"
 # "super+q" = "close"
 # "super+f" = "maximize"
 # "super+v" = "float"

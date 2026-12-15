@@ -11,11 +11,13 @@ default-run = "rheo"
 workspace = true
 
 [dependencies]
+rheo-bar.workspace = true
 rheo-core.workspace = true
 rheo-config.workspace = true
 rheo-input.workspace = true
 rheo-ipc.workspace = true
 rheo-recovery.workspace = true
+rheo-render.workspace = true
 rheo-windows.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true

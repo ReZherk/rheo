@@ -1,0 +1,107 @@
+//! Uses a window of Rheo as a screen reader does, for the integration tests.
+//!
+//! `reader <window> list` prints one element per line, as `kind|name|focused`.
+//! `reader <window> invoke <name>` activates the button whose name starts so,
+//! `reader <window> click <name>` does it with the mouse, without moving it,
+//! and `reader <window> keys <code>...` sends keys to the window.
+
+#![allow(unsafe_code, clippy::unwrap_used, clippy::panic)]
+
+use windows::Win32::Foundation::HWND;
+use windows::Win32::System::Com::{
+    CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx,
+};
+use windows::Win32::UI::Accessibility::{
+    CUIAutomation, IUIAutomation, IUIAutomationElement, IUIAutomationInvokePattern,
+    TreeScope_Children, UIA_ButtonControlTypeId, UIA_InvokePatternId,
+};
+use windows_sys::Win32::Foundation::RECT;
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    GetWindowRect, PostMessageW, WM_KEYDOWN, WM_KEYUP, WM_LBUTTONDOWN, WM_LBUTTONUP,
+};
+
+fn main() {
+    let arguments: Vec<String> = std::env::args().skip(1).collect();
+    let words: Vec<&str> = arguments.iter().map(String::as_str).collect();
+    let window = HWND(words[0].parse::<isize>().unwrap() as *mut _);
+    let post = |message, wparam: usize, lparam: isize| {
+        // SAFETY: any handle value is accepted.
+        assert!(unsafe { PostMessageW(window.0, message, wparam, lparam) } != 0);
+    };
+    match words[1..] {
+        ["list"] => {
+            for element in elements(window) {
+                // SAFETY: COM calls on live objects, here and below.
+                let (name, kind, focused) = unsafe {
+                    (
+                        element.CurrentName().unwrap(),
+                        element.CurrentControlType().unwrap(),
+                        element.CurrentHasKeyboardFocus().unwrap(),
+                    )
+                };
+                let kind = if kind == UIA_ButtonControlTypeId {
+                    "button"
+                } else {
+                    "text"
+                };
+                let name = String::from_utf16_lossy(&name);
+                println!("{kind}|{name}|{}", focused.as_bool());
+            }
+        }
+        ["invoke", name] => {
+            let element = find(window, name);
+            // SAFETY: see above.
+            unsafe {
+                let pattern: IUIAutomationInvokePattern =
+                    element.GetCurrentPatternAs(UIA_InvokePatternId).unwrap();
+                pattern.Invoke().unwrap();
+            }
+        }
+        ["click", name] => {
+            let mut origin = RECT::default();
+            // SAFETY: see above; `origin` is a live local.
+            let area = unsafe {
+                GetWindowRect(window.0, &mut origin);
+                find(window, name).CurrentBoundingRectangle().unwrap()
+            };
+            let x = (area.left + area.right) / 2 - origin.left;
+            let y = (area.top + area.bottom) / 2 - origin.top;
+            let place = (y << 16 | x) as isize;
+            post(WM_LBUTTONDOWN, 1, place);
+            post(WM_LBUTTONUP, 0, place);
+        }
+        ["keys", ref codes @ ..] => {
+            for code in codes {
+                let code = code.parse().unwrap();
+                post(WM_KEYDOWN, code, 0);
+                post(WM_KEYUP, code, 0);
+            }
+        }
+        _ => panic!("unknown command"),
+    }
+}
+
+fn elements(window: HWND) -> Vec<IUIAutomationElement> {
+    // SAFETY: this thread is ours, and the calls receive live arguments.
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let automation: IUIAutomation =
+            CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER).unwrap();
+        let bar = automation.ElementFromHandle(window).unwrap();
+        let everything = automation.CreateTrueCondition().unwrap();
+        let found = bar.FindAll(TreeScope_Children, &everything).unwrap();
+        let count = found.Length().unwrap();
+        (0..count)
+            .map(|index| found.GetElement(index).unwrap())
+            .collect()
+    }
+}
+
+fn find(window: HWND, name: &str) -> IUIAutomationElement {
+    let all = elements(window);
+    // SAFETY: COM call on a live object.
+    let named = |element: &IUIAutomationElement| unsafe { element.CurrentName() }.unwrap();
+    all.into_iter()
+        .find(|element| String::from_utf16_lossy(&named(element)).starts_with(name))
+        .unwrap()
+}

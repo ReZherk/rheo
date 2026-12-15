@@ -1,11 +1,14 @@
 # Reglas de dependencia
 
 ```text
-rheo      ─► rheo-core, rheo-config, rheo-input, rheo-ipc, rheo-recovery, rheo-windows
+rheo      ─► rheo-bar, rheo-core, rheo-config, rheo-input, rheo-ipc, rheo-recovery, rheo-windows
 rheo-watchdog (en apps/rheo) ─► rheo-config, rheo-recovery, rheo-windows
+rheo-ui (en apps/rheo) ─► rheo-bar, rheo-config, rheo-core, rheo-ipc, rheo-render, rheo-windows
 rheoctl   ─► rheo-config, rheo-ipc, rheo-recovery, rheo-windows
 
-rheo-windows   ─► rheo-core, rheo-input
+rheo-windows   ─► rheo-core, rheo-input, rheo-render
+rheo-bar       ─► rheo-ipc, rheo-render
+rheo-render    ─► (nada)
 rheo-recovery  ─► rheo-config, rheo-core
 rheo-core      ─► rheo-layout
 rheo-config    ─► rheo-input, rheo-ipc, rheo-layout
@@ -15,7 +18,7 @@ rheo-ipc       ─► (nada interno)
 ```
 
 1. `rheo-layout` y `rheo-input` no dependen de nada; `rheo-core`, solo de `rheo-layout`. Ninguno usa bibliotecas externas.
-2. Solo `rheo-windows` depende de `windows-sys` y contiene `unsafe`.
+2. Solo `rheo-windows` depende de `windows-sys`, `windows` y `windows-core`, y contiene `unsafe`. `windows` se usa solo para interfaces COM.
 3. `rheo-windows` no conoce configuración, protocolo ni políticas.
 4. `rheo-ipc` no reutiliza los tipos de `rheo-core`: el protocolo es un contrato y no debe cambiar porque cambie el motor. La conversión está en `apps/rheo/src/service.rs`.
 5. Las aplicaciones unen piezas; la lógica que merezca pruebas propias baja a un crate.

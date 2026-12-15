@@ -80,6 +80,25 @@ apps = ["firefox.exe"]           # sus ventanas abren aquí
 
 Al arrancar de nuevo, Rheo vuelve a los workspaces como estaban; borra `%LOCALAPPDATA%\Rheo\workspaces.toml` para empezar de cero. Las paletas de herramientas flotantes de algunos programas no se ocultan con su ventana.
 
+## Barra
+
+```powershell
+rheoctl bar on       # una barra en cada monitor; bar off para quitarla
+```
+
+A la izquierda, el programa en uso. En el centro, los workspaces: un clic te lleva, el relleno indica el de ese monitor y el contorno, el del otro. A la derecha, botones para encender y apagar el tiling y los atajos, el layout (un clic pasa al siguiente), la batería, la fecha y la hora. Cada barra actúa sobre su monitor.
+
+Con los atajos encendidos, SUPER+Shift+B lleva el teclado a la barra: flechas para moverte, Enter para activar y Escape para volver.
+
+Para tenerla siempre al arrancar Rheo, en `config.toml`:
+
+```toml
+[bar]
+enabled = true
+```
+
+Las ventanas se apartan mientras está a la vista y recuperan su espacio al quitarla. Cede ante las aplicaciones a pantalla completa.
+
 ## Atajos de teclado
 
 También vienen apagados. SUPER es la tecla Windows:
@@ -97,7 +116,8 @@ rheoctl keys         # lista completa
 | SUPER+Q | Cerrar ventana | SUPER+B | Navegador |
 | SUPER+F | Maximizar, o volver | SUPER+Shift+R | Recargar configuración |
 | SUPER+V | Sacar del mosaico, o volver | SUPER+Shift+P | Pausar Rheo |
-| SUPER+T | Siguiente layout | **Ctrl+Alt+Win+P** | **Pausar o reanudar, siempre** |
+| SUPER+T | Siguiente layout | SUPER+Shift+B | Usar la barra con el teclado |
+| | | **Ctrl+Alt+Win+P** | **Pausar o reanudar, siempre** |
 
 Los demás atajos de Windows siguen igual, y todos vuelven al pausar, parar o cerrarse Rheo. Mientras está en pausa, SUPER+Shift+P no existe: reanuda con Ctrl+Alt+Win+P o `rheoctl resume`.
 

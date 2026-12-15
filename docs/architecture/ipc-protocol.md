@@ -41,6 +41,9 @@ Tipos en `rheo-ipc`; transporte en `rheo-windows`. Decisión en [ADR 0011](../ad
 | `move-to-workspace` + `number` | `done` o `error` | Envía la ventana enfocada |
 | `keyboard` + `enabled` | `done` o `error` | Activa o apaga los atajos |
 | `keys` | `keys` | — |
+| `bar` + `enabled` | `done` o `error` | Muestra o quita la barra |
+| `focus-bar` | `done` o `error` | Lleva el teclado a la barra del monitor en uso |
+| `on-monitor` + `monitor`, `request` | La de `request` | Hace la petición como si el usuario estuviera en ese monitor |
 | `stop` | `done` | Muestra y restaura las ventanas, y cierra tras responder |
 
 ## Compatibilidad

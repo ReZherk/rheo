@@ -203,10 +203,16 @@ fn frame(hwnd: HWND) -> Option<Rect> {
 
 /// Executable file name, or empty if the process is protected or gone.
 fn process_name(pid: u32) -> String {
+    let path = process_path(pid).unwrap_or_default();
+    path.rsplit('\\').next().unwrap_or_default().to_owned()
+}
+
+/// Path of the executable of a process.
+pub(crate) fn process_path(pid: u32) -> Option<String> {
     // SAFETY: plain values; returns null on failure.
     let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
     if process.is_null() {
-        return String::new();
+        return None;
     }
     let mut buffer = [0u16; 1024];
     let mut length = buffer.len() as u32;
@@ -215,11 +221,7 @@ fn process_name(pid: u32) -> String {
         unsafe { QueryFullProcessImageNameW(process, 0, buffer.as_mut_ptr(), &mut length) } != 0;
     // SAFETY: opened above and not used afterwards.
     unsafe { CloseHandle(process) };
-    if !found {
-        return String::new();
-    }
-    let path = from_wide(&buffer);
-    path.rsplit('\\').next().unwrap_or_default().to_owned()
+    found.then(|| from_wide(&buffer))
 }
 
 fn monitor_bounds(handle: HMONITOR) -> Option<Rect> {

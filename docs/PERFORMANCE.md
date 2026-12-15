@@ -7,8 +7,11 @@ Aspiraciones, no garantías.
 | Métrica | Objetivo | Medido (2026-12-15) |
 |---|---|---|
 | Memoria del motor | < 20 MB | 1,6 MB privada · 10 MB working set |
-| Memoria del entorno residente completo | < 80 MB | Motor más vigilante, si se usan workspaces: 2,7 MB privada |
+| Memoria del entorno residente completo | < 80 MB | Motor, vigilante y barra: unos 16 MB privada |
+| Memoria de la barra | Dentro de los 80 MB | Entre 10 y 13,6 MB privada con dos monitores; estable tras 360 cambios de workspace |
 | CPU en reposo | ≈ 0 % | Entre 0 y 16 ms de CPU en 60 s (0,03 %), el límite de la medida |
+| Mostrar la barra | Sin objetivo | Unos 75 ms desde que arranca su proceso, en 4 arranques. Reservar el espacio, de 1 a 2,2 s: lo que tarda Windows en recolocar el escritorio |
+| CPU de la barra | ≈ 0 % | 78 ms en 120 s con el equipo en uso (0,07 %); unos 7,5 ms por cada cambio de workspace |
 | Inicio del motor | < 500 ms | 14 ms mediana · 15 ms máximo (10 arranques) |
 | Cálculo de layouts | < 16 ms | ≈ 0,3 ms el más lento, con 100 ventanas que no caben; ≤ 0,06 ms si caben |
 | Cambiar de workspace | Sin objetivo | 66 ms mediana · 108 ms máximo con 10 ventanas, incluidos unos 21 ms de `rheoctl`. La primera vez, 246 ms: arranca el vigilante |
@@ -17,7 +20,7 @@ Aspiraciones, no garantías.
 | Animaciones propias | 60–144 FPS | Sin implementar |
 | Paleta de comandos visible | < 100 ms | Sin implementar |
 
-**Lectura honesta:** memoria, CPU e inicio del motor, medidos con el tiling y los atajos apagados. Los cambios de workspace, con ventanas de prueba sencillas: una aplicación pesada puede tardar más en repintarse; el motor aún no dibuja. Estas cifras son la base para detectar regresiones, no una comparación con otros productos.
+**Lectura honesta:** memoria, CPU e inicio del motor, medidos con el tiling y los atajos apagados. Los cambios de workspace, con ventanas de prueba sencillas: una aplicación pesada puede tardar más en repintarse. Estas cifras son la base para detectar regresiones, no una comparación con otros productos.
 
 ## Método
 

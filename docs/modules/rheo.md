@@ -8,15 +8,15 @@ El motor residente: une los crates y mantiene el proceso vivo.
 
 ## Responsabilidades
 
-Arranque, cierre, bucle de mensajes, respuestas a clientes, registro y proceso vigilante.
+Arranque, cierre, bucle de mensajes, respuestas a clientes, registro, proceso vigilante y proceso de la barra.
 
 ## Límites
 
-Sin `unsafe` ni reglas de negocio. Sin interfaz gráfica.
+Sin `unsafe` ni reglas de negocio. La interfaz gráfica vive en otro proceso, y el motor funciona sin ella.
 
 ## Arquitectura interna
 
-`main` (arranque, bucle, hilo de control), `service` (peticiones y conversión al protocolo), `mover` (único lugar que mueve u oculta ventanas, tras anotarlas), `watchdog` (arranca y comprueba el vigilante), `bin/rheo-watchdog` (el vigilante), `logging` (consola y archivo con rotación).
+`main` (arranque, bucle, hilo de control), `service` (peticiones y conversión al protocolo), `mover` (único lugar que mueve u oculta ventanas, tras anotarlas), `watchdog` (arranca y comprueba el vigilante), `bin/rheo-watchdog` (el vigilante), `bar` (arranca la barra, le avisa de los cambios y la reabre una vez si falla), `bin/rheo-ui` (la barra), `logging` (consola y archivo con rotación).
 
 ## Dependencias
 
@@ -24,7 +24,7 @@ Todos los crates de Rheo, `tracing`, `tracing-subscriber`.
 
 ## Interfaz pública
 
-Ejecutable `rheo [--safe-mode] [--version]`. Códigos de salida: 0 correcto, 1 fallo, 2 uso incorrecto. `rheo-watchdog` no se usa a mano.
+Ejecutable `rheo [--safe-mode] [--version]`. Códigos de salida: 0 correcto, 1 fallo, 2 uso incorrecto. `rheo-watchdog` y `rheo-ui` no se usan a mano.
 
 ## Eventos
 

@@ -19,7 +19,7 @@
                                      config.last-good.toml, logs\
 ```
 
-Hay **un proceso residente**, y un segundo, `rheo-watchdog.exe`, desde que se oculta la primera ventana: duerme hasta que el motor termina y entonces muestra lo que estuviera oculto ([ADR 0018](../adr/0018-workspaces-y-watchdog.md)). La barra, el lanzador y el centro de control podrán ser módulos de ese proceso u otro proceso; se decidirá con medidas en la fase 5 ([ADR 0012](../adr/0012-renderizado-nativo.md)).
+Hay **un proceso residente**, y un segundo, `rheo-watchdog.exe`, desde que se oculta la primera ventana: duerme hasta que el motor termina y entonces muestra lo que estuviera oculto ([ADR 0018](../adr/0018-workspaces-y-watchdog.md)). La barra es un tercer proceso, `rheo-ui.exe`, solo mientras está a la vista; compartirá con él el lanzador y los paneles ([ADR 0012](../adr/0012-renderizado-nativo.md)).
 
 ## Arranque
 
@@ -50,6 +50,15 @@ orden ─► Engine cambia ─► vigilante en marcha ─► anotar ocultas ─�
 
 En ese orden las ventanas llegan colocadas y tapan a las que se van. El foco se mueve antes de ocultar porque, si no, Windows elegiría otra ventana.
 
+## Barra
+
+```text
+Engine cambia ─► ¿cambió lo que muestra? ─► señal ─► rheo-ui pregunta status y workspaces ─► repinta
+botón ─► rheo-ui ─► on-monitor + petición ─► Engine
+```
+
+La señal es un evento de Windows con nombre, sin datos: varios cambios seguidos cuentan como uno. `rheo-ui` termina solo si la barra se apaga o el motor desaparece. Si falla, Windows libera su espacio y el motor la reabre, salvo que dure menos de 60 s.
+
 ## Atajos
 
 ```text
@@ -61,4 +70,4 @@ Detalles en el [ADR 0017](../adr/0017-atajos-sin-estado-y-foco.md).
 
 ## Estado previsto
 
-Los demás crates propuestos (`rheo-render`, `rheo-bar`, `rheo-launcher`, `rheo-control`, `rheo-sessions`, `rheo-theme`) se crearán cuando empiece su fase ([ADR 0005](../adr/0005-arquitectura-modular.md)). Los workspaces viven en `rheo-core`: comparten todo su estado con el tiling.
+Los demás crates propuestos (`rheo-launcher`, `rheo-control`, `rheo-sessions`, `rheo-theme`) se crearán cuando empiece su fase ([ADR 0005](../adr/0005-arquitectura-modular.md)). Los workspaces viven en `rheo-core`: comparten todo su estado con el tiling.

@@ -1,5 +1,6 @@
 //! Rheo's resident engine.
 
+mod bar;
 mod logging;
 mod mover;
 mod service;
@@ -212,7 +213,12 @@ fn run_loop(
                 return Ok(());
             }
             Some(Message::Request(request, reply)) => {
-                info!(?request, "control");
+                // The bar asks every time that something changes.
+                if request.is_action() {
+                    info!(?request, "control");
+                } else {
+                    debug!(?request, "control");
+                }
                 let response = service.answer(&request);
                 let _ = reply.send(response);
                 if request == Request::Stop {

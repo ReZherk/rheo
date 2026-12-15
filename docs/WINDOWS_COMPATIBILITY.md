@@ -61,6 +61,10 @@ Consecuencias en el [ADR 0009](adr/0009-estrategia-de-workspaces.md) y el [ADR 0
 | Hecho | Origen | Consecuencia |
 |---|---|---|
 | Un AppBar reserva espacio del escritorio y debe ceder ante aplicaciones a pantalla completa | [Documentado](https://learn.microsoft.com/windows/win32/shell/application-desktop-toolbars) | Base de Rheo Bar |
+| Al morir el proceso de un AppBar, Windows libera su espacio en menos de 100 ms | Comprobado | Matar la barra no deja un hueco |
+| `SHAppBarMessage` no vuelve hasta recolocar el escritorio; de 0,5 a 1 s por monitor con muchas ventanas | Comprobado | La barra se dibuja antes de reservar |
+| Un clic en una ventana `WS_EX_NOACTIVATE` no quita el foco a la aplicación en uso | Comprobado | Los botones de la barra actúan sobre la ventana enfocada |
+| Crear un dispositivo Direct3D por hardware cuesta unos 60 MB por proceso con esta tarjeta | Comprobado | Dibujo por software ([ADR 0012](adr/0012-renderizado-nativo.md)) |
 | Shell Launcher solo existe en Enterprise, Education e IoT Enterprise | [Documentado](https://learn.microsoft.com/windows/configuration/shell-launcher/) | En Home y Pro no hay mecanismo soportado para reemplazar Explorer; Immersive no puede depender de ello |
 | No hay API pública para ocultar la barra de tareas; ocultar su ventana funciona, pero no está soportado | Por verificar | Fase 8, siempre con restauración previa |
 

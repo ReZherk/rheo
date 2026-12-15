@@ -1,5 +1,5 @@
 use std::io;
-use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle, RawHandle};
 
 use windows_sys::Win32::Foundation::{WAIT_OBJECT_0, WAIT_TIMEOUT};
 use windows_sys::Win32::System::Threading::{
@@ -20,6 +20,10 @@ impl Process {
         }
         // SAFETY: just opened, with no other owner.
         Ok(Self(unsafe { OwnedHandle::from_raw_handle(handle) }))
+    }
+
+    pub(crate) fn handle(&self) -> RawHandle {
+        self.0.as_raw_handle()
     }
 
     /// Whether it has not ended yet.

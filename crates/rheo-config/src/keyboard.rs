@@ -5,10 +5,11 @@ use rheo_ipc::Request;
 use serde::Deserialize;
 
 /// Shortcuts that exist unless the configuration says otherwise.
-const DEFAULTS: [(&str, &str); 34] = [
+const DEFAULTS: [(&str, &str); 35] = [
     ("super+enter", "run wt.exe"),
     ("super+e", "run explorer.exe"),
     ("super+b", "browser"),
+    ("super+shift+b", "bar focus"),
     ("super+q", "close"),
     ("super+f", "maximize"),
     ("super+v", "float"),

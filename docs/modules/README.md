@@ -6,6 +6,8 @@
 | [rheo-layout](rheo-layout.md) | Repartir un área entre ventanas y encontrar la vecina en una dirección. |
 | [rheo-input](rheo-input.md) | Decidir qué teclas forman un atajo y cuáles pasan intactas. |
 | [rheo-config](rheo-config.md) | Definir qué se puede configurar y dónde están los archivos. |
+| [rheo-render](rheo-render.md) | Describir lo que Rheo dibuja, sin dibujarlo. |
+| [rheo-bar](rheo-bar.md) | Decidir qué muestra la barra y qué hace cada botón. |
 | [rheo-ipc](rheo-ipc.md) | Definir el contrato entre el motor y sus clientes. |
 | [rheo-recovery](rheo-recovery.md) | Que Rheo siempre pueda arrancar en un estado utilizable. |
 | [rheo-windows](rheo-windows.md) | Ser el único punto de contacto con Win32, con una interfaz segura. |

@@ -17,8 +17,8 @@ Para crear uno, copia [template.md](template.md) con el siguiente número y añ�
 | [0009](0009-estrategia-de-workspaces.md) | Workspaces propios ocultando ventanas | Aceptada |
 | [0010](0010-estrategia-de-recuperacion.md) | Journal que presume el fallo y modo seguro | Aceptada |
 | [0011](0011-comunicacion-ipc.md) | Pipe con nombre y JSON por líneas | Aceptada |
-| [0012](0012-renderizado-nativo.md) | Direct2D, DirectWrite y DirectComposition | Propuesta |
-| [0013](0013-barra-superior.md) | Barra como AppBar | Propuesta |
+| [0012](0012-renderizado-nativo.md) | Direct2D y DirectWrite por software, en un proceso aparte | Aceptada |
+| [0013](0013-barra-superior.md) | Barra como AppBar | Aceptada |
 | [0014](0014-politica-de-dependencias.md) | Dependencias mínimas y auditadas | Aceptada |
 | [0015](0015-politica-de-documentacion.md) | Docs as Code, en español | Aceptada |
 | [0016](0016-colocacion-de-ventanas.md) | Planificar, anotar y después mover | Aceptada |

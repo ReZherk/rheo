@@ -34,6 +34,8 @@ pub struct Config {
     pub tiling: Tiling,
     /// Shortcuts.
     pub keyboard: Keyboard,
+    /// The bar.
+    pub bar: Bar,
     /// Workspaces, by number as written.
     pub workspaces: Workspaces,
 }
@@ -46,6 +48,7 @@ impl Default for Config {
             windows: Windows::default(),
             tiling: Tiling::default(),
             keyboard: Keyboard::default(),
+            bar: Bar::default(),
             workspaces: Workspaces::new(),
         }
     }
@@ -127,6 +130,14 @@ impl Tiling {
         };
         self.monitors.iter().filter_map(known).collect()
     }
+}
+
+/// `[bar]` section.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Bar {
+    /// Show the bar as soon as Rheo starts.
+    pub enabled: bool,
 }
 
 /// Why a configuration was rejected.

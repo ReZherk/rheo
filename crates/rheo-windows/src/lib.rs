@@ -12,7 +12,9 @@ mod launch;
 mod pipe;
 mod placement;
 mod process;
+mod signal;
 mod system;
+mod ui;
 
 pub use desktop::Desktop;
 pub use events::{EventSource, SourceEvent};
@@ -24,8 +26,13 @@ pub use placement::{
     restore, show, still_exists, toggle_maximized,
 };
 pub use process::Process;
+pub use signal::Signal;
 pub use system::{
     enable_dpi_awareness, is_elevated, on_console_close, os_build, running_processes,
+};
+pub use ui::{
+    Language, Power, Preferences, STRIP_CLASS, Strip, StripApp, app_name, clock, language, power,
+    preferences, run_strips,
 };
 
 /// Null-terminated UTF-16 copy of `text`.
