@@ -1,6 +1,7 @@
 # Rheo works without any configuration file. Copy this one to
 # %APPDATA%\Rheo\config.toml only if you want to change something.
-# Every value below is the default. Apply changes with `rheoctl reload`.
+# Every value below is the default. Apply changes with `rheoctl reload`. The
+# settings window (`rheoctl settings`) writes in this same file.
 
 schema_version = 1
 
@@ -40,6 +41,13 @@ ignore_classes = []   # exact match
 # layout = "monocle"
 # monitor = '\\.\DISPLAY2'
 # apps = ["firefox.exe"]
+
+[appearance]
+# Colors of the bar, its panels, the launcher and the settings.
+# system | dark | light | amoled   ("system" follows Windows)
+theme = "system"
+# Color of what is active, e.g. "#5FB3A8". Empty: the one of the theme.
+accent = ""
 
 [bar]
 # Show the bar at the top of every monitor as soon as Rheo starts.

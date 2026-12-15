@@ -4,12 +4,13 @@
 rheo      ─► rheo-bar, rheo-core, rheo-config, rheo-input, rheo-ipc, rheo-recovery, rheo-windows
 rheo-watchdog (en apps/rheo) ─► rheo-config, rheo-recovery, rheo-windows
 rheo-ui (en apps/rheo) ─► rheo-bar, rheo-config, rheo-core, rheo-ipc, rheo-launcher, rheo-recovery,
-                         rheo-render, rheo-windows
+                         rheo-render, rheo-settings, rheo-windows
 rheoctl   ─► rheo-config, rheo-ipc, rheo-recovery, rheo-windows
 
 rheo-windows   ─► rheo-core, rheo-input, rheo-render
 rheo-bar       ─► rheo-core, rheo-ipc, rheo-render
 rheo-launcher  ─► rheo-ipc, rheo-render, rheo-search
+rheo-settings  ─► rheo-config, rheo-ipc, rheo-layout, rheo-render
 rheo-render    ─► (nada)
 rheo-recovery  ─► rheo-config, rheo-core
 rheo-core      ─► rheo-layout

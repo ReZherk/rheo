@@ -40,8 +40,8 @@ pub use system::{
 };
 pub use ui::{
     FieldColors, PALETTE_CLASS, PANEL_CLASS, PaletteApp, PaletteShape, PanelApp, Power,
-    Preferences, STRIP_CLASS, Signals, Strip, StripApp, Wanted, app_name, clock, copy_text,
-    language, power, preferences, run_ui,
+    Preferences, SETTINGS_CLASS, STRIP_CLASS, Signals, Strip, StripApp, Wanted, WindowApp,
+    WindowShape, app_name, clock, copy_text, language, power, preferences, run_ui,
 };
 
 /// Null-terminated UTF-16 copy of `text`.

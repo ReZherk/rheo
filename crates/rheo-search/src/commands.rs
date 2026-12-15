@@ -172,8 +172,20 @@ pub fn commands<S: AsRef<str>>(layouts: &[S]) -> Vec<Command> {
     add(
         "Recargar la configuración",
         "Reload the configuration",
-        &["ajustes de Rheo", "Rheo settings"],
+        &["releer", "read again"],
         Request::Reload,
+    );
+    add(
+        "Ajustes de Rheo",
+        "Rheo settings",
+        &[
+            "configuración",
+            "preferencias",
+            "temas",
+            "preferences",
+            "themes",
+        ],
+        Request::Settings,
     );
     add(
         "Activar los atajos de teclado",
@@ -264,6 +276,8 @@ mod tests {
             | Request::Keys
             // Found from the launcher, it would only close it.
             | Request::Launcher
+            // There are too many, and they are in the window of the settings.
+            | Request::Configure { .. }
             // Says where, not what.
             | Request::OnMonitor { .. } => 0,
             Request::Pause
@@ -275,6 +289,7 @@ mod tests {
             | Request::ToggleMaximized
             | Request::Close
             | Request::FocusBar
+            | Request::Settings
             | Request::Stop => 1,
             Request::Tiling { .. } | Request::Keyboard { .. } | Request::Bar { .. } | Request::CycleWorkspace { .. } => 2,
             Request::Focus { .. } | Request::Move { .. } | Request::Resize { .. } => 4,
@@ -301,7 +316,7 @@ mod tests {
         }
         assert_eq!(
             all.len(),
-            10 + 4 * 2 + 3 * 4 + 2 * 9 + 2 * Layout::ALL.len()
+            11 + 4 * 2 + 3 * 4 + 2 * 9 + 2 * Layout::ALL.len()
         );
     }
 
@@ -363,7 +378,7 @@ mod tests {
             ("pause", Request::Pause),
             ("reanudar", Request::Resume),
             ("recargar", Request::Reload),
-            ("configuracion", Request::Reload),
+            ("configuracion", Request::Settings),
             ("salir", Request::Stop),
             ("quit", Request::Stop),
             (

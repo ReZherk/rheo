@@ -2,7 +2,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use rheo_config::{Config, Paths};
+use rheo_config::{Config, EXAMPLE, Paths, edit};
 
 use crate::write_atomic;
 
@@ -71,6 +71,21 @@ pub fn reload_config(paths: &Paths) -> Result<LoadedConfig, String> {
         source: Source::File,
         problem: None,
     })
+}
+
+/// Changes one setting of the user's file, as [`edit`] does. If there is none,
+/// it creates it from the example. A broken file is left as it is.
+pub fn change_config(paths: &Paths, key: &str, value: Option<&str>) -> Result<(), String> {
+    let current = read(&paths.config)?;
+    let text = current.as_ref().map_or(EXAMPLE, |(_, text)| text);
+    let changed = edit(text, key, value)?;
+    if current.is_some() && changed == text {
+        return Ok(());
+    }
+    // If it is a link, what changes is the file it leads to.
+    let target = fs::canonicalize(&paths.config).unwrap_or_else(|_| paths.config.clone());
+    write_atomic(&target, changed.as_bytes())
+        .map_err(|error| format!("{}: {error}", paths.config.display()))
 }
 
 /// Replaces a broken user file with the last good copy, or removes it so the
@@ -162,6 +177,22 @@ mod tests {
         assert_eq!(fs::read_to_string(kept).unwrap(), BAD);
         assert_eq!(fs::read_to_string(&paths.config).unwrap(), GOOD);
         assert_eq!(repair_config(&paths).unwrap(), None);
+    }
+
+    #[test]
+    fn a_setting_changes_the_file_of_the_user() {
+        let home = TempHome::new();
+        let paths = home.paths();
+        change_config(&paths, "tiling.gap", Some("20")).unwrap();
+        assert_eq!(load_config(&paths).config.tiling.gap, 20);
+        // Created from the example, so it explains itself.
+        let text = fs::read_to_string(&paths.config).unwrap();
+        assert!(text.contains("# Separation between windows"));
+        assert!(change_config(&paths, "tiling.gap", Some("-1")).is_err());
+        assert_eq!(fs::read_to_string(&paths.config).unwrap(), text);
+        fs::write(&paths.config, BAD).unwrap();
+        assert!(change_config(&paths, "tiling.gap", Some("5")).is_err());
+        assert_eq!(fs::read_to_string(&paths.config).unwrap(), BAD);
     }
 
     #[test]

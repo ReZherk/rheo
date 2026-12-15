@@ -10,7 +10,9 @@ use rheo_input::Chord;
 use rheo_ipc::{
     BarModule, Direction, Monitor, Rect, Request, Resize, Response, Status, Window, Workspace,
 };
-use rheo_recovery::{LoadedConfig, WindowJournal, load_workspaces, reload_config, save_workspaces};
+use rheo_recovery::{
+    LoadedConfig, WindowJournal, change_config, load_workspaces, reload_config, save_workspaces,
+};
 use rheo_windows::{
     Desktop, Keyboard, close, default_browser, focus, focus_desktop, launch, toggle_maximized,
 };
@@ -37,6 +39,9 @@ pub(crate) struct Service {
     ui: Ui,
     bar_configured: bool,
     bar_modules: Vec<BarModule>,
+    appearance: rheo_config::Appearance,
+    /// How many times the configuration has been read again.
+    revision: u64,
     launcher: rheo_config::Launcher,
     keyboard: Keyboard,
     keys_enabled: bool,
@@ -95,6 +100,8 @@ impl Service {
             ui,
             bar_configured: loaded.config.bar.enabled,
             bar_modules: loaded.config.bar.modules.clone(),
+            appearance: loaded.config.appearance.clone(),
+            revision: 0,
             launcher: loaded.config.launcher.clone(),
             keyboard,
             keys_enabled: loaded.config.keyboard.enabled,
@@ -277,8 +284,12 @@ impl Service {
         if let Err(error) = focused {
             debug!(%error, "the focus did not follow the workspace");
         }
-        for id in self.mover.hide(&hide) {
-            self.engine.reject_hiding(id);
+        for refused in self.mover.hide(&hide) {
+            if refused.for_good {
+                self.engine.give_up(refused.id);
+            } else {
+                self.engine.reject_hiding(refused.id);
+            }
         }
     }
 
@@ -292,7 +303,15 @@ impl Service {
             }
             match self.mover.apply(&plan) {
                 Ok(refused) if refused.is_empty() => return,
-                Ok(refused) => refused.into_iter().for_each(|id| self.engine.reject(id)),
+                Ok(refused) => {
+                    for refused in refused {
+                        if refused.for_good {
+                            self.engine.give_up(refused.id);
+                        } else {
+                            self.engine.reject(refused.id);
+                        }
+                    }
+                }
                 Err(error) => {
                     error!(%error, "cannot record window positions; tiling is now off");
                     self.engine.set_enabled(false);
@@ -526,6 +545,16 @@ impl Service {
                 Ok(()) => Response::Done,
                 Err(error) => failure(&format!("cannot open the launcher: {error}")),
             },
+            Request::Settings => match self.ui.open_settings() {
+                Ok(()) => Response::Done,
+                Err(error) => failure(&format!("cannot open the settings: {error}")),
+            },
+            Request::Configure { key, value } => {
+                match change_config(&self.paths, key, value.as_deref()) {
+                    Ok(()) => self.reload(),
+                    Err(message) => failure(&format!("configuration unchanged: {message}")),
+                }
+            }
             Request::OnMonitor { monitor, request } => {
                 if self.engine.use_monitor(monitor) {
                     self.carry_out(request)
@@ -538,6 +567,13 @@ impl Service {
     }
 
     fn reload(&mut self) -> Response {
+        let response = self.read_again();
+        self.revision += 1;
+        self.ui.announce();
+        response
+    }
+
+    fn read_again(&mut self) -> Response {
         match reload_config(&self.paths) {
             Ok(loaded) => {
                 self.engine.set_rules(rules(&loaded.config));
@@ -545,10 +581,11 @@ impl Service {
                 let configured = tiling(&loaded.config);
                 let presets = presets(&loaded.config);
                 if configured != self.configured || presets != self.presets {
-                    self.configured = configured.clone();
                     self.presets = presets.clone();
                     self.engine.set_presets(presets);
-                    self.engine.set_tiling(configured);
+                    self.engine
+                        .reconfigure(&self.configured, configured.clone());
+                    self.configured = configured;
                 }
                 let enabled = loaded.config.keyboard.enabled;
                 if enabled != self.keys_configured {
@@ -561,6 +598,7 @@ impl Service {
                 }
                 self.launcher = loaded.config.launcher.clone();
                 self.bar_modules = loaded.config.bar.modules.clone();
+                self.appearance = loaded.config.appearance.clone();
                 self.bindings = bindings(&loaded.config);
                 let problem = self.sync_keyboard();
                 self.config_problem = None;
@@ -605,12 +643,16 @@ impl Service {
             floating: count(|d| matches!(d, Disposition::Float(_))),
             ignored: count(|d| matches!(d, Disposition::Ignore(_))),
             monitors: self.engine.monitors().len(),
+            out_of_reach: self.engine.out_of_reach(),
             config_problem: self.config_problem.clone(),
             bar: self.ui.has_bar(),
             bar_modules: self.bar_modules.clone(),
             launcher: self.ui.has_launcher(),
             launcher_history: self.launcher.history,
             launcher_files: self.launcher.files,
+            theme: self.appearance.theme,
+            accent: self.appearance.accent(),
+            config_revision: self.revision,
         }
     }
 

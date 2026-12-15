@@ -15,6 +15,30 @@ pub(crate) struct Mover {
     watchdog: Watchdog,
 }
 
+/// A window that did not do what it was told.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Refused {
+    pub(crate) id: WindowId,
+    /// Windows does not allow it, and will not: the window has more privileges.
+    pub(crate) for_good: bool,
+}
+
+impl Refused {
+    fn once(id: WindowId) -> Self {
+        Self {
+            id,
+            for_good: false,
+        }
+    }
+
+    fn because(id: WindowId, error: &io::Error) -> Self {
+        Self {
+            id,
+            for_good: error.kind() == io::ErrorKind::PermissionDenied,
+        }
+    }
+}
+
 impl Mover {
     /// Takes over the journal, undoing first what an earlier run could not.
     pub(crate) fn new(mut journal: WindowJournal, home: Option<PathBuf>) -> Self {
@@ -32,7 +56,7 @@ impl Mover {
 
     /// Moves windows. Returns those that could not be moved, or an error if
     /// the journal cannot be written, in which case nothing was moved.
-    pub(crate) fn apply(&mut self, plan: &[Placement]) -> io::Result<Vec<WindowId>> {
+    pub(crate) fn apply(&mut self, plan: &[Placement]) -> io::Result<Vec<Refused>> {
         // Also drops recycled identifiers, which would hide a new window.
         self.journal.retain(still_exists)?;
         let new = plan
@@ -43,10 +67,10 @@ impl Mover {
         let mut refused = Vec::new();
         for placement in plan {
             if !self.journal.contains(placement.id) {
-                refused.push(placement.id);
+                refused.push(Refused::once(placement.id));
             } else if let Err(error) = place(placement.id, placement.frame) {
                 warn!(id = placement.id.0, %error, "cannot move a window");
-                refused.push(placement.id);
+                refused.push(Refused::because(placement.id, &error));
             }
         }
         Ok(refused)
@@ -79,17 +103,18 @@ impl Mover {
 
     /// Hides windows after [`prepare_to_hide`](Self::prepare_to_hide). Returns
     /// those that could not be hidden.
-    pub(crate) fn hide(&mut self, windows: &[WindowId]) -> Vec<WindowId> {
+    pub(crate) fn hide(&mut self, windows: &[WindowId]) -> Vec<Refused> {
         let mut refused = Vec::new();
         for id in windows {
             if !self.is_hidden(*id) {
-                refused.push(*id);
+                refused.push(Refused::once(*id));
             } else if let Err(error) = hide(*id) {
                 warn!(id = id.0, %error, "cannot hide a window");
-                refused.push(*id);
+                refused.push(Refused::because(*id, &error));
             }
         }
-        self.forget_hidden(&refused);
+        let ids: Vec<WindowId> = refused.iter().map(|refused| refused.id).collect();
+        self.forget_hidden(&ids);
         refused
     }
 

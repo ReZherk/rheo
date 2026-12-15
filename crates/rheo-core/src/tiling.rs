@@ -48,6 +48,8 @@ pub(crate) struct Tile {
     pub(crate) floating: bool,
     /// Windows did not let Rheo move it.
     pub(crate) denied: bool,
+    /// Nothing can be done with it, typically because it has more privileges.
+    pub(crate) unreachable: bool,
     /// Share of the space, chosen by the user, and smallest size.
     pub(crate) slot: Slot,
     /// Whether the smallest size in `slot` is known.

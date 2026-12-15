@@ -47,6 +47,8 @@ pub enum Panel {
     Bluetooth,
     /// What is playing.
     Media,
+    /// Windows that Rheo cannot arrange.
+    OutOfReach,
     /// A workspace, by its number.
     Workspace(u8),
 }
@@ -104,6 +106,7 @@ impl Content {
             Panel::Network => self.say("Network", "Red"),
             Panel::Bluetooth => "Bluetooth",
             Panel::Media => self.say("Media", "Multimedia"),
+            Panel::OutOfReach => self.say("Out of reach", "Fuera de alcance"),
             Panel::Workspace(_) => "Workspace",
         }
     }
@@ -136,6 +139,8 @@ impl Content {
                 }
                 let reload = self.say("Reload the configuration", "Recargar la configuración");
                 rows.button(RELOAD, reload, Action::Ask(Request::Reload));
+                let own = self.say("Rheo Settings", "Ajustes de Rheo");
+                rows.button(SETTINGS, own, Action::Ask(Request::Settings));
                 let hide = self.say("Hide the bar", "Ocultar la barra");
                 rows.button(HIDE, hide, Action::Ask(Request::Bar { enabled: false }));
                 let settings = self.say("Windows Settings", "Configuración de Windows");
@@ -243,6 +248,29 @@ impl Content {
                 if media.next {
                     let text = self.say("Next", "Siguiente");
                     rows.button(NEXT, text, Action::Order(Order::Next));
+                }
+            }
+            Panel::OutOfReach => {
+                if self.status.out_of_reach.is_empty() {
+                    return None;
+                }
+                rows.title(self.say("Out of the reach of Rheo", "Fuera del alcance de Rheo"));
+                for app in &self.status.out_of_reach {
+                    rows.line(app);
+                }
+                // One line each: texts are not split.
+                for (english, spanish) in [
+                    (
+                        "They run as administrator, and",
+                        "Usan permisos de administrador, y",
+                    ),
+                    (
+                        "Windows protects them: Rheo cannot",
+                        "Windows los protege: Rheo no puede",
+                    ),
+                    ("arrange them or hide them.", "ordenarlos ni ocultarlos."),
+                ] {
+                    rows.line(self.say(english, spanish));
                 }
             }
             Panel::Workspace(number) => {
@@ -399,6 +427,7 @@ mod tests {
         let mut content = content();
         content.layouts = ["master-stack", "grid"].map(str::to_owned).into();
         content.apps = vec!["Excel".into()];
+        content.status.out_of_reach = vec!["Taskmgr.exe".into()];
         content.computer = Computer {
             volume: Some(Volume {
                 percent: 45,
@@ -425,7 +454,7 @@ mod tests {
         content
     }
 
-    const ALL: [Panel; 8] = [
+    const ALL: [Panel; 9] = [
         Panel::Menu,
         Panel::Window,
         Panel::Layouts,
@@ -433,6 +462,7 @@ mod tests {
         Panel::Network,
         Panel::Bluetooth,
         Panel::Media,
+        Panel::OutOfReach,
         Panel::Workspace(2),
     ];
 
@@ -472,6 +502,7 @@ mod tests {
         let mut content = full();
         content.computer = Computer::default();
         content.app = String::new();
+        content.status.out_of_reach.clear();
         for panel in ALL {
             let there = matches!(panel, Panel::Menu | Panel::Layouts | Panel::Workspace(_));
             let scene = content.panel(panel, MAIN, Attention::default());

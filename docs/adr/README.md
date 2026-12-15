@@ -26,3 +26,4 @@ Para crear uno, copia [template.md](template.md) con el siguiente número y añ�
 | [0018](0018-workspaces-y-watchdog.md) | Reglas de los workspaces y proceso vigilante | Aceptada |
 | [0019](0019-arrastre-en-vivo.md) | Recolocar mientras se arrastra | Aceptada |
 | [0020](0020-estado-del-equipo-y-paneles.md) | Estado del equipo y paneles | Aceptada |
+| [0021](0021-ajustes-y-temas.md) | Ajustes y temas | Aceptada |

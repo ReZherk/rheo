@@ -52,6 +52,12 @@ Launcher:
   launcher                       Open it, or close it: type to search, arrows to
                                  choose, Enter to open
 
+Settings:
+  settings                       Open the window of the settings
+  config set <key> <value>       Change the configuration file and apply it,
+                                 e.g. `config set tiling.gap 12`
+  config reset <key>             Go back to the default
+
 Keyboard:
   keys                           List the shortcuts
   keys on|off                    Start or stop using them
@@ -268,6 +274,12 @@ fn print_status(status: &Status) {
         status.tiled, status.floating, status.ignored
     );
     println!("Monitors  {}", status.monitors);
+    if !status.out_of_reach.is_empty() {
+        println!(
+            "\nRunning as administrator, so Rheo cannot arrange or hide: {}",
+            status.out_of_reach.join(", ")
+        );
+    }
     if let Some(problem) = &status.config_problem {
         println!("\nThe configuration file is not in use:\n{problem}");
     }

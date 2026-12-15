@@ -32,7 +32,7 @@ Cada cambio incompatible exige subir la versión y escribir su migración; aún 
 
 ## Riesgos
 
-Los ajustes gráficos deberán conservar los comentarios del usuario; probablemente requiera `toml_edit`. Se evaluará en la fase 7.
+Los ajustes gráficos deben conservar los comentarios del usuario: resuelto con `toml_edit` en el [ADR 0021](0021-ajustes-y-temas.md).
 
 ## Decisiones relacionadas
 

@@ -400,7 +400,9 @@ fn windows_of_more_privileged_programs_are_left_alone() {
     wait("the refusal", || {
         disposition().as_deref() == Some("ignore:access-denied")
     });
-    assert!(engine.status().tiling);
+    let status = engine.status();
+    assert!(status.tiling);
+    assert_eq!(status.out_of_reach, ["test_window.exe"]);
     assert_eq!(window.frame(), before);
     engine.stop();
 }

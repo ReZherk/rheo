@@ -81,6 +81,25 @@ impl Theme {
         focus: Color::rgb(0x000000),
     };
 
+    /// Light text on pure black, which turns off the pixels of some screens.
+    pub const AMOLED: Self = Self {
+        surface: Color::rgb(0x000000),
+        raised: Color::rgb(0x24272C),
+        ..Self::DARK
+    };
+
+    /// The same theme with another color for what is active. Its text is the
+    /// one that reads best over it.
+    pub fn with_accent(self, accent: Color) -> Self {
+        let inks = [Color::rgb(0x000000), Color::rgb(0xFFFFFF)];
+        let [dark, light] = inks.map(|ink| contrast(ink, accent));
+        Self {
+            accent,
+            on_accent: if dark >= light { inks[0] } else { inks[1] },
+            ..self
+        }
+    }
+
     /// Only the colors that the user chose, never translucent.
     pub fn high_contrast(colors: SystemColors) -> Self {
         Self {
@@ -103,36 +122,44 @@ impl Theme {
     }
 }
 
+/// How well one color is told apart from another, from 1 to 21, as defined by
+/// WCAG. Both count as opaque.
+pub fn contrast(a: Color, b: Color) -> f32 {
+    let luminance = |color: Color| {
+        let [red, green, blue, _] = color.channels().map(|c| {
+            if c <= 0.04045 {
+                c / 12.92
+            } else {
+                ((c + 0.055) / 1.055).powf(2.4)
+            }
+        });
+        0.2126 * red + 0.7152 * green + 0.0722 * blue
+    };
+    let (a, b) = (luminance(a), luminance(b));
+    (a.max(b) + 0.05) / (a.min(b) + 0.05)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     /// `color` over an opaque background.
-    fn over(color: Color, background: Color) -> [f32; 3] {
+    fn over(color: Color, background: Color) -> Color {
         let ([r, g, b, opacity], behind) = (color.channels(), background.channels());
         let mix = |top: f32, below: f32| top * opacity + below * (1.0 - opacity);
-        [mix(r, behind[0]), mix(g, behind[1]), mix(b, behind[2])]
-    }
-
-    /// As defined by WCAG.
-    fn contrast(a: [f32; 3], b: [f32; 3]) -> f32 {
-        let luminance = |color: [f32; 3]| {
-            let linear = color.map(|c| {
-                if c <= 0.04045 {
-                    c / 12.92
-                } else {
-                    ((c + 0.055) / 1.055).powf(2.4)
-                }
-            });
-            0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
-        };
-        let (a, b) = (luminance(a), luminance(b));
-        (a.max(b) + 0.05) / (a.min(b) + 0.05)
+        let mixed = [mix(r, behind[0]), mix(g, behind[1]), mix(b, behind[2])];
+        Color::rgb(mixed.iter().fold(0, |rgb, channel| {
+            rgb << 8 | (channel * 255.0).round() as u32
+        }))
     }
 
     #[test]
     fn text_can_be_read_over_any_wallpaper() {
-        for (name, theme) in [("dark", Theme::DARK), ("light", Theme::LIGHT)] {
+        for (name, theme) in [
+            ("dark", Theme::DARK),
+            ("light", Theme::LIGHT),
+            ("amoled", Theme::AMOLED),
+        ] {
             for wallpaper in [0x000000, 0xFFFFFF] {
                 let surface = over(theme.surface, Color::rgb(wallpaper));
                 for (what, ink) in [("text", theme.text), ("muted", theme.muted)] {
@@ -150,6 +177,20 @@ mod tests {
                 let ratio = contrast(over(ink, ink), over(behind, behind));
                 assert!(ratio >= 4.5, "{name} {what}: {ratio}");
             }
+        }
+    }
+
+    #[test]
+    fn any_color_can_be_the_accent() {
+        // Enough steps to find the worst ones.
+        let levels = || (0..=0xFF).step_by(15);
+        for (red, green, blue) in
+            levels().flat_map(|r| levels().flat_map(move |g| levels().map(move |b| (r, g, b))))
+        {
+            let accent = Color::rgb(red << 16 | green << 8 | blue);
+            let theme = Theme::DARK.with_accent(accent);
+            let ratio = contrast(theme.on_accent, theme.accent);
+            assert!(ratio >= 4.5, "{accent:?}: {ratio}");
         }
     }
 

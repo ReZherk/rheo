@@ -1,6 +1,6 @@
 # Sistema de diseño
 
-**Estado:** en uso en la barra. Lo demás es una propuesta que se ajustará con cada superficie.
+**Estado:** en uso en la barra, los paneles, el lanzador y los ajustes. Lo demás es una propuesta que se ajustará con cada superficie.
 
 ## Carácter
 
@@ -24,12 +24,12 @@ Unidades lógicas: 1 = 1 píxel al 100 %.
 | Color | Dark | Light | AMOLED |
 |---|---|---|---|
 | `surface` | `#1B1D21` al 90 % | `#F6F7F9` al 92 % | `#000000` |
-| `surface.raised` | `#3A3F48` | `#FFFFFF` | `#0D0E10` |
+| `surface.raised` | `#3A3F48` | `#FFFFFF` | `#24272C` |
 | `text` | `#ECEEF1` | `#1B1D21` | `#ECEEF1` |
 | `text.muted` | `#B4BAC4` | `#4A515B` | `#B4BAC4` |
 | `accent` | Elegido por el usuario; inicial `#5FB3A8` | `#1F7A70` | `#5FB3A8` |
 
-Las pruebas de `rheo-render` exigen 4,5:1 en el texto y 3:1 en el foco de Dark y Light, con un fondo blanco o negro detrás. La barra sigue el modo claro u oscuro de Windows, sus efectos de transparencia, el contraste alto y el tamaño del texto. AMOLED y el color elegido por el usuario llegan en la fase 7.
+Las pruebas de `rheo-render` exigen 4,5:1 en el texto y 3:1 en el foco de Dark y Light, con un fondo blanco o negro detrás. La barra sigue el modo claro u oscuro de Windows, sus efectos de transparencia, el contraste alto y el tamaño del texto. `[appearance]` permite fijar Dark, Light o AMOLED y otro color de énfasis; el texto que va encima se calcula para que siempre se lea ([ADR 0021](../adr/0021-ajustes-y-temas.md)).
 
 ## Componentes y estados
 

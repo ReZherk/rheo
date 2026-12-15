@@ -24,6 +24,7 @@ Dependencias directas admitidas:
 | Crate | Motivo |
 |---|---|
 | `serde`, `toml` | Configuración |
+| `toml_edit` | Cambiar un ajuste sin perder los comentarios del usuario ([ADR 0021](0021-ajustes-y-temas.md)) |
 | `serde_json` | IPC |
 | `tracing`, `tracing-subscriber` | Registro estructurado, con las funciones mínimas |
 | `windows-sys` | Win32 |

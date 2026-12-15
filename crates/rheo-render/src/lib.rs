@@ -7,7 +7,7 @@ mod theme;
 
 use std::sync::Arc;
 
-pub use theme::{Color, SystemColors, Theme};
+pub use theme::{Color, SystemColors, Theme, contrast};
 
 /// Language of the texts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

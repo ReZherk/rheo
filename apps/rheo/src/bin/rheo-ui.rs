@@ -9,17 +9,18 @@ use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use rheo_bar::{Action, Battery, Content, HEIGHT, PANEL_WIDTH, Panel};
-use rheo_config::Paths;
+use rheo_config::{Config, Paths};
 use rheo_core::{Layout, Platform, Rect, WindowId};
-use rheo_ipc::{BarModule, Request, Response, decode, encode};
+use rheo_ipc::{BarModule, Request, Response, Status, ThemeName, decode, encode};
 use rheo_launcher::{Choice, FIELD, Launcher, WIDTH};
 use rheo_recovery::{load_usage, save_usage};
-use rheo_render::{Attention, Image, Language, Scene, Theme};
+use rheo_render::{Attention, Color, Image, Language, Scene, Theme};
+use rheo_settings::Settings;
 use rheo_windows::{
     ComputerWatch, Desktop, FieldColors, PaletteApp, PaletteShape, PanelApp, Parts, Process,
-    Signal, Signals, Strip, StripApp, Wanted, allow_focus_change, app_name, call, clock, copy_text,
-    enable_dpi_awareness, icon, installed_apps, language, launch, pipe_name, power, preferences,
-    run_ui, user_files,
+    Signal, Signals, Strip, StripApp, Wanted, WindowApp, WindowShape, allow_focus_change, app_name,
+    call, clock, copy_text, enable_dpi_awareness, icon, installed_apps, language, launch,
+    pipe_name, power, preferences, run_ui, user_files,
 };
 
 const TIMEOUT: Duration = Duration::from_secs(2);
@@ -54,6 +55,7 @@ fn run(pid: u32) -> Result<(), String> {
     let signals = Signals {
         changed: Signal::open(&pipe, "changed").map_err(say)?,
         launcher: Signal::open(&pipe, "launcher").map_err(say)?,
+        settings: Signal::open(&pipe, "settings").map_err(say)?,
     };
     // Without it everything would be blurred, but still useful.
     let _ = enable_dpi_awareness();
@@ -61,6 +63,12 @@ fn run(pid: u32) -> Result<(), String> {
     let usage = load_usage(&paths.launcher).unwrap_or_default();
     let layouts = Layout::ALL.map(Layout::name);
     let mut app = App {
+        adjust: Adjust {
+            pipe: pipe.clone(),
+            file: paths.config,
+            settings: Settings::new(language()),
+            revision: None,
+        },
         pipe,
         wanted: Wanted::Launcher,
         content: None,
@@ -80,7 +88,20 @@ fn run(pid: u32) -> Result<(), String> {
         width: WIDTH,
         field: FIELD,
     };
-    run_ui(&mut app, HEIGHT, PANEL_WIDTH, shape, &signals, &engine).map_err(say)
+    let window = WindowShape {
+        width: rheo_settings::WIDTH,
+        height: rheo_settings::HEIGHT,
+    };
+    run_ui(
+        &mut app,
+        HEIGHT,
+        PANEL_WIDTH,
+        shape,
+        window,
+        &signals,
+        &engine,
+    )
+    .map_err(say)
 }
 
 fn lock(news: &Mutex<News>) -> MutexGuard<'_, News> {
@@ -104,7 +125,38 @@ struct News {
     icons: Vec<(String, Image)>,
 }
 
+/// Asks the engine for something.
+fn ask(pipe: &str, request: &Request) -> Result<Response, String> {
+    let line = encode(request)?;
+    let answer = call(pipe, &line, TIMEOUT).map_err(|error| error.to_string())?;
+    decode(&answer)
+}
+
+/// The colors that the user chose, in Windows and in Rheo.
+fn theme(status: &Status) -> Theme {
+    let preferences = preferences();
+    if let Some(colors) = preferences.high_contrast {
+        return Theme::high_contrast(colors);
+    }
+    let theme = match (status.theme, preferences.dark) {
+        (ThemeName::Dark, _) | (ThemeName::System, true) => Theme::DARK,
+        (ThemeName::Light, _) | (ThemeName::System, false) => Theme::LIGHT,
+        (ThemeName::Amoled, _) => Theme::AMOLED,
+    };
+    let theme = match status.accent {
+        Some(accent) => theme.with_accent(Color::rgb(accent)),
+        None => theme,
+    };
+    if preferences.transparency {
+        theme
+    } else {
+        theme.opaque()
+    }
+}
+
 struct App {
+    /// The window of the settings.
+    adjust: Adjust,
     pipe: String,
     wanted: Wanted,
     content: Option<Content>,
@@ -132,9 +184,7 @@ struct App {
 
 impl App {
     fn ask(&self, request: &Request) -> Result<Response, String> {
-        let line = encode(request)?;
-        let answer = call(&self.pipe, &line, TIMEOUT).map_err(|error| error.to_string())?;
-        decode(&answer)
+        ask(&self.pipe, request)
     }
 
     /// Lists the installed applications again, unless it was done just now. It
@@ -368,12 +418,8 @@ impl StripApp for App {
         }
         self.obey(status.launcher_history, status.launcher_files);
         self.follow_computer(status.bar, &status.bar_modules);
-        let preferences = preferences();
-        let theme = match (preferences.high_contrast, preferences.dark) {
-            (Some(colors), _) => Theme::high_contrast(colors),
-            (None, true) => Theme::DARK,
-            (None, false) => Theme::LIGHT,
-        };
+        let theme = theme(&status);
+        self.adjust.follow(theme, status.config_revision);
         self.content = Some(Content {
             status,
             workspaces,
@@ -390,11 +436,7 @@ impl StripApp for App {
                 charging: power.plugged,
             }),
             clock: clock(),
-            theme: if preferences.transparency {
-                theme
-            } else {
-                theme.opaque()
-            },
+            theme,
             language: language(),
         });
         self.read_news();
@@ -483,7 +525,7 @@ impl PanelApp for App {
         }
     }
 
-    fn slide(&mut self, _: u32, amount: u8) {
+    fn slide(&mut self, _: u32, amount: u8, _: bool) {
         let Some((panel, _)) = &self.panel else {
             return;
         };
@@ -491,6 +533,116 @@ impl PanelApp for App {
         if let Some(action) = content.and_then(|content| content.panel_amount(*panel, amount)) {
             self.perform(action);
         }
+    }
+}
+
+/// Fills the window of the settings.
+struct Adjust {
+    pipe: String,
+    /// The configuration of the user.
+    file: PathBuf,
+    settings: Settings,
+    /// Configuration of the engine when the file was last read. `None` until
+    /// the window opens for the first time.
+    revision: Option<u64>,
+}
+
+impl Adjust {
+    fn follow(&mut self, theme: Theme, revision: u64) {
+        self.settings.theme = theme;
+        if self.revision.is_some_and(|known| known != revision) {
+            self.revision = Some(revision);
+            self.read();
+        }
+    }
+
+    /// Looks at the file, which is what the window shows.
+    fn read(&mut self) {
+        let text = match std::fs::read_to_string(&self.file) {
+            Ok(text) => Ok(text),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(String::new()),
+            Err(error) => Err(error.to_string()),
+        };
+        self.settings.has_file = self.file.exists();
+        let config = text.and_then(|text| Config::parse(&text).map_err(|e| e.to_string()));
+        match config {
+            Ok(config) => self.settings.set_config(config),
+            Err(_) => {
+                let text = match self.settings.language {
+                    Language::English => "The configuration file has a mistake. Open it to fix it.",
+                    Language::Spanish => "El archivo de configuración tiene un error. Ábrelo.",
+                };
+                self.settings.problem = Some(text.into());
+            }
+        }
+    }
+
+    fn perform(&mut self, action: Option<rheo_settings::Action>) {
+        match action {
+            None => {}
+            Some(rheo_settings::Action::OpenFile) => {
+                allow_focus_change();
+                // Windows itself tells the user if it cannot be opened.
+                let file = format!("\"{}\"", self.file.display());
+                let _ = launch("notepad.exe".into(), file, drop);
+            }
+            Some(rheo_settings::Action::Set { key, value }) => {
+                let request = Request::Configure {
+                    key: key.into(),
+                    value: Some(value),
+                };
+                let outcome = match ask(&self.pipe, &request) {
+                    Ok(Response::Error { message }) | Err(message) => Err(message),
+                    Ok(_) => Ok(()),
+                };
+                self.read();
+                if let Err(message) = outcome {
+                    let said = match self.settings.language {
+                        Language::English => "It did not work",
+                        Language::Spanish => "No se pudo",
+                    };
+                    let reason = message.lines().next().unwrap_or_default();
+                    self.settings.problem = Some(format!("{said}: {reason}"));
+                }
+            }
+        }
+    }
+}
+
+impl PanelApp for Adjust {
+    fn panel(&self, attention: Attention) -> Option<Scene> {
+        Some(self.settings.scene(attention))
+    }
+
+    fn panel_name(&self) -> &'static str {
+        self.settings.title()
+    }
+
+    fn keeps_panel(&self, _: u32) -> bool {
+        true
+    }
+
+    fn press(&mut self, id: u32) {
+        let action = self.settings.press(id);
+        self.perform(action);
+    }
+
+    fn slide(&mut self, id: u32, amount: u8, done: bool) {
+        let action = self.settings.slide(id, amount, done);
+        self.perform(action);
+    }
+}
+
+impl WindowApp for App {
+    fn window_opening(&mut self) {
+        let status = self.content.as_ref().map(|content| &content.status);
+        self.adjust.revision = Some(status.map_or(0, |status| status.config_revision));
+        self.adjust.settings.problem = None;
+        self.adjust.read();
+    }
+
+    fn window(&mut self) -> &mut impl PanelApp {
+        &mut self.adjust
     }
 }
 

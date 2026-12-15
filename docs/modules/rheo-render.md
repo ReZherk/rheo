@@ -60,4 +60,4 @@ No aplica.
 
 ## Estado y limitaciones
 
-Solo texto, símbolo, relleno y borde. Los temas del usuario llegan en la fase 7.
+Solo texto, símbolo, imagen, relleno y borde. De los temas, solo los colores: la tipografía, las esquinas y el desenfoque son fijos.

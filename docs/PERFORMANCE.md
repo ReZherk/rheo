@@ -20,6 +20,8 @@ Aspiraciones, no garantías.
 | Animaciones propias | 60–144 FPS | Sin implementar |
 | Paleta de comandos visible | < 100 ms | **Sin medir** en *release* |
 | Abrir el lanzador | < 100 ms | 29 ms mediana · 44 ms máximo en 5 aperturas, incluido arrancar `rheoctl`. La primera, 152 ms |
+| Ventana de ajustes | Dentro de los 80 MB | `rheo-ui` con ella abierta y sin barra, 12,8 MB privada, estable tras abrirla 5 veces; 16 ms de CPU en 30 s. Visible en 26 a 258 ms desde `rheoctl`; la primera vez, 406 ms |
+| Guardar y aplicar un ajuste | Sin objetivo | 57 ms mediana · 81 ms máximo en 20 cambios con `rheoctl`, sin ventanas que recolocar |
 | Lanzador en reserva, sin barra | Dentro de los 80 MB | 5,5 MB privada · 0 ms de CPU en 60 s. Arrancar y listar las aplicaciones, 330 ms de CPU una vez |
 
 **Lectura honesta:** memoria, CPU e inicio del motor, medidos con el tiling y los atajos apagados. Los cambios de workspace, con ventanas de prueba sencillas: una aplicación pesada puede tardar más en repintarse. Estas cifras son la base para detectar regresiones, no una comparación con otros productos.

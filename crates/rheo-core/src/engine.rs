@@ -284,10 +284,19 @@ impl<P: Platform> Engine<P> {
         self.resync();
     }
 
-    /// Changes how windows are arranged.
-    pub fn set_tiling(&mut self, tiling: Tiling) {
-        self.spaces.iter_mut().for_each(|space| space.layout = None);
-        self.tiling = tiling;
+    /// Applies what is different between two configurations, and nothing else:
+    /// what the user has turned on or chosen in the meantime remains.
+    pub fn reconfigure(&mut self, before: &Tiling, after: Tiling) {
+        if before.enabled != after.enabled {
+            self.tiling.enabled = after.enabled;
+        }
+        if before.layout != after.layout || before.layouts != after.layouts {
+            self.spaces.iter_mut().for_each(|space| space.layout = None);
+            self.tiling.layout = after.layout;
+            self.tiling.layouts = after.layouts;
+        }
+        self.tiling.gap = after.gap;
+        self.tiling.master_percent = after.master_percent;
     }
 
     /// How windows are arranged.
@@ -456,7 +465,11 @@ impl<P: Platform> Engine<P> {
     /// Replaces what the configuration says about each workspace.
     pub fn set_presets(&mut self, mut presets: BTreeMap<u8, Preset>) {
         for (index, space) in self.spaces.iter_mut().enumerate() {
-            space.preset = presets.remove(&number(index)).unwrap_or_default();
+            let preset = presets.remove(&number(index)).unwrap_or_default();
+            if preset.layout != space.preset.layout {
+                space.layout = None;
+            }
+            space.preset = preset;
         }
     }
 
@@ -541,6 +554,7 @@ impl<P: Platform> Engine<P> {
             let away = self.mode == Mode::Compatible
                 && managed
                 && !tile.stuck
+                && !tile.unreachable
                 && !self.is_shown(tile.space);
             let veiled = self.veiled.contains_key(&tile.id);
             if away && !veiled {
@@ -563,6 +577,30 @@ impl<P: Platform> Engine<P> {
         if let Some(tile) = self.tiles.iter_mut().find(|tile| tile.id == id) {
             tile.stuck = true;
         }
+    }
+
+    /// Windows does not let Rheo touch this one, and never will: it stays in
+    /// sight everywhere, and nobody tries again.
+    pub fn give_up(&mut self, id: WindowId) {
+        self.placed.remove(&id);
+        self.reject_hiding(id);
+        if let Some(tile) = self.tiles.iter_mut().find(|tile| tile.id == id) {
+            tile.unreachable = true;
+            tile.denied = true;
+        }
+    }
+
+    /// Executables of the windows that Windows does not let Rheo touch.
+    pub fn out_of_reach(&self) -> Vec<String> {
+        let unreachable = self.tiles.iter().filter(|tile| tile.unreachable);
+        let names = unreachable.filter_map(|tile| {
+            let (window, _) = self.windows.get(&tile.id)?;
+            Some(window.process.clone())
+        });
+        let mut names: Vec<String> = names.collect();
+        names.sort();
+        names.dedup();
+        names
     }
 
     /// Who should receive the focus after the last change, asked once.
@@ -1394,6 +1432,7 @@ impl<P: Platform> Engine<P> {
                 pid,
                 space,
                 stuck: false,
+                unreachable: false,
                 main: false,
                 floating: false,
                 denied: false,
@@ -1775,6 +1814,21 @@ mod tests {
     }
 
     #[test]
+    fn nobody_insists_on_a_window_out_of_reach() {
+        let (_, mut engine) = tiled(Layout::Columns, &[(1, 1), (2, 1)]);
+        assert!(engine.out_of_reach().is_empty());
+        engine.show_workspace(3);
+        assert_eq!(engine.veil().hide.len(), 2);
+        engine.give_up(WindowId(1));
+        assert_eq!(engine.out_of_reach().len(), 1);
+        engine.show_workspace(1);
+        assert_eq!(engine.veil().show, [WindowId(2)]);
+        // Unlike one that could not be hidden for another reason.
+        engine.show_workspace(3);
+        assert_eq!(engine.veil().hide, [WindowId(2)]);
+    }
+
+    #[test]
     fn floating_is_a_toggle_that_survives_a_resync() {
         let (fake, mut engine) = tiled(Layout::Columns, &[(1, 1), (2, 1)]);
         settle(&fake, &mut engine);
@@ -1872,12 +1926,37 @@ mod tests {
     fn gaps_grow_with_the_monitor_scale() {
         let (fake, mut engine) = tiled(Layout::Columns, &[(1, 1)]);
         fake.0.borrow_mut().monitors[0].dpi = 192;
-        engine.set_tiling(Tiling {
+        let before = engine.tiling().clone();
+        let after = Tiling {
             gap: 8,
-            ..engine.tiling().clone()
-        });
+            ..before.clone()
+        };
+        engine.reconfigure(&before, after);
         engine.handle(PlatformEvent::DesktopChanged);
         assert_eq!(settle(&fake, &mut engine), [(1, 16, 968)]);
+    }
+
+    #[test]
+    fn a_new_configuration_keeps_what_the_user_chose_since() {
+        let (_, mut engine) = tiled(Layout::Columns, &[(1, 1)]);
+        let before = engine.tiling().clone();
+        engine.set_enabled(false);
+        engine.set_layout(Layout::Grid, false);
+        let monitor = engine.monitors()[0].clone();
+        let wider = Tiling {
+            gap: 20,
+            ..before.clone()
+        };
+        engine.reconfigure(&before, wider.clone());
+        assert_eq!((engine.tiling().enabled, engine.tiling().gap), (false, 20));
+        assert_eq!(engine.layout_of(&monitor), Layout::Grid);
+        let rows = Tiling {
+            layout: Layout::Rows,
+            ..wider.clone()
+        };
+        engine.reconfigure(&wider, rows);
+        assert_eq!(engine.layout_of(&monitor), Layout::Rows);
+        assert!(!engine.tiling().enabled);
     }
 
     /// Simulates the end of a mouse drag.

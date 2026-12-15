@@ -40,7 +40,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 use super::automation::{self, Shared, View, look};
 use super::paint::{Canvas, Painter};
 use super::palette::{self, OpenPalette, PaletteApp, PaletteShape};
-use super::panel::{Anchor, OpenPanel, PanelApp};
+use super::panel::{Anchor, OpenPanel, PanelApp, WindowShape};
 use super::preferences::preferences;
 use crate::{Desktop, Process, Signal, focus, wide};
 
@@ -77,6 +77,14 @@ pub trait StripApp {
     fn wheel(&mut self, strip: &Strip, id: u32, steps: i32);
 }
 
+/// Has the contents of the window of the settings.
+pub trait WindowApp {
+    /// The window is about to open, or to come to the front.
+    fn window_opening(&mut self);
+    /// What fills it.
+    fn window(&mut self) -> &mut impl PanelApp;
+}
+
 /// What the engine wants from this process.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Wanted {
@@ -95,6 +103,8 @@ pub struct Signals {
     pub changed: Signal,
     /// The launcher has to open, or to close.
     pub launcher: Signal,
+    /// The window of the settings has to open.
+    pub settings: Signal,
 }
 
 /// Something that happened to a window.
@@ -117,6 +127,10 @@ pub(super) enum Notice {
     Activate(u32),
     /// Asked by a screen reader: the amount of a slider.
     Slide(u32, u8),
+    /// Where the contents of the window are now.
+    Moved(i32, i32),
+    /// Another scale, in dots per inch, and where Windows proposes to be.
+    Scale(u32, i32, i32),
     /// Another bar, such as the taskbar, has changed.
     Reposition,
     /// An application covers the monitor, or no longer does.
@@ -152,10 +166,11 @@ pub(super) fn push(window: isize, notice: Notice) {
 /// Shows a bar `height` units high on every monitor, with panels `panel_width`
 /// units wide, and the launcher when the engine says, until there is nothing more to do or the engine ends.
 pub fn run_ui(
-    app: &mut (impl StripApp + PaletteApp + PanelApp),
+    app: &mut (impl StripApp + PaletteApp + PanelApp + WindowApp),
     height: f32,
     panel_width: f32,
     shape: PaletteShape,
+    window: WindowShape,
     signals: &Signals,
     engine: &Process,
 ) -> io::Result<()> {
@@ -169,6 +184,7 @@ pub fn run_ui(
         strips: Vec::new(),
         palette: OpenPalette::new(shape)?,
         panel: OpenPanel::new()?,
+        window: OpenPanel::window(window)?,
     };
     let outcome = surfaces.attend(app, signals, engine);
     close_all(&mut surfaces.strips);
@@ -183,16 +199,18 @@ struct Surfaces {
     strips: Vec<OpenStrip>,
     palette: OpenPalette,
     panel: OpenPanel,
+    /// The one of the settings.
+    window: OpenPanel,
 }
 
 impl Surfaces {
     fn attend(
         &mut self,
-        app: &mut (impl StripApp + PaletteApp + PanelApp),
+        app: &mut (impl StripApp + PaletteApp + PanelApp + WindowApp),
         signals: &Signals,
         engine: &Process,
     ) -> io::Result<()> {
-        let (mut refresh, mut toggle) = (true, false);
+        let (mut refresh, mut toggle, mut settings) = (true, false, false);
         let mut bars = false;
         loop {
             let mut rebuild = false;
@@ -207,6 +225,9 @@ impl Surfaces {
                     }
                     _ if window == self.panel.window as isize => {
                         refresh |= self.panel.react(notice, app, &self.painter);
+                    }
+                    _ if window == self.window.window as isize => {
+                        refresh |= self.window.react(notice, app.window(), &self.painter);
                     }
                     _ => refresh |= self.attend_strip(window, notice, app),
                 }
@@ -230,6 +251,10 @@ impl Surfaces {
                     self.strips = open_all(places, app, &self.painter)?;
                 }
             }
+            if settings {
+                app.window_opening();
+                self.window.open_window(app.window(), &self.painter);
+            }
             if toggle {
                 self.palette.toggle(app, &self.painter);
             }
@@ -239,17 +264,19 @@ impl Surfaces {
                 }
                 self.palette.draw(app, &self.painter);
                 self.panel.draw(app, &self.painter);
+                self.window.draw(app.window(), &self.painter);
             }
-            (refresh, toggle) = match wait(signals, engine, !self.strips.is_empty())? {
+            (refresh, toggle, settings) = match wait(signals, engine, !self.strips.is_empty())? {
                 Woken::EngineEnded => return Ok(()),
                 Woken::Changed => {
                     thread::sleep(GATHER);
-                    (true, false)
+                    (true, false, false)
                 }
                 // It asks by itself for what it needs.
-                Woken::Launcher => (false, true),
-                Woken::Minute => (true, false),
-                Woken::Message => (false, false),
+                Woken::Launcher => (false, true, false),
+                Woken::Settings => (true, false, true),
+                Woken::Minute => (true, false, false),
+                Woken::Message => (false, false, false),
             };
             dispatch();
         }
@@ -321,6 +348,7 @@ enum Woken {
     EngineEnded,
     Changed,
     Launcher,
+    Settings,
     Minute,
     Message,
 }
@@ -330,11 +358,13 @@ fn wait(signals: &Signals, engine: &Process, clock: bool) -> io::Result<Woken> {
     const ENGINE: u32 = WAIT_OBJECT_0;
     const CHANGED: u32 = WAIT_OBJECT_0 + 1;
     const LAUNCHER: u32 = WAIT_OBJECT_0 + 2;
-    const MESSAGE: u32 = WAIT_OBJECT_0 + 3;
+    const SETTINGS: u32 = WAIT_OBJECT_0 + 3;
+    const MESSAGE: u32 = WAIT_OBJECT_0 + 4;
     let handles = [
         engine.handle(),
         signals.changed.handle(),
         signals.launcher.handle(),
+        signals.settings.handle(),
     ];
     // Every time zone in use differs from this clock in whole minutes.
     let now = SystemTime::now().duration_since(UNIX_EPOCH);
@@ -359,6 +389,7 @@ fn wait(signals: &Signals, engine: &Process, clock: bool) -> io::Result<Woken> {
         ENGINE => Ok(Woken::EngineEnded),
         CHANGED => Ok(Woken::Changed),
         LAUNCHER => Ok(Woken::Launcher),
+        SETTINGS => Ok(Woken::Settings),
         MESSAGE => Ok(Woken::Message),
         WAIT_FAILED => Err(io::Error::last_os_error()),
         _ => Ok(Woken::Minute),
@@ -591,8 +622,8 @@ impl OpenStrip {
             Notice::Reposition => self.reposition(),
             // These are for all the bars, and the loop deals with them.
             Notice::Refresh | Notice::Rebuild | Notice::Explorer | Notice::Close => {}
-            // Bars have no text field and no sliders.
-            Notice::Typed | Notice::Slide(..) => {}
+            // Bars have no text field and no sliders, and only Windows moves them.
+            Notice::Typed | Notice::Slide(..) | Notice::Moved(..) | Notice::Scale(..) => {}
         }
         if attention != self.attention {
             self.attention = attention;

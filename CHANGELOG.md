@@ -6,6 +6,10 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y [versio
 
 ### Añadido
 
+- **Ventana de ajustes**: `rheoctl settings`, el menú de la barra o «ajustes» en el lanzador. Cambia `config.toml` al momento y respeta los comentarios.
+- **Temas**: como Windows, oscuro, claro y negro puro, con color de énfasis a elegir (`[appearance]`).
+- `rheoctl config set <clave> <valor>` y `rheoctl config reset <clave>`.
+- La barra y `rheoctl status` avisan de las ventanas de administrador que Rheo no puede ordenar ni ocultar.
 - **Rheo Bar**, apagada de forma predeterminada: una barra en cada monitor con la aplicación en uso, los workspaces, botones de tiling, atajos y layout, batería, fecha y hora. Se usa con ratón, teclado o lector de pantalla.
 - La barra muestra también volumen, red, Bluetooth, lo que suena y, si se pide, el rendimiento. Cada uno abre un panel con sus opciones, y hay paneles para Rheo, la ventana en uso, los layouts y cada workspace. La fecha abre las notificaciones de Windows.
 - `[bar] modules` elige qué se ve y en qué orden, y cada workspace puede tener un símbolo (`icon`).
@@ -33,6 +37,8 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y [versio
 
 ### Corregido
 
+- Recargar la configuración tras cambiar, por ejemplo, la separación apagaba el tiling encendido a mano y olvidaba los layouts elegidos.
+- Rheo intentaba ocultar las ventanas de administrador en cada cambio de workspace, aunque Windows nunca lo permite.
 - En `master-stack` el lado izquierdo tenía siempre una sola ventana: ahora, al arrastrar o mover una al otro lado, se añade a él, y las demás se recolocan mientras la arrastras.
 - Las ventanas se tapaban entre sí cuando sus tamaños mínimos no cabían en una columna: ahora se reparten en varias o comparten un hueco.
 - Una ventana podía quedar con un tamaño equivocado si Rheo la medía mientras aún se movía.

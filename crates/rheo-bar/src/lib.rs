@@ -29,6 +29,7 @@ const PLAY: char = '\u{E768}';
 const LOGO: char = '\u{E700}';
 const MUSIC: char = '\u{E8D6}';
 const CHIP: char = '\u{E950}';
+const SHIELD: char = '\u{EA18}';
 
 // Workspaces use their own number as identifier.
 const APP: u32 = 100;
@@ -44,6 +45,7 @@ const PERFORMANCE: u32 = 109;
 const NETWORK: u32 = 110;
 const BLUETOOTH: u32 = 111;
 const VOLUME: u32 = 112;
+const OUT_OF_REACH: u32 = 113;
 
 /// The first to go when there is no room for everything. The volume, the clock
 /// and whatever is needed to resume are always there.
@@ -214,6 +216,16 @@ impl Content {
             element.name = name.into();
             elements.push(element);
         }
+        let count = self.status.out_of_reach.len();
+        if count > 0 {
+            let text = count.to_string();
+            let icon = Some(SHIELD);
+            let mut element = painter.element(OUT_OF_REACH, Role::Button, &text, icon, false);
+            let name = self.say("Out of the reach of Rheo", "Fuera del alcance de Rheo");
+            let apps = self.status.out_of_reach.join(", ");
+            element.name = format!("{name}: {apps}");
+            elements.push(element);
+        }
         let modules = self.status.bar_modules.iter();
         elements.extend(modules.filter_map(|module| self.module(*module, monitor, painter)));
         elements
@@ -352,6 +364,7 @@ impl Content {
             NETWORK => return Some(Action::Show(Panel::Network)),
             BLUETOOTH => return Some(Action::Show(Panel::Bluetooth)),
             MEDIA => return Some(Action::Show(Panel::Media)),
+            OUT_OF_REACH => return Some(Action::Show(Panel::OutOfReach)),
             // Only Windows can show its notifications.
             CLOCK => return Some(Action::Open("ms-actioncenter:")),
             RESUME => Request::Resume,
@@ -565,6 +578,7 @@ pub(crate) mod tests {
                 floating: 0,
                 ignored: 0,
                 monitors: 2,
+                out_of_reach: Vec::new(),
                 config_problem: None,
                 bar: true,
                 bar_modules: vec![
@@ -582,6 +596,9 @@ pub(crate) mod tests {
                 launcher: false,
                 launcher_history: false,
                 launcher_files: false,
+                theme: rheo_ipc::ThemeName::System,
+                accent: None,
+                config_revision: 0,
             },
             workspaces: (1..=9).map(workspace).collect(),
             app: "Microsoft Edge".into(),
@@ -724,6 +741,18 @@ pub(crate) mod tests {
         let ids: Vec<u32> = scene.elements.iter().map(|element| element.id).collect();
         // There is nothing to say about the network.
         assert_eq!(ids[ids.len() - 3..], [9, CLOCK, VOLUME]);
+    }
+
+    #[test]
+    fn windows_out_of_reach_are_announced_only_when_there_are() {
+        let mut content = content();
+        assert!(find(&scene(&content, MAIN, 1920.0), OUT_OF_REACH).is_none());
+        content.status.out_of_reach = vec!["Taskmgr.exe".into()];
+        let scene = scene(&content, MAIN, 1920.0);
+        let element = find(&scene, OUT_OF_REACH).unwrap();
+        assert_eq!(element.name, "Fuera del alcance de Rheo: Taskmgr.exe");
+        let panel = Action::Show(Panel::OutOfReach);
+        assert_eq!(content.action(MAIN, OUT_OF_REACH), Some(panel));
     }
 
     #[test]

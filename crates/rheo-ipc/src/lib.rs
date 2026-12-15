@@ -104,6 +104,15 @@ pub enum Request {
         /// What to do.
         request: Box<Request>,
     },
+    /// Open the window of the settings, or bring it to the front.
+    Settings,
+    /// Change the configuration file, and apply it.
+    Configure {
+        /// Dotted name of the setting, e.g. `tiling.gap`.
+        key: String,
+        /// As written in the file. Without it, the default returns.
+        value: Option<String>,
+    },
     /// Shut the engine down cleanly.
     Stop,
 }
@@ -140,6 +149,15 @@ impl Request {
                 enabled: switch(enabled)?,
             },
             ["launcher"] => Self::Launcher,
+            ["settings"] => Self::Settings,
+            ["config", "set", key, value] => Self::Configure {
+                key: key.into(),
+                value: Some(value.into()),
+            },
+            ["config", "reset", key] => Self::Configure {
+                key: key.into(),
+                value: None,
+            },
             ["keys"] => Self::Keys,
             ["keys", enabled] => Self::Keyboard {
                 enabled: switch(enabled)?,
@@ -199,6 +217,7 @@ impl Request {
                 | Self::MoveToWorkspace { .. }
                 | Self::FocusBar
                 | Self::Launcher
+                | Self::Settings
         )
     }
 
@@ -318,6 +337,10 @@ pub struct Status {
     pub ignored: usize,
     /// Connected monitors.
     pub monitors: usize,
+    /// Executables of the windows that Windows does not let Rheo touch, because
+    /// they run as administrator.
+    #[serde(default)]
+    pub out_of_reach: Vec<String>,
     /// Why the configuration file is not in use, if it is not.
     pub config_problem: Option<String>,
     /// The bar is in sight.
@@ -335,6 +358,45 @@ pub struct Status {
     /// The launcher looks for files.
     #[serde(default)]
     pub launcher_files: bool,
+    /// Colors of what Rheo draws.
+    #[serde(default)]
+    pub theme: ThemeName,
+    /// Color of what is active, as `0xRRGGBB`, instead of the one of the theme.
+    #[serde(default)]
+    pub accent: Option<u32>,
+    /// Grows every time the configuration is read again.
+    #[serde(default)]
+    pub config_revision: u64,
+}
+
+/// Colors of what Rheo draws.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ThemeName {
+    /// Dark or light, as Windows.
+    #[default]
+    System,
+    /// Light text on a dark surface.
+    Dark,
+    /// Dark text on a light surface.
+    Light,
+    /// Light text on pure black.
+    Amoled,
+}
+
+impl ThemeName {
+    /// Every theme.
+    pub const ALL: [Self; 4] = [Self::System, Self::Dark, Self::Light, Self::Amoled];
+
+    /// Name in the configuration file.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::System => "system",
+            Self::Dark => "dark",
+            Self::Light => "light",
+            Self::Amoled => "amoled",
+        }
+    }
 }
 
 /// A part of the right side of the bar.
@@ -352,6 +414,38 @@ pub enum BarModule {
     Volume,
     Battery,
     Clock,
+}
+
+impl BarModule {
+    /// Every module, in the usual order.
+    pub const ALL: [Self; 10] = [
+        Self::Media,
+        Self::Performance,
+        Self::Layout,
+        Self::Tiling,
+        Self::Shortcuts,
+        Self::Network,
+        Self::Bluetooth,
+        Self::Volume,
+        Self::Battery,
+        Self::Clock,
+    ];
+
+    /// Name in the configuration file.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Media => "media",
+            Self::Performance => "performance",
+            Self::Layout => "layout",
+            Self::Tiling => "tiling",
+            Self::Shortcuts => "shortcuts",
+            Self::Network => "network",
+            Self::Bluetooth => "bluetooth",
+            Self::Volume => "volume",
+            Self::Battery => "battery",
+            Self::Clock => "clock",
+        }
+    }
 }
 
 /// Rectangle in physical pixels.

@@ -3,6 +3,7 @@
 //! Only settings that already have an effect exist here; unknown keys are
 //! rejected so that a typo never fails silently.
 
+mod edit;
 mod keyboard;
 mod paths;
 mod workspaces;
@@ -10,13 +11,17 @@ mod workspaces;
 use std::collections::BTreeMap;
 use std::fmt;
 
-use rheo_ipc::BarModule;
+use rheo_ipc::{BarModule, ThemeName};
 use rheo_layout::Layout;
 use serde::Deserialize;
 
+pub use edit::edit;
 pub use keyboard::{Action, Binding, Keyboard};
 pub use paths::Paths;
 pub use workspaces::{Workspace, Workspaces};
+
+/// A file with every setting, its default and what it is for.
+pub const EXAMPLE: &str = include_str!("../../../configs/rheo.example.toml");
 
 /// Schema version understood by this build.
 pub const SCHEMA_VERSION: i64 = 1;
@@ -35,6 +40,8 @@ pub struct Config {
     pub tiling: Tiling,
     /// Shortcuts.
     pub keyboard: Keyboard,
+    /// Colors.
+    pub appearance: Appearance,
     /// The bar.
     pub bar: Bar,
     /// The launcher.
@@ -51,6 +58,7 @@ impl Default for Config {
             windows: Windows::default(),
             tiling: Tiling::default(),
             keyboard: Keyboard::default(),
+            appearance: Appearance::default(),
             bar: Bar::default(),
             launcher: Launcher::default(),
             workspaces: Workspaces::new(),
@@ -133,6 +141,25 @@ impl Tiling {
             Layout::from_name(layout).map(|layout| (name.clone(), layout))
         };
         self.monitors.iter().filter_map(known).collect()
+    }
+}
+
+/// `[appearance]` section.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Appearance {
+    /// Colors of what Rheo draws.
+    pub theme: ThemeName,
+    /// Color of what is active, as `#RRGGBB`; empty for the one of the theme.
+    pub accent: String,
+}
+
+impl Appearance {
+    /// The chosen color, as `0xRRGGBB`. Validation guarantees that it is one.
+    pub fn accent(&self) -> Option<u32> {
+        let digits = self.accent.strip_prefix('#')?;
+        let valid = digits.len() == 6 && digits.bytes().all(|b| b.is_ascii_hexdigit());
+        valid.then(|| u32::from_str_radix(digits, 16).ok())?
     }
 }
 
@@ -265,6 +292,12 @@ impl Config {
                 }
             }
         }
+        let Appearance { accent, .. } = &self.appearance;
+        if !accent.is_empty() && self.appearance.accent().is_none() {
+            return invalid(format!(
+                "appearance.accent must look like \"#5FB3A8\", not {accent:?}"
+            ));
+        }
         let modules = &self.bar.modules;
         for (index, module) in modules.iter().enumerate() {
             if modules[..index].contains(module) {
@@ -314,8 +347,7 @@ mod tests {
 
     #[test]
     fn shipped_example_is_valid_and_equals_the_defaults() {
-        let example = include_str!("../../../configs/rheo.example.toml");
-        assert_eq!(Config::parse(example).unwrap(), Config::default());
+        assert_eq!(Config::parse(EXAMPLE).unwrap(), Config::default());
     }
 
     #[test]
@@ -402,6 +434,33 @@ mod tests {
         assert!(modules(r#""weather""#).is_err());
         let twice = modules(r#""clock", "clock""#).unwrap_err();
         assert!(twice.to_string().contains("twice"), "{twice}");
+    }
+
+    #[test]
+    fn colors_are_checked() {
+        let parse = |line: &str| Config::parse(&format!("[appearance]\n{line}"));
+        let config = parse("accent = \"#1f7A70\"").unwrap();
+        assert_eq!(config.appearance.accent(), Some(0x1F7A70));
+        assert_eq!(config.appearance.theme, ThemeName::System);
+        for invalid in ["#12345", "#+12345", "red", "123456", "#é1234"] {
+            assert!(
+                parse(&format!("accent = \"{invalid}\"")).is_err(),
+                "{invalid}"
+            );
+        }
+        assert!(parse("theme = \"blue\"").is_err());
+    }
+
+    #[test]
+    fn names_are_those_of_the_file() {
+        for module in BarModule::ALL {
+            let text = format!("[bar]\nmodules = [\"{}\"]", module.name());
+            assert_eq!(Config::parse(&text).unwrap().bar.modules, [module]);
+        }
+        for theme in ThemeName::ALL {
+            let text = format!("[appearance]\ntheme = \"{}\"", theme.name());
+            assert_eq!(Config::parse(&text).unwrap().appearance.theme, theme);
+        }
     }
 
     #[test]

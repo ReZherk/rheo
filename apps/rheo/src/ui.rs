@@ -93,6 +93,25 @@ impl Ui {
         Ok(())
     }
 
+    /// Opens the window of the settings, or brings it to the front.
+    pub(crate) fn open_settings(&mut self) -> io::Result<()> {
+        self.run()?;
+        // What keeps the process alive, as with the launcher.
+        self.launcher = true;
+        allow_focus_change();
+        if let Some(signals) = &self.signals {
+            signals.settings.raise();
+        }
+        Ok(())
+    }
+
+    /// The configuration has changed, whoever is looking at it.
+    pub(crate) fn announce(&self) {
+        if let Some(signals) = &self.signals {
+            signals.changed.raise();
+        }
+    }
+
     /// Starts the process, unless it is already there.
     fn run(&mut self) -> io::Result<()> {
         if self.signals.is_none() {
@@ -100,6 +119,7 @@ impl Ui {
             self.signals = Some(Signals {
                 changed: Signal::create(&pipe, "changed")?,
                 launcher: Signal::create(&pipe, "launcher")?,
+                settings: Signal::create(&pipe, "settings")?,
             });
         }
         if !self.bar && !self.launcher {
