@@ -262,6 +262,8 @@ mod tests {
             | Request::Layouts
             | Request::Workspaces
             | Request::Keys
+            // Found from the launcher, it would only close it.
+            | Request::Launcher
             // Says where, not what.
             | Request::OnMonitor { .. } => 0,
             Request::Pause

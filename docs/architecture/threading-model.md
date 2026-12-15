@@ -22,9 +22,9 @@ Windows añade hilos propios (por ejemplo, el de Ctrl+C) y su grupo de hilos.
 
 `rheo-keyboard` no comparte bucle con `rheo-events` porque Windows elimina el hook si tarda ([ADR 0008](../adr/0008-motor-de-teclado.md)). El atajo de emergencia llega por `rheo-events`, que ordena soltar el teclado **antes** de avisar al hilo principal: funciona aunque este se haya bloqueado.
 
-## Barra
+## Interfaz
 
-`rheo-ui.exe` tiene un hilo propio que espera a la vez a sus ventanas, a la señal del motor y al fin del motor, y despierta una vez por minuto para el reloj. Windows añade hilos para dibujar y para la accesibilidad.
+`rheo-ui.exe` tiene un hilo propio que espera a la vez a sus ventanas, a las dos señales del motor y al fin del motor, y despierta una vez por minuto para el reloj solo si hay barra. Las aplicaciones instaladas se listan en otro hilo, que avisa al terminar. Windows añade hilos para dibujar y para la accesibilidad.
 
 ## Vigilante
 

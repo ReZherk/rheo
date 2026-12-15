@@ -9,6 +9,7 @@
 | Modo (`compatible`, `paused`) | Motor | Memoria; al arrancar es `compatible`, o `paused` en modo seguro |
 | Reglas | `config.toml` | Memoria, se renueva con `reload` |
 | Orden y flotantes | Motor | Memoria; se pierden al parar |
+| Uso de cada resultado del lanzador | `rheo-ui` | `launcher.toml`, desde la primera elección |
 | Workspace de cada ventana y de cada monitor | Motor | `workspaces.toml`, desde que se usa el primero |
 | Reparto del espacio elegido por el usuario | Motor, por ventana | Memoria; se pierde al cerrarla o parar |
 | Tiling activo y layout de cada workspace | `config.toml` al arrancar; después, la CLI | Memoria |

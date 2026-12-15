@@ -8,12 +8,13 @@ use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use rheo_core::{Monitor, Platform, Rect, WindowId};
-use rheo_render::{Attention, Element, Scene, Step};
+use rheo_render::{Attention, Scene, Step};
 use windows::Win32::Foundation as com;
-use windows::Win32::UI::Accessibility::UiaReturnRawElementProvider;
+use windows::Win32::UI::Accessibility::{UIA_ToolBarControlTypeId, UiaReturnRawElementProvider};
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WAIT_FAILED, WAIT_OBJECT_0, WPARAM};
 use windows_sys::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows_sys::Win32::System::Threading::INFINITE;
 use windows_sys::Win32::UI::Accessibility::UiaRootObjectId;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     GetKeyState, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent, VK_DOWN, VK_END, VK_ESCAPE, VK_HOME,
@@ -28,15 +29,16 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     IDC_ARROW, LoadCursorW, MA_NOACTIVATE, MSG, MWMO_INPUTAVAILABLE, MsgWaitForMultipleObjectsEx,
     PBT_APMPOWERSTATUSCHANGE, PM_REMOVE, PeekMessageW, PostMessageW, QS_ALLINPUT, RegisterClassExW,
     RegisterWindowMessageW, SW_HIDE, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE,
-    SWP_NOOWNERZORDER, SWP_NOSIZE, SetWindowPos, ShowWindow, WM_ACTIVATE, WM_APP, WM_CLOSE,
-    WM_DISPLAYCHANGE, WM_DPICHANGED, WM_GETOBJECT, WM_KEYDOWN, WM_KILLFOCUS, WM_LBUTTONDOWN,
-    WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_POWERBROADCAST, WM_SETFOCUS, WM_SETTINGCHANGE,
-    WM_SYSCOLORCHANGE, WM_TIMECHANGE, WM_WINDOWPOSCHANGED, WNDCLASSEXW, WS_EX_LAYERED,
-    WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+    SWP_NOOWNERZORDER, SWP_NOSIZE, SetWindowPos, ShowWindow, TranslateMessage, WM_ACTIVATE, WM_APP,
+    WM_CLOSE, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_GETOBJECT, WM_KEYDOWN, WM_KILLFOCUS,
+    WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_POWERBROADCAST, WM_SETFOCUS,
+    WM_SETTINGCHANGE, WM_SYSCOLORCHANGE, WM_TIMECHANGE, WM_WINDOWPOSCHANGED, WNDCLASSEXW,
+    WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
 };
 
 use super::automation::{self, Shared, View, look};
 use super::paint::{Canvas, Painter};
+use super::palette::{self, OpenPalette, PaletteApp, PaletteShape};
 use super::preferences::preferences;
 use crate::{Desktop, Process, Signal, focus, wide};
 
@@ -45,7 +47,7 @@ pub const STRIP_CLASS: &str = "RheoBar";
 
 const WM_APPBAR: u32 = WM_APP + 1;
 const WM_NOTICE: u32 = WM_APP + 2;
-const WM_MOUSELEAVE: u32 = 0x02A3;
+pub(super) const WM_MOUSELEAVE: u32 = 0x02A3;
 
 /// Changes come in groups; looking once at all of them is enough.
 const GATHER: Duration = Duration::from_millis(15);
@@ -61,13 +63,33 @@ pub struct Strip {
 
 /// Fills the bars and reacts to them.
 pub trait StripApp {
-    /// Looks again at everything that the bars show. Returns whether they have
-    /// to continue.
-    fn refresh(&mut self) -> bool;
+    /// Looks again at everything that the bars show. Returns what is wanted
+    /// from now on.
+    fn refresh(&mut self) -> Wanted;
     /// What to show on a bar. `measure` says how wide a text is.
     fn scene(&self, strip: &Strip, attention: Attention, measure: &dyn Fn(&str) -> f32) -> Scene;
     /// The user activated a button.
     fn activate(&mut self, strip: &Strip, id: u32);
+}
+
+/// What the engine wants from this process.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Wanted {
+    /// The bars, with the launcher in reserve.
+    Bars,
+    /// Only the launcher, in reserve.
+    Launcher,
+    /// Nothing more: it has to end.
+    Nothing,
+}
+
+/// How the engine wakes this process.
+#[derive(Debug)]
+pub struct Signals {
+    /// There is something new to show.
+    pub changed: Signal,
+    /// The launcher has to open, or to close.
+    pub launcher: Signal,
 }
 
 /// Something that happened to a window.
@@ -78,6 +100,8 @@ pub(super) enum Notice {
     Pressed(i32, i32),
     Released(i32, i32),
     Key(u16),
+    /// The text field has another text.
+    Typed,
     Focused(bool),
     /// Asked by a screen reader, as is the next one.
     FocusOn(u32),
@@ -99,7 +123,7 @@ thread_local! {
     // Windows calls the window procedure also in the middle of other calls.
     // It only writes down what happened, and the loop deals with it later.
     static NOTICES: RefCell<VecDeque<(isize, Notice)>> = const { RefCell::new(VecDeque::new()) };
-    static VIEWS: RefCell<BTreeMap<isize, Shared>> = const { RefCell::new(BTreeMap::new()) };
+    pub(super) static VIEWS: RefCell<BTreeMap<isize, Shared>> = const { RefCell::new(BTreeMap::new()) };
     static EXPLORER_STARTED: u32 = {
         let name = wide("TaskbarCreated");
         // SAFETY: the string ends in null.
@@ -114,77 +138,106 @@ pub(super) fn push(window: isize, notice: Notice) {
     unsafe { PostMessageW(window as HWND, WM_NOTICE, 0, 0) };
 }
 
-/// Shows a bar `height` units high on every monitor, until `app` or the engine
-/// end. `changed` says that there is something new to show.
-pub fn run_strips(
-    app: &mut impl StripApp,
+/// Shows a bar `height` units high on every monitor, and the launcher when
+/// the engine says, until there is nothing more to do or the engine ends.
+pub fn run_ui(
+    app: &mut (impl StripApp + PaletteApp),
     height: f32,
-    changed: &Signal,
+    shape: PaletteShape,
+    signals: &Signals,
     engine: &Process,
 ) -> io::Result<()> {
     let _com = Com::start();
     let painter = Painter::new().map_err(io::Error::other)?;
-    register_class()?;
-    if !app.refresh() {
-        return Ok(());
-    }
-    let mut strips = open_all(height, app, &painter)?;
-    let outcome = attend(app, height, changed, engine, &painter, &mut strips);
-    close_all(&mut strips);
+    register_class(STRIP_CLASS, window_proc)?;
+    let mut surfaces = Surfaces {
+        height,
+        painter,
+        strips: Vec::new(),
+        palette: OpenPalette::new(shape)?,
+    };
+    let outcome = surfaces.attend(app, signals, engine);
+    close_all(&mut surfaces.strips);
     outcome
 }
 
-fn attend(
-    app: &mut impl StripApp,
+struct Surfaces {
+    /// Of the bars.
     height: f32,
-    changed: &Signal,
-    engine: &Process,
-    painter: &Painter,
-    strips: &mut Vec<OpenStrip>,
-) -> io::Result<()> {
-    loop {
-        let mut refresh = match wait(changed, engine)? {
-            Woken::EngineEnded => return Ok(()),
-            Woken::Changed => {
-                thread::sleep(GATHER);
-                true
-            }
-            Woken::Minute => true,
-            Woken::Message => false,
-        };
-        dispatch();
-        let (mut rebuild, mut explorer) = (false, false);
-        while let Some((window, notice)) = NOTICES.with_borrow_mut(VecDeque::pop_front) {
-            match notice {
-                Notice::Refresh => refresh = true,
-                Notice::Rebuild => rebuild = true,
-                Notice::Explorer => explorer = true,
-                Notice::Close => return Ok(()),
-                _ => {
-                    let mut all = strips.iter_mut();
-                    if let Some(strip) = all.find(|strip| strip.window as isize == window)
-                        && let Some(id) = strip.react(notice)
-                    {
-                        app.activate(&strip.what, id);
-                        refresh = true;
+    painter: Painter,
+    strips: Vec<OpenStrip>,
+    palette: OpenPalette,
+}
+
+impl Surfaces {
+    fn attend(
+        &mut self,
+        app: &mut (impl StripApp + PaletteApp),
+        signals: &Signals,
+        engine: &Process,
+    ) -> io::Result<()> {
+        let (mut refresh, mut toggle) = (true, false);
+        let mut bars = false;
+        loop {
+            let mut rebuild = false;
+            while let Some((window, notice)) = NOTICES.with_borrow_mut(VecDeque::pop_front) {
+                match notice {
+                    Notice::Refresh => refresh = true,
+                    Notice::Rebuild => rebuild = true,
+                    Notice::Explorer => self.strips.iter().for_each(OpenStrip::reserve),
+                    Notice::Close => return Ok(()),
+                    _ if window == self.palette.window as isize => {
+                        self.palette.react(notice, app, &self.painter);
+                    }
+                    _ => {
+                        let mut all = self.strips.iter_mut();
+                        if let Some(strip) = all.find(|strip| strip.window as isize == window)
+                            && let Some(id) = strip.react(notice)
+                        {
+                            app.activate(&strip.what, id);
+                            refresh = true;
+                        }
                     }
                 }
             }
-        }
-        if refresh && !app.refresh() {
-            return Ok(());
-        }
-        if explorer {
-            strips.iter().for_each(OpenStrip::reserve);
-        }
-        if rebuild && !strips.iter().map(|s| &s.place).eq(&wanted(height)) {
-            close_all(strips);
-            *strips = open_all(height, app, painter)?;
-        }
-        if refresh || strips.iter().any(|strip| strip.stale) {
-            for strip in strips.iter_mut() {
-                strip.draw(app, painter);
+            if refresh {
+                bars = match app.refresh() {
+                    Wanted::Nothing => return Ok(()),
+                    Wanted::Launcher => false,
+                    Wanted::Bars => true,
+                };
+                if !bars {
+                    close_all(&mut self.strips);
+                }
             }
+            if bars && (rebuild || self.strips.is_empty()) {
+                let places = wanted(self.height);
+                if !self.strips.iter().map(|strip| &strip.place).eq(&places) {
+                    close_all(&mut self.strips);
+                    self.strips = open_all(places, app, &self.painter)?;
+                }
+            }
+            if toggle {
+                self.palette.toggle(app, &self.painter);
+            }
+            if refresh || self.strips.iter().any(|strip| strip.stale) {
+                for strip in &mut self.strips {
+                    strip.draw(app, &self.painter);
+                }
+                self.palette.draw(app, &self.painter);
+            }
+            (refresh, toggle) = match wait(signals, engine, !self.strips.is_empty())? {
+                Woken::EngineEnded => return Ok(()),
+                Woken::Changed => {
+                    thread::sleep(GATHER);
+                    (true, false)
+                }
+                // It asks by itself for what it needs.
+                Woken::Launcher => (false, true),
+                Woken::Minute => (true, false),
+                Woken::Message => (false, false),
+            };
+            dispatch();
         }
     }
 }
@@ -192,21 +245,31 @@ fn attend(
 enum Woken {
     EngineEnded,
     Changed,
+    Launcher,
     Minute,
     Message,
 }
 
-/// Sleeps until there is something to do.
-fn wait(changed: &Signal, engine: &Process) -> io::Result<Woken> {
+/// Sleeps until there is something to do. Only the bars have a clock.
+fn wait(signals: &Signals, engine: &Process, clock: bool) -> io::Result<Woken> {
     const ENGINE: u32 = WAIT_OBJECT_0;
     const CHANGED: u32 = WAIT_OBJECT_0 + 1;
-    const MESSAGE: u32 = WAIT_OBJECT_0 + 2;
-    let handles = [engine.handle(), changed.handle()];
+    const LAUNCHER: u32 = WAIT_OBJECT_0 + 2;
+    const MESSAGE: u32 = WAIT_OBJECT_0 + 3;
+    let handles = [
+        engine.handle(),
+        signals.changed.handle(),
+        signals.launcher.handle(),
+    ];
     // Every time zone in use differs from this clock in whole minutes.
     let now = SystemTime::now().duration_since(UNIX_EPOCH);
     let elapsed = now.unwrap_or_default().as_millis() % 60_000;
     // A bit later, so as not to wake just before the minute changes.
-    let rest = 60_000 - elapsed as u32 + 20;
+    let rest = if clock {
+        60_000 - elapsed as u32 + 20
+    } else {
+        INFINITE
+    };
     // SAFETY: the handles are open while their owners live.
     let woken = unsafe {
         MsgWaitForMultipleObjectsEx(
@@ -220,6 +283,7 @@ fn wait(changed: &Signal, engine: &Process) -> io::Result<Woken> {
     match woken {
         ENGINE => Ok(Woken::EngineEnded),
         CHANGED => Ok(Woken::Changed),
+        LAUNCHER => Ok(Woken::Launcher),
         MESSAGE => Ok(Woken::Message),
         WAIT_FAILED => Err(io::Error::last_os_error()),
         _ => Ok(Woken::Minute),
@@ -230,8 +294,14 @@ fn dispatch() {
     let mut message = MSG::default();
     // SAFETY: `message` is a live local.
     while unsafe { PeekMessageW(&mut message, null_mut(), 0, 0, PM_REMOVE) } != 0 {
+        if palette::intercept(&message) {
+            continue;
+        }
         // SAFETY: filled in by PeekMessageW.
-        unsafe { DispatchMessageW(&message) };
+        unsafe {
+            TranslateMessage(&message);
+            DispatchMessageW(&message);
+        }
     }
 }
 
@@ -262,8 +332,12 @@ fn wanted(height: f32) -> Vec<Place> {
     places
 }
 
-fn open_all(height: f32, app: &impl StripApp, painter: &Painter) -> io::Result<Vec<OpenStrip>> {
-    let strips: io::Result<Vec<_>> = wanted(height).into_iter().map(OpenStrip::open).collect();
+fn open_all(
+    places: Vec<Place>,
+    app: &impl StripApp,
+    painter: &Painter,
+) -> io::Result<Vec<OpenStrip>> {
+    let strips: io::Result<Vec<_>> = places.into_iter().map(OpenStrip::open).collect();
     let mut strips = strips?;
     for strip in &mut strips {
         strip.draw(app, painter);
@@ -329,6 +403,7 @@ impl OpenStrip {
             size: (width, place.height),
             scale: place.scale,
             name: "Rheo",
+            kind: UIA_ToolBarControlTypeId,
             elements: Vec::new(),
             focused: None,
         }));
@@ -401,7 +476,7 @@ impl OpenStrip {
         match notice {
             Notice::Pointer(x, y) => {
                 attention.hovered = at(x, y);
-                self.notice_exit();
+                notice_exit(self.window);
             }
             Notice::PointerLeft => attention.hovered = None,
             Notice::Pressed(x, y) => self.pressed = at(x, y),
@@ -432,6 +507,8 @@ impl OpenStrip {
             Notice::Reposition => self.reposition(),
             // These are for all the bars, and the loop deals with them.
             Notice::Refresh | Notice::Rebuild | Notice::Explorer | Notice::Close => {}
+            // Bars have no text field.
+            Notice::Typed => {}
         }
         if attention != self.attention {
             self.attention = attention;
@@ -474,18 +551,6 @@ impl OpenStrip {
         }
     }
 
-    /// Asks Windows to say when the mouse leaves.
-    fn notice_exit(&self) {
-        let mut request = TRACKMOUSEEVENT {
-            cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
-            dwFlags: TME_LEAVE,
-            hwndTrack: self.window,
-            dwHoverTime: 0,
-        };
-        // SAFETY: `request` is live and announces its own size.
-        unsafe { TrackMouseEvent(&mut request) };
-    }
-
     fn draw(&mut self, app: &impl StripApp, painter: &Painter) {
         self.remember_focus();
         self.stale = false;
@@ -511,23 +576,8 @@ impl OpenStrip {
             // SAFETY: the window belongs to this thread.
             unsafe { ShowWindow(self.window, SW_SHOWNOACTIVATE) };
         }
-        let (renamed, refocused) = {
-            let mut view = look(&self.view);
-            let same = |a: &Element, b: &Element| a.id == b.id && a.name == b.name;
-            let renamed = view.elements.len() != scene.elements.len()
-                || !(view.elements.iter().zip(&scene.elements)).all(|(a, b)| same(a, b));
-            let refocused = view.focused != self.attention.focused;
-            view.elements.clone_from(&scene.elements);
-            view.focused = self.attention.focused;
-            (renamed, refocused)
-        };
+        automation::publish(&self.view, &scene.elements, self.attention.focused);
         self.scene = Some(scene);
-        if renamed {
-            automation::contents_changed(&self.view);
-        }
-        if refocused {
-            automation::focus_changed(&self.view);
-        }
     }
 }
 
@@ -559,14 +609,29 @@ impl Drop for Com {
     }
 }
 
-fn register_class() -> io::Result<()> {
-    let class = wide(STRIP_CLASS);
+/// Asks Windows to say when the mouse leaves a window.
+pub(super) fn notice_exit(window: HWND) {
+    let mut request = TRACKMOUSEEVENT {
+        cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
+        dwFlags: TME_LEAVE,
+        hwndTrack: window,
+        dwHoverTime: 0,
+    };
+    // SAFETY: `request` is live and announces its own size.
+    unsafe { TrackMouseEvent(&mut request) };
+}
+
+/// Function that receives the messages of a window.
+type Procedure = unsafe extern "system" fn(HWND, u32, WPARAM, LPARAM) -> LRESULT;
+
+pub(super) fn register_class(name: &str, procedure: Procedure) -> io::Result<()> {
+    let class = wide(name);
     // SAFETY: null asks for this executable and for the cursors of Windows.
     let (instance, cursor) =
         unsafe { (GetModuleHandleW(null()), LoadCursorW(null_mut(), IDC_ARROW)) };
     let description = WNDCLASSEXW {
         cbSize: size_of::<WNDCLASSEXW>() as u32,
-        lpfnWndProc: Some(window_proc),
+        lpfnWndProc: Some(procedure),
         hInstance: instance,
         hCursor: cursor,
         lpszClassName: class.as_ptr(),
@@ -580,9 +645,33 @@ fn register_class() -> io::Result<()> {
 }
 
 /// Signed halves of a message parameter.
-fn halves(parameter: LPARAM) -> (i32, i32) {
+pub(super) fn halves(parameter: LPARAM) -> (i32, i32) {
     let half = |shift: u32| i32::from((parameter >> shift) as u16 as i16);
     (half(0), half(16))
+}
+
+/// Writes down a notice from inside of a window procedure.
+pub(super) fn note(window: HWND, notice: Notice) -> LRESULT {
+    NOTICES.with_borrow_mut(|notices| notices.push_back((window as isize, notice)));
+    0
+}
+
+/// Answers a screen reader that asks what is in a window.
+pub(super) fn describe(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> Option<LRESULT> {
+    if message != WM_GETOBJECT || lparam as i32 != UiaRootObjectId {
+        return None;
+    }
+    let view = VIEWS.with_borrow(|views| views.get(&(hwnd as isize)).cloned())?;
+    let root = automation::root(&view);
+    let window = com::HWND(hwnd);
+    let (wparam, lparam) = (com::WPARAM(wparam), com::LPARAM(lparam));
+    // SAFETY: forwards what Windows sent, with a live provider.
+    Some(unsafe { UiaReturnRawElementProvider(window, wparam, lparam, &root) }.0)
 }
 
 unsafe extern "system" fn window_proc(
@@ -591,10 +680,7 @@ unsafe extern "system" fn window_proc(
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> LRESULT {
-    let note = |notice| -> LRESULT {
-        NOTICES.with_borrow_mut(|notices| notices.push_back((hwnd as isize, notice)));
-        0
-    };
+    let note = |notice| note(hwnd, notice);
     let tell_shell = |message| {
         let mut data = APPBARDATA {
             cbSize: size_of::<APPBARDATA>() as u32,
@@ -639,18 +725,11 @@ unsafe extern "system" fn window_proc(
         WM_POWERBROADCAST if wparam as u32 == PBT_APMPOWERSTATUSCHANGE => {
             note(Notice::Refresh);
         }
-        WM_GETOBJECT if lparam as i32 == UiaRootObjectId => {
-            let view = VIEWS.with_borrow(|views| views.get(&(hwnd as isize)).cloned());
-            if let Some(view) = view {
-                let root = automation::root(&view);
-                let window = com::HWND(hwnd);
-                let (wparam, lparam) = (com::WPARAM(wparam), com::LPARAM(lparam));
-                // SAFETY: forwards what Windows sent, with a live provider.
-                return unsafe { UiaReturnRawElementProvider(window, wparam, lparam, &root) }.0;
-            }
-        }
         _ if message == EXPLORER_STARTED.with(|id| *id) => return note(Notice::Explorer),
         _ => {}
+    }
+    if let Some(answer) = describe(hwnd, message, wparam, lparam) {
+        return answer;
     }
     // SAFETY: forwards the arguments received from Windows unchanged.
     unsafe { DefWindowProcW(hwnd, message, wparam, lparam) }

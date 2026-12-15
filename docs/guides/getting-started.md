@@ -99,6 +99,22 @@ enabled = true
 
 Las ventanas se apartan mientras está a la vista y recuperan su espacio al quitarla. Cede ante las aplicaciones a pantalla completa.
 
+## Lanzador
+
+Con los atajos encendidos, **SUPER+Espacio** abre un buscador. Escribe parte del nombre, aunque sea con erratas («exel»), y pulsa Enter. También encuentra acciones de Rheo: «pausar», «columnas», «workspace 3».
+
+Flechas o Tab para elegir otro resultado; Escape, el mismo atajo o un clic fuera para cerrarlo. Sin atajos, se abre con `rheoctl launcher`.
+
+Lo que más eliges sale primero. Ese recuento se guarda solo en tu equipo, en `%LOCALAPPDATA%\Rheo\launcher.toml`, sin lo que escribes; con Rheo parado, borra el archivo para empezar de cero.
+
+SUPER+Espacio cambia el idioma del teclado en Windows. Si lo usas, dale otro atajo al lanzador en `config.toml`:
+
+```toml
+[keyboard.bindings]
+"super+space" = ""
+"super+s" = "launcher"
+```
+
 ## Atajos de teclado
 
 También vienen apagados. SUPER es la tecla Windows:
@@ -116,6 +132,7 @@ rheoctl keys         # lista completa
 | SUPER+Q | Cerrar ventana | SUPER+B | Navegador |
 | SUPER+F | Maximizar, o volver | SUPER+Shift+R | Recargar configuración |
 | SUPER+V | Sacar del mosaico, o volver | SUPER+Shift+P | Pausar Rheo |
+| SUPER+Espacio | Lanzador | | |
 | SUPER+T | Siguiente layout | SUPER+Shift+B | Usar la barra con el teclado |
 | | | **Ctrl+Alt+Win+P** | **Pausar o reanudar, siempre** |
 

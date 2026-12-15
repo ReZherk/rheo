@@ -18,7 +18,8 @@ Aspiraciones, no garantías.
 | Recuperar ventanas tras matar el motor | Sin objetivo | 36 ms hasta ver las 10 (una medida) |
 | Decidir sobre un atajo | < 1 s, límite de Windows | 0,9 ms la más lenta observada, en compilación de desarrollo |
 | Animaciones propias | 60–144 FPS | Sin implementar |
-| Paleta de comandos visible | < 100 ms | Sin implementar |
+| Paleta de comandos visible | < 100 ms | **Sin medir** en *release* |
+| Lanzador en reserva, sin barra | Dentro de los 80 MB | 5,5 MB privada · 0 ms de CPU en 60 s. Arrancar y listar las aplicaciones, 330 ms de CPU una vez |
 
 **Lectura honesta:** memoria, CPU e inicio del motor, medidos con el tiling y los atajos apagados. Los cambios de workspace, con ventanas de prueba sencillas: una aplicación pesada puede tardar más en repintarse. Estas cifras son la base para detectar regresiones, no una comparación con otros productos.
 

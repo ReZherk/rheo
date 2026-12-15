@@ -16,7 +16,7 @@ No toma decisiones ni conoce la configuración. Mueve lo que se le pide; anotar 
 
 ## Arquitectura interna
 
-`apps` (aplicaciones instaladas), `desktop` (implementa `Platform`), `placement` (capturar, colocar, ocultar, mostrar, restaurar, enfocar), `process` (observar otro proceso), `events` (hilo con bucle de mensajes), `keyboard` (hook y tecla neutra), `launch` (abrir programas), `pipe` (E/S solapada con plazos), `signal` (avisar a otro proceso), `ui` (ventana de la barra, dibujo, accesibilidad y preferencias del usuario), `system` (DPI, versión, procesos, privilegios, consola).
+`apps` (aplicaciones instaladas), `desktop` (implementa `Platform`), `placement` (capturar, colocar, ocultar, mostrar, restaurar, enfocar), `process` (observar otro proceso), `events` (hilo con bucle de mensajes), `keyboard` (hook y tecla neutra), `launch` (abrir programas), `pipe` (E/S solapada con plazos), `signal` (avisar a otro proceso), `ui` (ventanas de la barra y del lanzador, dibujo, accesibilidad y preferencias del usuario), `system` (DPI, versión, procesos, privilegios, consola).
 
 ## Dependencias
 
@@ -24,7 +24,7 @@ No toma decisiones ni conoce la configuración. Mueve lo que se le pide; anotar 
 
 ## Interfaz pública
 
-`Desktop`, `capture`, `place`, `restore`, `relocate`, `hide`, `show`, `identify`, `still_exists`, `focus`, `focus_desktop`, `Process`, `close`, `toggle_maximized`, `Keyboard`, `KeyboardRelease`, `launch`, `default_browser`, `installed_apps`, `App`, `EventSource`, `SourceEvent`, `Signal`, `run_strips`, `StripApp`, `Strip`, `preferences`, `language`, `clock`, `power`, `app_name`, `PipeServer`, `Stopper`, `call`, `pipe_name` y funciones de sistema.
+`Desktop`, `capture`, `place`, `restore`, `relocate`, `hide`, `show`, `identify`, `still_exists`, `focus`, `focus_desktop`, `Process`, `close`, `toggle_maximized`, `Keyboard`, `KeyboardRelease`, `launch`, `default_browser`, `installed_apps`, `App`, `EventSource`, `SourceEvent`, `Signal`, `Signals`, `run_ui`, `Wanted`, `StripApp`, `Strip`, `PaletteApp`, `PaletteShape`, `FieldColors`, `preferences`, `language`, `clock`, `power`, `app_name`, `PipeServer`, `Stopper`, `call`, `pipe_name` y funciones de sistema.
 
 ## Eventos
 
@@ -36,7 +36,7 @@ Emite `SourceEvent`. Catálogo en [event-system.md](../architecture/event-system
 
 ## Concurrencia
 
-`EventSource` y `Keyboard` crean su hilo; `KeyboardRelease` se usa desde cualquiera; `serve` ocupa el de quien lo llama; `Stopper` se usa desde cualquiera. `Desktop` se puede usar en cualquier hilo. `run_strips` ocupa el hilo que lo llama: su procedimiento de ventana solo anota avisos, y un bucle los atiende. `installed_apps` bloquea el de quien lo llama: no debe ser uno con ventanas.
+`EventSource` y `Keyboard` crean su hilo; `KeyboardRelease` se usa desde cualquiera; `serve` ocupa el de quien lo llama; `Stopper` se usa desde cualquiera. `Desktop` se puede usar en cualquier hilo. `run_ui` ocupa el hilo que lo llama: su procedimiento de ventana solo anota avisos, y un bucle los atiende. `installed_apps` bloquea el de quien lo llama: no debe ser uno con ventanas.
 
 ## Errores
 

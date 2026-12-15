@@ -25,6 +25,8 @@ Elegir cómo dibujar las superficies propias sin superar 80 MB en todo el entorn
 2. La interfaz vive en un proceso propio, `rheo-ui.exe`, que compartirán la barra, el lanzador y los paneles.
 3. Cada superficie es una `Scene` de `rheo-render`, de la que salen el dibujo, el ratón, el teclado y el árbol de UI Automation.
 
+4. El texto del usuario se escribe en un control `EDIT` de Windows, dentro de una ventana opaca. Así funcionan tildes, métodos de entrada, portapapeles y lectores de pantalla sin reescribirlos. Los resultados siguen el punto 3.
+
 ## Justificación
 
 Prototipo con una barra de 1920×30 y el mismo contenido, en *release* (2026-12-15, equipo de [PERFORMANCE.md](../PERFORMANCE.md)):
@@ -40,7 +42,7 @@ La tarjeta gráfica habría gastado sola casi todo el presupuesto de 80 MB sin u
 
 ## Consecuencias
 
-`rheo-windows` depende de `windows` para COM. Las animaciones de superficies grandes costarán procesador.
+`rheo-windows` depende de `windows` para COM. Las animaciones de superficies grandes costarán procesador. El lanzador no es translúcido: un control de Windows no se puede mezclar con una ventana con capas.
 
 ## Riesgos
 

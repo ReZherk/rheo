@@ -4,7 +4,7 @@
 //! [`Scene`], and the buttons of that scene into requests.
 
 use rheo_ipc::{Request, Status, Workspace};
-use rheo_render::{Area, Attention, Color, Element, Role, Scene, Theme};
+use rheo_render::{Area, Attention, Color, Element, Language, Role, Scene, Theme};
 
 /// Height of the bar, in logical units.
 pub const HEIGHT: f32 = 30.0;
@@ -29,14 +29,6 @@ const TILING: u32 = 103;
 const KEYS: u32 = 104;
 const BATTERY: u32 = 105;
 const CLOCK: u32 = 106;
-
-/// Language of the texts.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[allow(missing_docs)]
-pub enum Language {
-    English,
-    Spanish,
-}
 
 /// Charge of the battery.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -374,6 +366,7 @@ mod tests {
                 monitors: 2,
                 config_problem: None,
                 bar: true,
+                launcher: false,
             },
             workspaces: (1..=9).map(workspace).collect(),
             app: "Microsoft Edge".into(),

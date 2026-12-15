@@ -14,6 +14,8 @@ pub struct Paths {
     pub windows: PathBuf,
     /// Workspace of each window and monitor, for the next run.
     pub workspaces: PathBuf,
+    /// What was chosen in the launcher, to offer it first.
+    pub launcher: PathBuf,
     /// Engine log.
     pub log: PathBuf,
     /// Set when `RHEO_HOME` isolates this instance from the user's real one.
@@ -51,6 +53,7 @@ impl Paths {
             journal: state_dir.join("journal.toml"),
             windows: state_dir.join("windows.toml"),
             workspaces: state_dir.join("workspaces.toml"),
+            launcher: state_dir.join("launcher.toml"),
             log: state_dir.join("logs").join("rheo.log"),
             isolated_home,
         }

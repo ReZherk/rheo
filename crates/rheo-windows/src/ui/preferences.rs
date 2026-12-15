@@ -2,7 +2,7 @@ use std::mem::size_of;
 use std::ptr::{null, null_mut};
 
 use rheo_core::WindowId;
-use rheo_render::{Color, SystemColors};
+use rheo_render::{Color, Language, SystemColors};
 use windows_sys::Win32::Foundation::HWND;
 use windows_sys::Win32::Globalization::{
     GetDateFormatEx, GetTimeFormatEx, GetUserDefaultUILanguage, TIME_NOSECONDS,
@@ -96,14 +96,6 @@ fn high_contrast() -> Option<SystemColors> {
         highlight: color(COLOR_HIGHLIGHT),
         highlight_text: color(COLOR_HIGHLIGHTTEXT),
     })
-}
-
-/// Language of Windows, among those that Rheo speaks.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[allow(missing_docs)]
-pub enum Language {
-    English,
-    Spanish,
 }
 
 /// Language that the user chose for Windows.

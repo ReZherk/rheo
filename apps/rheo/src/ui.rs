@@ -7,54 +7,102 @@ use std::time::{Duration, Instant};
 
 use rheo_core::{MonitorId, Platform, WindowId};
 use rheo_ipc::{Status, Workspace};
-use rheo_windows::{Desktop, STRIP_CLASS, Signal, pipe_name};
+use rheo_windows::{Desktop, STRIP_CLASS, Signal, Signals, allow_focus_change, pipe_name};
 use tracing::{error, info, warn};
 
 /// Do not open a console window.
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
-/// A bar that fails twice within this time is left closed.
+/// A process that fails twice within this time is left closed.
 const PATIENCE: Duration = Duration::from_secs(60);
 
-/// How long to wait for a bar that is closing before opening another one.
+/// How long to wait for a process that is closing before opening another one.
 const CLOSE_WAIT: Duration = Duration::from_millis(300);
 
 /// What the bar shows, as far as the engine knows.
 type Shown = (Status, Vec<Workspace>, Option<WindowId>);
 
-/// The process that draws the bar. It asks the engine what to show when the
-/// signal tells it to, and ends by itself when the bar is off or the engine is
-/// gone.
-pub(crate) struct Bar {
+/// The process that draws the bar and the launcher. It asks the engine what to
+/// show when a signal tells it to, and ends by itself when neither is wanted or
+/// the engine is gone.
+pub(crate) struct Ui {
     /// Isolated home of this instance, if any.
     home: Option<PathBuf>,
-    wanted: bool,
-    changed: Option<Signal>,
+    bar: bool,
+    /// The launcher waits out of sight, to open at once.
+    launcher: bool,
+    signals: Option<Signals>,
     process: Option<(Child, Instant)>,
-    /// What it was last told about.
+    /// What the bar was last told about.
     shown: Option<Shown>,
 }
 
-impl Bar {
+impl Ui {
     pub(crate) fn new(home: Option<PathBuf>) -> Self {
         Self {
             home,
-            wanted: false,
-            changed: None,
+            bar: false,
+            launcher: false,
+            signals: None,
             process: None,
             shown: None,
         }
     }
 
-    pub(crate) fn is_wanted(&self) -> bool {
-        self.wanted
+    pub(crate) fn has_bar(&self) -> bool {
+        self.bar
     }
 
-    pub(crate) fn show(&mut self) -> io::Result<()> {
-        if self.changed.is_none() {
-            self.changed = Some(Signal::create(&pipe_name(self.home.as_deref()))?);
+    pub(crate) fn has_launcher(&self) -> bool {
+        self.launcher
+    }
+
+    pub(crate) fn show_bar(&mut self) -> io::Result<()> {
+        self.run()?;
+        self.bar = true;
+        Ok(())
+    }
+
+    pub(crate) fn hide_bar(&mut self) {
+        self.bar = false;
+        self.shown = None;
+        // It finds out what is still wanted when it asks.
+        if let Some(signals) = &self.signals {
+            signals.changed.raise();
         }
-        if !self.wanted {
+    }
+
+    /// Keeps the launcher ready from now on.
+    pub(crate) fn prepare_launcher(&mut self) -> io::Result<()> {
+        if !self.launcher {
+            self.run()?;
+            self.launcher = true;
+        }
+        Ok(())
+    }
+
+    /// Opens the launcher, or closes it if it is open.
+    pub(crate) fn toggle_launcher(&mut self) -> io::Result<()> {
+        // It may have failed while nobody was looking.
+        self.run()?;
+        self.launcher = true;
+        allow_focus_change();
+        if let Some(signals) = &self.signals {
+            signals.launcher.raise();
+        }
+        Ok(())
+    }
+
+    /// Starts the process, unless it is already there.
+    fn run(&mut self) -> io::Result<()> {
+        if self.signals.is_none() {
+            let pipe = pipe_name(self.home.as_deref());
+            self.signals = Some(Signals {
+                changed: Signal::create(&pipe, "changed")?,
+                launcher: Signal::create(&pipe, "launcher")?,
+            });
+        }
+        if !self.bar && !self.launcher {
             let deadline = Instant::now() + CLOSE_WAIT;
             while self.is_running() && Instant::now() < deadline {
                 thread::sleep(Duration::from_millis(5));
@@ -63,17 +111,7 @@ impl Bar {
         if !self.is_running() {
             self.start()?;
         }
-        self.wanted = true;
         Ok(())
-    }
-
-    pub(crate) fn hide(&mut self) {
-        self.wanted = false;
-        self.shown = None;
-        // It finds out that it is no longer wanted when it asks.
-        if let Some(changed) = &self.changed {
-            changed.raise();
-        }
     }
 
     /// Tells the bar if any of this is new. Opens it again if it failed.
@@ -82,27 +120,27 @@ impl Bar {
             let recent = |since: &Instant| since.elapsed() < PATIENCE;
             if self.process.as_ref().is_some_and(|(_, at)| recent(at)) {
                 error!("the bar ended soon after starting; it stays closed until `rheoctl bar on`");
-                self.wanted = false;
+                (self.bar, self.launcher) = (false, false);
                 return;
             }
             warn!("the bar ended unexpectedly; opening it again");
             if let Err(error) = self.start() {
                 error!(%error, "cannot open the bar");
-                self.wanted = false;
+                (self.bar, self.launcher) = (false, false);
                 return;
             }
         }
         if self.shown.as_ref() != Some(&current) {
             self.shown = Some(current);
-            if let Some(changed) = &self.changed {
-                changed.raise();
+            if let Some(signals) = &self.signals {
+                signals.changed.raise();
             }
         }
     }
 
     /// Window of the bar of a monitor, or of any of them.
-    pub(crate) fn window(&self, monitor: Option<MonitorId>) -> Option<WindowId> {
-        let pid = self.process.as_ref().filter(|_| self.wanted)?.0.id();
+    pub(crate) fn bar_window(&self, monitor: Option<MonitorId>) -> Option<WindowId> {
+        let pid = self.process.as_ref().filter(|_| self.bar)?.0.id();
         let mut windows = Desktop.windows();
         windows.retain(|window| window.pid == pid && window.class == STRIP_CLASS);
         let mut all = windows.iter();
@@ -128,7 +166,7 @@ impl Bar {
             command.env("RHEO_HOME", home);
         }
         let process = command.spawn()?;
-        info!(pid = process.id(), "bar started");
+        info!(pid = process.id(), "interface started");
         self.process = Some((process, Instant::now()));
         Ok(())
     }

@@ -74,4 +74,4 @@ No registra ni escribe lo que el usuario teclea ni sus aplicaciones.
 
 ## Estado y limitaciones
 
-Nadie lo usa todavía: falta la ventana de Rheo Launch (fase 6). Varias acciones afectan a la ventana enfocada, así que la paleta tendrá que devolver el foco antes de pedirlas. Los acentos se ignoran en los alfabetos latinos europeos; en los demás hay que escribirlos igual. No busca archivos ni ajustes, ni calcula.
+Lo usa [rheo-launcher](rheo-launcher.md). Los acentos se ignoran en los alfabetos latinos europeos; en los demás hay que escribirlos igual. No busca archivos ni ajustes, ni calcula.

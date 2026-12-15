@@ -33,8 +33,8 @@ pub use system::{
     enable_dpi_awareness, is_elevated, on_console_close, os_build, running_processes,
 };
 pub use ui::{
-    Language, Power, Preferences, STRIP_CLASS, Strip, StripApp, app_name, clock, language, power,
-    preferences, run_strips,
+    FieldColors, PALETTE_CLASS, PaletteApp, PaletteShape, Power, Preferences, STRIP_CLASS, Signals,
+    Strip, StripApp, Wanted, app_name, clock, language, power, preferences, run_ui,
 };
 
 /// Null-terminated UTF-16 copy of `text`.

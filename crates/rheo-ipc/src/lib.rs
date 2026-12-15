@@ -95,6 +95,8 @@ pub enum Request {
     },
     /// Give the keyboard focus to the bar.
     FocusBar,
+    /// Open the launcher, or close it.
+    Launcher,
     /// Do something as if the user were on a monitor.
     OnMonitor {
         /// Its device name.
@@ -137,6 +139,7 @@ impl Request {
             ["bar", enabled] => Self::Bar {
                 enabled: switch(enabled)?,
             },
+            ["launcher"] => Self::Launcher,
             ["keys"] => Self::Keys,
             ["keys", enabled] => Self::Keyboard {
                 enabled: switch(enabled)?,
@@ -195,6 +198,7 @@ impl Request {
                 | Self::CycleWorkspace { .. }
                 | Self::MoveToWorkspace { .. }
                 | Self::FocusBar
+                | Self::Launcher
         )
     }
 
@@ -319,6 +323,9 @@ pub struct Status {
     /// The bar is in sight.
     #[serde(default)]
     pub bar: bool,
+    /// The launcher is ready to open at once.
+    #[serde(default)]
+    pub launcher: bool,
 }
 
 /// Rectangle in physical pixels.

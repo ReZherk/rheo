@@ -9,6 +9,7 @@
 | [rheo-render](rheo-render.md) | Describir lo que Rheo dibuja, sin dibujarlo. |
 | [rheo-bar](rheo-bar.md) | Decidir qué muestra la barra y qué hace cada botón. |
 | [rheo-ipc](rheo-ipc.md) | Definir el contrato entre el motor y sus clientes. |
+| [rheo-launcher](rheo-launcher.md) | Decidir qué muestra el lanzador y qué hace cada resultado. |
 | [rheo-search](rheo-search.md) | Encontrar aplicaciones y comandos con lo que el usuario lleva escrito. |
 | [rheo-recovery](rheo-recovery.md) | Que Rheo siempre pueda arrancar en un estado utilizable. |
 | [rheo-windows](rheo-windows.md) | Ser el único punto de contacto con Win32, con una interfaz segura. |

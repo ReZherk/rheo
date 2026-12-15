@@ -6,25 +6,26 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use rheo_render::{Element, Role};
 use windows::Win32::Foundation::HWND;
-use windows::Win32::System::Com::SAFEARRAY;
+use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, SAFEARRAY};
 use windows::Win32::System::Ole::{SafeArrayCreateVector, SafeArrayPutElement};
 use windows::Win32::System::Variant::{VARIANT, VT_I4};
 use windows::Win32::UI::Accessibility::{
-    IInvokeProvider, IInvokeProvider_Impl, IRawElementProviderFragment,
-    IRawElementProviderFragment_Impl, IRawElementProviderFragmentRoot,
+    CAccPropServices, IAccPropServices, IInvokeProvider, IInvokeProvider_Impl,
+    IRawElementProviderFragment, IRawElementProviderFragment_Impl, IRawElementProviderFragmentRoot,
     IRawElementProviderFragmentRoot_Impl, IRawElementProviderSimple,
-    IRawElementProviderSimple_Impl, NavigateDirection, NavigateDirection_FirstChild,
-    NavigateDirection_LastChild, NavigateDirection_NextSibling, NavigateDirection_Parent,
-    NavigateDirection_PreviousSibling, ProviderOptions, ProviderOptions_ServerSideProvider,
-    ProviderOptions_UseComThreading, StructureChangeType_ChildrenInvalidated,
-    UIA_AutomationFocusChangedEventId, UIA_ButtonControlTypeId, UIA_ControlTypePropertyId,
+    IRawElementProviderSimple_Impl, Name_Property_GUID, NavigateDirection,
+    NavigateDirection_FirstChild, NavigateDirection_LastChild, NavigateDirection_NextSibling,
+    NavigateDirection_Parent, NavigateDirection_PreviousSibling, ProviderOptions,
+    ProviderOptions_ServerSideProvider, ProviderOptions_UseComThreading,
+    StructureChangeType_ChildrenInvalidated, UIA_AutomationFocusChangedEventId,
+    UIA_ButtonControlTypeId, UIA_CONTROLTYPE_ID, UIA_ControlTypePropertyId,
     UIA_E_ELEMENTNOTAVAILABLE, UIA_HasKeyboardFocusPropertyId, UIA_InvokePatternId,
     UIA_IsControlElementPropertyId, UIA_IsKeyboardFocusablePropertyId, UIA_NamePropertyId,
-    UIA_PATTERN_ID, UIA_PROPERTY_ID, UIA_TextControlTypeId, UIA_ToolBarControlTypeId,
-    UiaClientsAreListening, UiaHostProviderFromHwnd, UiaRaiseAutomationEvent,
-    UiaRaiseStructureChangedEvent, UiaRect,
+    UIA_PATTERN_ID, UIA_PROPERTY_ID, UIA_TextControlTypeId, UiaClientsAreListening,
+    UiaHostProviderFromHwnd, UiaRaiseAutomationEvent, UiaRaiseStructureChangedEvent, UiaRect,
 };
-use windows::core::{BSTR, Error, HRESULT, IUnknown, Interface, Result, implement};
+use windows::Win32::UI::WindowsAndMessaging::OBJID_CLIENT;
+use windows::core::{BSTR, Error, HRESULT, HSTRING, IUnknown, Interface, Result, implement};
 
 use super::strip::{Notice, push};
 
@@ -38,6 +39,8 @@ pub(super) struct View {
     /// Pixels per unit.
     pub(super) scale: f32,
     pub(super) name: &'static str,
+    /// What kind of surface it is.
+    pub(super) kind: UIA_CONTROLTYPE_ID,
     pub(super) elements: Vec<Element>,
     pub(super) focused: Option<u32>,
 }
@@ -55,8 +58,51 @@ pub(super) fn root(view: &Shared) -> IRawElementProviderSimple {
     Root(Arc::clone(view)).into()
 }
 
+/// Shows clients the new contents, and tells them what has changed.
+pub(super) fn publish(view: &Shared, elements: &[Element], focused: Option<u32>) {
+    let (renamed, refocused) = {
+        let mut view = look(view);
+        let same = |a: &Element, b: &Element| a.id == b.id && a.name == b.name;
+        let renamed = view.elements.len() != elements.len()
+            || !(view.elements.iter().zip(elements)).all(|(a, b)| same(a, b));
+        let name = |elements: &[Element], id: Option<u32>| {
+            let mut all = elements.iter();
+            let element = all.find(|element| Some(element.id) == id);
+            element.map(|element| element.name.clone())
+        };
+        let before = (view.focused, name(&view.elements, view.focused));
+        let refocused = before != (focused, name(elements, focused));
+        view.elements = elements.to_vec();
+        view.focused = focused;
+        (renamed, refocused)
+    };
+    if renamed {
+        contents_changed(view);
+    }
+    if refocused {
+        focus_changed(view);
+    }
+}
+
+/// Says what a control of Windows is for.
+pub(super) fn name_window(window: isize, name: &str) {
+    const ITSELF: u32 = 0;
+    let name = HSTRING::from(name);
+    let window = HWND(window as *mut _);
+    // Without a name it can still be used.
+    // SAFETY: COM calls with live arguments, on a thread that uses COM.
+    let _ = unsafe {
+        CoCreateInstance(&CAccPropServices, None, CLSCTX_INPROC_SERVER).and_then(
+            |names: IAccPropServices| {
+                let object = OBJID_CLIENT.0 as u32;
+                names.SetHwndPropStr(window, object, ITSELF, Name_Property_GUID, &name)
+            },
+        )
+    };
+}
+
 /// Tells clients that the focus is now on another element.
-pub(super) fn focus_changed(view: &Shared) {
+fn focus_changed(view: &Shared) {
     let Some(id) = look(view).focused else {
         return;
     };
@@ -70,7 +116,7 @@ pub(super) fn focus_changed(view: &Shared) {
 }
 
 /// Tells clients that the elements, or their names, are not the same.
-pub(super) fn contents_changed(view: &Shared) {
+fn contents_changed(view: &Shared) {
     // SAFETY: as above; this kind of change needs no identifier.
     unsafe {
         if UiaClientsAreListening().as_bool() {
@@ -116,7 +162,7 @@ impl IRawElementProviderSimple_Impl for Root_Impl {
     fn GetPropertyValue(&self, property: UIA_PROPERTY_ID) -> Result<VARIANT> {
         Ok(match property {
             UIA_NamePropertyId => VARIANT::from(BSTR::from(look(&self.0).name)),
-            UIA_ControlTypePropertyId => VARIANT::from(UIA_ToolBarControlTypeId.0),
+            UIA_ControlTypePropertyId => VARIANT::from(look(&self.0).kind.0),
             _ => VARIANT::default(),
         })
     }

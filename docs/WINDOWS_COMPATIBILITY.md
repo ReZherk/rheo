@@ -65,6 +65,14 @@ Consecuencias en el [ADR 0009](adr/0009-estrategia-de-workspaces.md) y el [ADR 0
 | El identificador no siempre es un AppUserModelID con `!`: también hay rutas y direcciones | Comprobado | Se trata como texto opaco |
 | Enumerar la carpeta cuesta más de medio segundo, también al repetirlo y con `IShellFolder` | Comprobado | Se lista en segundo plano y se conserva el resultado |
 
+## Lanzador
+
+| Hecho | Origen | Consecuencia |
+|---|---|---|
+| `SUPER+Espacio` cambia el idioma del teclado en Windows | [Documentado](https://support.microsoft.com/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec) | Con los atajos de Rheo encendidos abre el lanzador; se puede devolver a Windows con una acción vacía |
+| `AllowSetForegroundWindow` deja que `rheo-ui` tome el foco aunque el atajo lo reciba el motor | Comprobado con pulsaciones simuladas | El lanzador recibe lo que se escribe sin hacer clic |
+| Los controles clásicos no admiten texto de ayuda sin un manifiesto | Documentado para `EM_SETCUEBANNER` | Rheo lo dibuja sobre el campo vacío |
+
 ## Barra y shell
 
 | Hecho | Origen | Consecuencia |

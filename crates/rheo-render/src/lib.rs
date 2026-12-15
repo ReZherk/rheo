@@ -7,6 +7,14 @@ mod theme;
 
 pub use theme::{Color, SystemColors, Theme};
 
+/// Language of the texts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(missing_docs)]
+pub enum Language {
+    English,
+    Spanish,
+}
+
 /// Rectangle in logical units, from the top left corner of the surface.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Area {

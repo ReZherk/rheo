@@ -24,7 +24,7 @@ Un solo archivo: contenido, colocación y peticiones.
 
 ## Interfaz pública
 
-`Content`, `Content::scene`, `Content::request`, `Battery`, `Language`, `HEIGHT`.
+`Content`, `Content::scene`, `Content::request`, `Battery`, `HEIGHT`.
 
 ## Eventos
 

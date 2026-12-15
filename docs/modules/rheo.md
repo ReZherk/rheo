@@ -8,7 +8,7 @@ El motor residente: une los crates y mantiene el proceso vivo.
 
 ## Responsabilidades
 
-Arranque, cierre, bucle de mensajes, respuestas a clientes, registro, proceso vigilante y proceso de la barra.
+Arranque, cierre, bucle de mensajes, respuestas a clientes, registro, proceso vigilante y proceso de la interfaz.
 
 ## Límites
 
@@ -16,7 +16,7 @@ Sin `unsafe` ni reglas de negocio. La interfaz gráfica vive en otro proceso, y 
 
 ## Arquitectura interna
 
-`main` (arranque, bucle, hilo de control), `service` (peticiones y conversión al protocolo), `mover` (único lugar que mueve u oculta ventanas, tras anotarlas), `watchdog` (arranca y comprueba el vigilante), `bin/rheo-watchdog` (el vigilante), `bar` (arranca la barra, le avisa de los cambios y la reabre una vez si falla), `bin/rheo-ui` (la barra), `logging` (consola y archivo con rotación).
+`main` (arranque, bucle, hilo de control), `service` (peticiones y conversión al protocolo), `mover` (único lugar que mueve u oculta ventanas, tras anotarlas), `watchdog` (arranca y comprueba el vigilante), `bin/rheo-watchdog` (el vigilante), `ui` (arranca la interfaz, le avisa de los cambios y la reabre una vez si falla), `bin/rheo-ui` (la barra y el lanzador), `logging` (consola y archivo con rotación).
 
 ## Dependencias
 

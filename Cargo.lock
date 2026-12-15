@@ -81,6 +81,7 @@ dependencies = [
  "rheo-core",
  "rheo-input",
  "rheo-ipc",
+ "rheo-launcher",
  "rheo-recovery",
  "rheo-render",
  "rheo-windows",
@@ -124,6 +125,15 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "rheo-launcher"
+version = "0.1.0"
+dependencies = [
+ "rheo-ipc",
+ "rheo-render",
+ "rheo-search",
 ]
 
 [[package]]

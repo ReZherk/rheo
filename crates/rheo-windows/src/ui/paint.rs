@@ -257,6 +257,15 @@ impl Canvas {
         Ok(canvas)
     }
 
+    pub(super) fn size(&self) -> (i32, i32) {
+        (self.width, self.height)
+    }
+
+    /// Device context with the image, valid while this canvas lives.
+    pub(super) fn dc(&self) -> HDC {
+        self.dc
+    }
+
     /// Puts the image on a layered window.
     pub(super) fn show(&self, window: HWND) -> io::Result<()> {
         let size = SIZE {

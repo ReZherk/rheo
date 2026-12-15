@@ -3,9 +3,12 @@
 //! `reader <window> list` prints one element per line, as `kind|name|focused`.
 //! `reader <window> invoke <name>` activates the button whose name starts so,
 //! `reader <window> click <name>` does it with the mouse, without moving it,
-//! and `reader <window> keys <code>...` sends keys to the window.
+//! and `reader <window> keys <code>...` sends keys to the window. `field` does
+//! that to its text field, and `type <text>` replaces the text.
 
 #![allow(unsafe_code, clippy::unwrap_used, clippy::panic)]
+
+use std::ptr::{null, null_mut};
 
 use windows::Win32::Foundation::HWND;
 use windows::Win32::System::Com::{
@@ -13,21 +16,27 @@ use windows::Win32::System::Com::{
 };
 use windows::Win32::UI::Accessibility::{
     CUIAutomation, IUIAutomation, IUIAutomationElement, IUIAutomationInvokePattern,
-    TreeScope_Children, UIA_ButtonControlTypeId, UIA_InvokePatternId,
+    TreeScope_Children, UIA_ButtonControlTypeId, UIA_EditControlTypeId, UIA_InvokePatternId,
 };
 use windows_sys::Win32::Foundation::RECT;
+use windows_sys::Win32::UI::Controls::EM_SETSEL;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    GetWindowRect, PostMessageW, WM_KEYDOWN, WM_KEYUP, WM_LBUTTONDOWN, WM_LBUTTONUP,
+    FindWindowExW, GetWindowRect, PostMessageW, WM_CHAR, WM_KEYDOWN, WM_KEYUP, WM_LBUTTONDOWN,
+    WM_LBUTTONUP,
 };
 
 fn main() {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     let words: Vec<&str> = arguments.iter().map(String::as_str).collect();
     let window = HWND(words[0].parse::<isize>().unwrap() as *mut _);
-    let post = |message, wparam: usize, lparam: isize| {
+    let post_to = |window, message, wparam: usize, lparam: isize| {
         // SAFETY: any handle value is accepted.
-        assert!(unsafe { PostMessageW(window.0, message, wparam, lparam) } != 0);
+        assert!(unsafe { PostMessageW(window, message, wparam, lparam) } != 0);
     };
+    let post = |message, wparam, lparam| post_to(window.0, message, wparam, lparam);
+    let edit: Vec<u16> = "EDIT\0".encode_utf16().collect();
+    // SAFETY: the string ends in null. Null if the window has no text field.
+    let field = unsafe { FindWindowExW(window.0, null_mut(), edit.as_ptr(), null()) };
     match words[1..] {
         ["list"] => {
             for element in elements(window) {
@@ -39,10 +48,10 @@ fn main() {
                         element.CurrentHasKeyboardFocus().unwrap(),
                     )
                 };
-                let kind = if kind == UIA_ButtonControlTypeId {
-                    "button"
-                } else {
-                    "text"
+                let kind = match kind {
+                    _ if kind == UIA_ButtonControlTypeId => "button",
+                    _ if kind == UIA_EditControlTypeId => "edit",
+                    _ => "text",
                 };
                 let name = String::from_utf16_lossy(&name);
                 println!("{kind}|{name}|{}", focused.as_bool());
@@ -75,6 +84,17 @@ fn main() {
                 let code = code.parse().unwrap();
                 post(WM_KEYDOWN, code, 0);
                 post(WM_KEYUP, code, 0);
+            }
+        }
+        ["field", ref codes @ ..] => {
+            for code in codes {
+                post_to(field, WM_KEYDOWN, code.parse().unwrap(), 0);
+            }
+        }
+        ["type", text] => {
+            post_to(field, EM_SETSEL, 0, -1);
+            for unit in text.encode_utf16() {
+                post_to(field, WM_CHAR, unit.into(), 0);
             }
         }
         _ => panic!("unknown command"),

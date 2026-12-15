@@ -48,6 +48,10 @@ Bar:
   bar on|off                     Show or hide the bar
   bar focus                      Use it with the keyboard: arrows, Enter, Escape
 
+Launcher:
+  launcher                       Open it, or close it: type to search, arrows to
+                                 choose, Enter to open
+
 Keyboard:
   keys                           List the shortcuts
   keys on|off                    Start or stop using them

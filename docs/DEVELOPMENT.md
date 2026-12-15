@@ -36,6 +36,7 @@ cargo run -p rheoctl -- windows
 | `%LOCALAPPDATA%\Rheo\config.last-good.toml` | Última configuración válida |
 | `%LOCALAPPDATA%\Rheo\journal.toml` | Historial de arranques |
 | `%LOCALAPPDATA%\Rheo\windows.toml` | Posición original de las ventanas movidas y lista de las ocultas; solo existe mientras las hay |
+| `%LOCALAPPDATA%\Rheo\launcher.toml` | Veces y último día que se eligió cada resultado del lanzador |
 | `%LOCALAPPDATA%\Rheo\workspaces.toml` | Workspace de cada monitor y ventana, para el siguiente arranque |
 | `%LOCALAPPDATA%\Rheo\logs\rheo.log` | Registro; rota a 1 MiB y conserva uno anterior |
 

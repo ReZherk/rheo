@@ -14,8 +14,8 @@ use rheo_windows::{
 };
 use tracing::{debug, error, info, warn};
 
-use crate::bar::Bar;
 use crate::mover::Mover;
+use crate::ui::Ui;
 
 /// How often to make sure that Windows has not removed the keyboard hook, which
 /// it does in silence. Only checked when the user changes window.
@@ -32,7 +32,7 @@ pub(crate) struct Service {
     remembered: Option<WorkspaceState>,
     /// Why the last change of workspace could not hide windows.
     hiding_problem: Option<String>,
-    bar: Bar,
+    ui: Ui,
     bar_configured: bool,
     keyboard: Keyboard,
     keys_enabled: bool,
@@ -61,7 +61,7 @@ impl Service {
         } else {
             Mode::Compatible
         };
-        let bar = Bar::new(paths.isolated_home.clone());
+        let ui = Ui::new(paths.isolated_home.clone());
         // Before the first look at the desktop, so that it sees windows in place.
         let mover = Mover::new(journal, paths.isolated_home.clone());
         let configured = tiling(&loaded.config);
@@ -88,7 +88,7 @@ impl Service {
             presets,
             remembered,
             hiding_problem: None,
-            bar,
+            ui,
             bar_configured: loaded.config.bar.enabled,
             keyboard,
             keys_enabled: loaded.config.keyboard.enabled,
@@ -130,15 +130,15 @@ impl Service {
     /// Shows or hides the bar, as the configuration says.
     fn sync_bar(&mut self) {
         if !self.bar_configured {
-            self.bar.hide();
-        } else if let Err(error) = self.bar.show() {
+            self.ui.hide_bar();
+        } else if let Err(error) = self.ui.show_bar() {
             error!(%error, "cannot show the bar");
         }
     }
 
     /// Wakes the bar if what it shows has changed.
     fn tell_bar(&mut self) {
-        if self.bar.is_wanted() {
+        if self.ui.has_bar() {
             let status = Status {
                 // It changes all the time, and the bar does not show it.
                 uptime_seconds: 0,
@@ -146,7 +146,7 @@ impl Service {
             };
             let focused = self.engine.focused();
             let workspaces = self.workspaces();
-            self.bar.update((status, workspaces, focused));
+            self.ui.update((status, workspaces, focused));
         }
     }
 
@@ -205,6 +205,13 @@ impl Service {
         {
             Ok(()) => {
                 self.listening_since = Some(Instant::now());
+                let opens =
+                    |binding: &Binding| binding.action == Action::Command(Request::Launcher);
+                if self.bindings.values().any(opens)
+                    && let Err(error) = self.ui.prepare_launcher()
+                {
+                    warn!(%error, "the launcher will take longer to open");
+                }
                 None
             }
             Err(error) => {
@@ -494,21 +501,25 @@ impl Service {
                     None => failure("the focused window cannot be tiled"),
                 }
             }
-            Request::Bar { enabled: true } => match self.bar.show() {
+            Request::Bar { enabled: true } => match self.ui.show_bar() {
                 Ok(()) => Response::Done,
                 Err(error) => failure(&format!("cannot show the bar: {error}")),
             },
             Request::Bar { enabled: false } => {
-                self.bar.hide();
+                self.ui.hide_bar();
                 Response::Done
             }
             Request::FocusBar => {
                 let monitor = self.engine.current_monitor().map(|monitor| monitor.id);
-                match self.bar.window(monitor) {
+                match self.ui.bar_window(monitor) {
                     Some(id) => done(focus(id)),
                     None => failure("the bar is not in sight; see `rheoctl bar on`"),
                 }
             }
+            Request::Launcher => match self.ui.toggle_launcher() {
+                Ok(()) => Response::Done,
+                Err(error) => failure(&format!("cannot open the launcher: {error}")),
+            },
             Request::OnMonitor { monitor, request } => {
                 if self.engine.use_monitor(monitor) {
                     self.carry_out(request)
@@ -587,7 +598,8 @@ impl Service {
             ignored: count(|d| matches!(d, Disposition::Ignore(_))),
             monitors: self.engine.monitors().len(),
             config_problem: self.config_problem.clone(),
-            bar: self.bar.is_wanted(),
+            bar: self.ui.has_bar(),
+            launcher: self.ui.has_launcher(),
         }
     }
 

@@ -18,6 +18,7 @@ rheo-windows = { path = "crates/rheo-windows" }
 rheo-render = { path = "crates/rheo-render" }
 rheo-bar = { path = "crates/rheo-bar" }
 rheo-recovery = { path = "crates/rheo-recovery" }
+rheo-launcher = { path = "crates/rheo-launcher" }
 rheo-search = { path = "crates/rheo-search" }
 
 serde = { version = "1.0.230", features = ["derive"] }

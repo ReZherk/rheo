@@ -54,6 +54,7 @@ enabled = false
 # shortcut back to Windows. Actions are `rheoctl` commands, `browser`, or
 # `run` followed by a program. Right Alt (AltGr) never takes part.
 [keyboard.bindings]
+# "super+space" = "launcher"
 # "super+enter" = "run wt.exe"
 # "super+e" = "run explorer.exe"
 # "super+b" = "browser"

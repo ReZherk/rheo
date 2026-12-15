@@ -8,7 +8,7 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y [versio
 
 - **Rheo Bar**, apagada de forma predeterminada: una barra en cada monitor con la aplicación en uso, los workspaces, botones de tiling, atajos y layout, batería, fecha y hora. Se usa con ratón, teclado o lector de pantalla.
 - `rheoctl bar on|off|focus`, el atajo SUPER+Shift+B y la sección `[bar]` de la configuración.
-- Base de Rheo Launch, aún sin ventana: búsqueda tolerante a acentos, iniciales y erratas sobre las aplicaciones instaladas, también las de la Store, y las acciones de Rheo en español e inglés.
+- **Rheo Launch**: SUPER+Espacio o `rheoctl launcher` abren un buscador de aplicaciones instaladas, también las de la Store, y de acciones de Rheo en español e inglés. Tolera acentos, iniciales y erratas, y ofrece primero lo más usado.
 - Nueve workspaces, con o sin tiling y en varios monitores: ir, enviar ventanas, nombre, layout, monitor y aplicaciones propias. Se recuerdan entre ejecuciones.
 - `rheoctl workspace <1-9>|move|next|previous|list` y los atajos SUPER+1…9 y SUPER+Shift+1…9.
 - `rheo-watchdog.exe`: si el motor muere, muestra las ventanas ocultas y las devuelve a su sitio.

@@ -4,6 +4,7 @@
 
 mod config_store;
 mod journal;
+mod usage_store;
 mod window_journal;
 mod workspace_store;
 
@@ -13,6 +14,7 @@ use std::path::{Path, PathBuf};
 
 pub use config_store::{LoadedConfig, Source, load_config, reload_config, repair_config};
 pub use journal::{FAILURE_LIMIT, Journal, RunState, STABLE_AFTER};
+pub use usage_store::{load_usage, save_usage};
 pub use window_journal::WindowJournal;
 pub use workspace_store::{load_workspaces, save_workspaces};
 

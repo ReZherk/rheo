@@ -19,7 +19,7 @@
                                      config.last-good.toml, logs\
 ```
 
-Hay **un proceso residente**, y un segundo, `rheo-watchdog.exe`, desde que se oculta la primera ventana: duerme hasta que el motor termina y entonces muestra lo que estuviera oculto ([ADR 0018](../adr/0018-workspaces-y-watchdog.md)). La barra es un tercer proceso, `rheo-ui.exe`, solo mientras está a la vista; compartirá con él el lanzador y los paneles ([ADR 0012](../adr/0012-renderizado-nativo.md)).
+Hay **un proceso residente**, y un segundo, `rheo-watchdog.exe`, desde que se oculta la primera ventana: duerme hasta que el motor termina y entonces muestra lo que estuviera oculto ([ADR 0018](../adr/0018-workspaces-y-watchdog.md)). La barra y el lanzador son un tercer proceso, `rheo-ui.exe`, que solo existe si se usa alguno de los dos ([ADR 0012](../adr/0012-renderizado-nativo.md)).
 
 ## Arranque
 
@@ -57,7 +57,16 @@ Engine cambia ─► ¿cambió lo que muestra? ─► señal ─► rheo-ui preg
 botón ─► rheo-ui ─► on-monitor + petición ─► Engine
 ```
 
-La señal es un evento de Windows con nombre, sin datos: varios cambios seguidos cuentan como uno. `rheo-ui` termina solo si la barra se apaga o el motor desaparece. Si falla, Windows libera su espacio y el motor la reabre, salvo que dure menos de 60 s.
+La señal es un evento de Windows con nombre, sin datos: varios cambios seguidos cuentan como uno. `rheo-ui` termina solo si no se quiere ni la barra ni el lanzador, o si el motor desaparece. Si falla, Windows libera su espacio y el motor la reabre, salvo que dure menos de 60 s.
+
+## Lanzador
+
+```text
+atajo ─► Engine ─► señal propia ─► rheo-ui abre la ventana y toma el foco ─► escribir ─► rheo-search
+Enter ─► devuelve el foco ─► abrir la aplicación, o pedir la acción al Engine
+```
+
+Devolver el foco antes de pedir hace que «cerrar la ventana» actúe sobre la que se estaba usando. Con los atajos encendidos, `rheo-ui` espera con la ventana creada y las aplicaciones listadas; si no, arranca la primera vez que se pide. Si el motor rechaza la acción, el lanzador se vuelve a abrir con el motivo.
 
 ## Atajos
 
@@ -70,4 +79,4 @@ Detalles en el [ADR 0017](../adr/0017-atajos-sin-estado-y-foco.md).
 
 ## Estado previsto
 
-Los demás crates propuestos (`rheo-launcher`, `rheo-control`, `rheo-sessions`, `rheo-theme`) se crearán cuando empiece su fase ([ADR 0005](../adr/0005-arquitectura-modular.md)). Los workspaces viven en `rheo-core`: comparten todo su estado con el tiling.
+Los demás crates propuestos (`rheo-control`, `rheo-sessions`, `rheo-theme`) se crearán cuando empiece su fase ([ADR 0005](../adr/0005-arquitectura-modular.md)). Los workspaces viven en `rheo-core`: comparten todo su estado con el tiling.

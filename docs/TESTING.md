@@ -36,6 +36,8 @@ Repetir antes de publicar una versión; anotar el resultado en [PROJECT_STATUS.m
 - [ ] Desconectar un monitor con ventanas visibles y ocultas: todas siguen accesibles.
 - [ ] Terminar `rheo.exe` desde el Administrador de tareas con ventanas ocultas: reaparecen.
 - [ ] Monitores con escalas distintas: `move` entre ellos respeta el tamaño.
+- [ ] Abrir desde el lanzador una aplicación clásica y una de la Store: quedan delante y con el foco.
+- [ ] Lanzador con Narrador, con tildes y `ñ`, y con un método de entrada.
 - [ ] Barra con Narrador: lee cada botón y avisa al mover el foco.
 - [ ] Barra en contraste alto, en modo claro y con el tamaño de texto al 200 %.
 - [ ] Reiniciar Explorer con la barra a la vista: vuelve a reservar su espacio.

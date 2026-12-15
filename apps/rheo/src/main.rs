@@ -1,9 +1,9 @@
 //! Rheo's resident engine.
 
-mod bar;
 mod logging;
 mod mover;
 mod service;
+mod ui;
 mod watchdog;
 
 use std::io;

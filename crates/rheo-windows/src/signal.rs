@@ -14,16 +14,16 @@ use crate::wide;
 pub struct Signal(OwnedHandle);
 
 impl Signal {
-    /// Creates the signal of the engine that owns the pipe `pipe`.
-    pub fn create(pipe: &str) -> io::Result<Self> {
-        let name = signal_name(pipe);
+    /// Creates the signal `what` of the engine that owns the pipe `pipe`.
+    pub fn create(pipe: &str, what: &str) -> io::Result<Self> {
+        let name = signal_name(pipe, what);
         // SAFETY: `name` ends in null; the other pointer is optional.
         Self::own(unsafe { CreateEventW(null(), 0, 0, name.as_ptr()) })
     }
 
-    /// Opens the signal of a running engine.
-    pub fn open(pipe: &str) -> io::Result<Self> {
-        let name = signal_name(pipe);
+    /// Opens a signal of a running engine.
+    pub fn open(pipe: &str, what: &str) -> io::Result<Self> {
+        let name = signal_name(pipe, what);
         let access = EVENT_MODIFY_STATE | SYNCHRONIZATION_SYNCHRONIZE;
         // SAFETY: `name` ends in null.
         Self::own(unsafe { OpenEventW(access, 0, name.as_ptr()) })
@@ -48,7 +48,7 @@ impl Signal {
     }
 }
 
-fn signal_name(pipe: &str) -> Vec<u16> {
+fn signal_name(pipe: &str, what: &str) -> Vec<u16> {
     let own = pipe.rsplit('\\').next().unwrap_or_default();
-    wide(&format!(r"Local\{own}-changed"))
+    wide(&format!(r"Local\{own}-{what}"))
 }

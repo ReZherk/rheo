@@ -8,7 +8,7 @@ Que Rheo siempre pueda arrancar en un estado utilizable.
 
 ## Responsabilidades
 
-Journal de ejecuciones y de ventanas, workspaces de la última ejecución, modo seguro, cascada de configuración y su reparación.
+Journal de ejecuciones y de ventanas, workspaces de la última ejecución, uso del lanzador, modo seguro, cascada de configuración y su reparación.
 
 ## Límites
 
@@ -16,7 +16,7 @@ Guarda qué hay que deshacer, pero no toca ventanas: lo hacen el motor, el vigil
 
 ## Arquitectura interna
 
-`journal` (presume el fallo), `window_journal` (posiciones originales y ventanas ocultas), `workspace_store`, `config_store` (carga, recarga, reparación) y escritura atómica.
+`journal` (presume el fallo), `window_journal` (posiciones originales y ventanas ocultas), `workspace_store`, `usage_store`, `config_store` (carga, recarga, reparación) y escritura atómica.
 
 ## Dependencias
 
@@ -24,7 +24,7 @@ Guarda qué hay que deshacer, pero no toca ventanas: lo hacen el motor, el vigil
 
 ## Interfaz pública
 
-`Journal`, `RunState`, `WindowJournal`, `load_workspaces`, `save_workspaces`, `load_config`, `reload_config`, `repair_config`, `STABLE_AFTER`, `FAILURE_LIMIT`.
+`Journal`, `RunState`, `WindowJournal`, `load_workspaces`, `save_workspaces`, `load_usage`, `save_usage`, `load_config`, `reload_config`, `repair_config`, `STABLE_AFTER`, `FAILURE_LIMIT`.
 
 ## Eventos
 

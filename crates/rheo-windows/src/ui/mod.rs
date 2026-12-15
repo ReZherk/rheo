@@ -2,10 +2,10 @@
 
 mod automation;
 mod paint;
+mod palette;
 mod preferences;
 mod strip;
 
-pub use preferences::{
-    Language, Power, Preferences, app_name, clock, language, power, preferences,
-};
-pub use strip::{STRIP_CLASS, Strip, StripApp, run_strips};
+pub use palette::{FieldColors, PALETTE_CLASS, PaletteApp, PaletteShape};
+pub use preferences::{Power, Preferences, app_name, clock, language, power, preferences};
+pub use strip::{STRIP_CLASS, Signals, Strip, StripApp, Wanted, run_ui};
