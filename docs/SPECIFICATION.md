@@ -51,9 +51,9 @@ Buscar aplicaciones, archivos y ajustes; ejecutar comandos; cambiar layout, work
 ## Desktop Experience (fase 7)
 
 - **Rheo Control:** volumen general y por aplicación, dispositivos de audio, red, Bluetooth, batería, energía, brillo cuando sea compatible, rendimiento, multimedia, notificaciones, pantallas, no molestar y pausa de Rheo. Comunica las limitaciones de cada función.
-- **Sesiones:** aplicaciones, posiciones, tamaños, workspaces, layouts, monitores, directorios y documentos cuando la aplicación lo permita. Tolerante a errores; no promete restaurar el contenido de aplicaciones de terceros.
-- **Perfiles:** Normal, Development, Focus, Gaming, Presentation y Minimal. Cambian módulos, layouts, notificaciones y atajos. Gaming suspende el tiling y libera atajos conflictivos.
-- **Temas:** colores, tipografías, bordes, separaciones, transparencia, desenfoque, animaciones, iconos, fondos y esquinas. Incluye Dark, Light y AMOLED.
+- **Sesiones** (aplazado)**:** aplicaciones, posiciones, tamaños, workspaces, layouts, monitores, directorios y documentos cuando la aplicación lo permita. Tolerante a errores; no promete restaurar el contenido de aplicaciones de terceros.
+- **Perfiles** (aplazado)**:** Normal, Development, Focus, Gaming, Presentation y Minimal. Cambian módulos, layouts, notificaciones y atajos. Gaming suspende el tiling y libera atajos conflictivos.
+- **Temas:** colores, tipografías, bordes, separaciones, transparencia, desenfoque, animaciones, iconos, fondos y esquinas. Incluye Dark, Light y AMOLED. Hechos los colores y los temas; lo demás, aplazado.
 - **Ajustes gráficos:** comparten con el TOML una única fuente de verdad; validación, versionado, migraciones y recuperación.
 
 ## CLI `rheoctl`

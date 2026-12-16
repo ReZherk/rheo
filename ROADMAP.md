@@ -11,9 +11,11 @@ Cada fase termina cuando se cumplen sus criterios y la definición de terminado 
 | **4 · Workspaces** | Espacios, mover ventanas, multimonitor, reglas, persistencia | Ninguna ventana queda inaccesible tras matar el motor; desconectar un monitor no pierde ventanas |
 | **5 · Rheo Bar** | Barra nativa, workspaces, módulos, selector de layouts | Reserva y libera su espacio correctamente; navegable por teclado y lector de pantalla; entorno residente < 80 MB |
 | **6 · Rheo Launch** | Paleta de comandos, búsqueda, comandos internos | Visible en < 100 ms; utilizable sin ratón |
-| **7 · Desktop Experience** | Centro de control, temas, ajustes gráficos, asistente de atajos, perfiles, sesiones | Ajustes gráficos y TOML comparten una única fuente; cada limitación se comunica en la interfaz |
+| **7 · Desktop Experience** | Centro de control, temas, ajustes gráficos, asistente de atajos | Ajustes gráficos y TOML comparten una única fuente; cada limitación se comunica en la interfaz |
 | **8 · Immersive Mode** | Ocultar la barra de tareas, recuperación avanzada | La barra de tareas vuelve siempre, también tras matar Rheo; evaluación documentada del reemplazo de Explorer |
 | **9 · Distribution** | Instalador, inicio automático, actualizaciones, migraciones | Desinstalar no deja rastro salvo, si se elige, la configuración; una actualización fallida vuelve a la versión anterior |
 | **10 · Release** | Optimización, auditorías, accesibilidad, estabilidad, documentación de usuario | Objetivos de [PERFORMANCE.md](docs/PERFORMANCE.md) medidos; 7 días de uso continuo sin fallos |
 
 Scrolling Tiling y los layouts personalizados se abordan al final de la fase 2, cuando la interfaz de layouts esté asentada.
+
+**Aplazado por decisión del creador (2026-12-15), sin fecha:** perfiles, sesiones, el resto de los temas (tipografía, esquinas, transparencia, desenfoque, animaciones y fondos) y editar workspaces o añadir atajos de programas desde los ajustes. La fase 7 se da por cerrada sin ello.

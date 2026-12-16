@@ -2,7 +2,7 @@
 
 Actualizado: 2026-12-15. Se actualiza en cada cambio relevante.
 
-**Fase actual:** la 7, empezada: hechos los temas, la ventana de ajustes, el centro de control y el asistente de atajos. Terminadas la 5 (Rheo Bar) y la 6 (Rheo Launch). Fases 0, 1, 3 y 4 implementadas; de la 2 faltan los extras. El usuario usa el tiling, los atajos, los workspaces y el lanzador en su escritorio.
+**Fase actual:** ninguna empezada; lo siguiente es la 9 (instalador), antes que la 8. La 7 se cerró con temas, ventana de ajustes, centro de control y asistente de atajos; el resto está [aplazado](../ROADMAP.md). Fases 0, 1, 3, 4, 5 y 6 implementadas; de la 2 faltan los extras. El usuario usa el tiling, los atajos, los workspaces y el lanzador en su escritorio.
 
 ## Implementado
 
@@ -22,12 +22,12 @@ Actualizado: 2026-12-15. Se actualiza en cada cambio relevante.
 - Configuración, registro con rotación, IPC, CLI, diagnóstico, modo seguro y reparación.
 - Documentación, 23 ADR, validación local y definición de CI.
 
-De los workspaces de la especificación faltan el fondo y el perfil (fase 7). De la barra, los menús propios de cada aplicación y las automatizaciones; las notificaciones las muestra Windows ([motivo](adr/0020-estado-del-equipo-y-paneles.md)).
+De los workspaces de la especificación faltan el fondo y el perfil (aplazados). De la barra, los menús propios de cada aplicación y las automatizaciones; las notificaciones las muestra Windows ([motivo](adr/0020-estado-del-equipo-y-paneles.md)).
 
 ## Próximas tareas
 
 1. **Probar tiling, atajos y workspaces con aplicaciones y teclado reales** ([lista](TESTING.md#solo-a-mano)) y corregir lo que aparezca. Es lo más valioso ahora.
-2. Resto de la fase 7, por este orden: perfiles y sesiones. De los temas faltan tipografía, esquinas, desenfoque, animaciones y fondos; de los ajustes, editar workspaces y añadir atajos para programas.
+2. Fase 9, en este orden: instalador, inicio automático opcional y desinstalador. La fase 8 (ocultar la barra de tareas) queda para después. Está por confirmar con el usuario.
 3. Extras pendientes de la fase 2:
    - Reglas por aplicación para flotar o elegir monitor; ventanas siempre visibles.
    - Bordes de la ventana enfocada, si DWM los permite entre procesos.
