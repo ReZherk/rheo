@@ -224,6 +224,11 @@ impl Filter {
         self.chords = chords;
     }
 
+    /// Forgets the keys that were down, when their release will not be seen.
+    pub fn forget_held(&mut self) {
+        self.held = [false; 256];
+    }
+
     /// Decides about one event. `modifiers` is only asked when the key appears
     /// in some shortcut; `None` means that this is not a moment for shortcuts.
     pub fn handle(
@@ -289,6 +294,16 @@ mod tests {
             assert_eq!(chord(text).to_string(), canonical);
             assert_eq!(chord(canonical), chord(text));
         }
+    }
+
+    #[test]
+    fn a_key_whose_release_was_not_seen_works_again() {
+        let mut filter = filter(&["super+p"]);
+        let key = chord("super+p").key;
+        let run = filter.handle(key, true, || Some(SUPER));
+        assert_eq!(run, Verdict::Run(chord("super+p")));
+        filter.forget_held();
+        assert_eq!(filter.handle(key, true, || None), Verdict::Pass);
     }
 
     #[test]

@@ -2,9 +2,15 @@ use std::io::{self, BufRead, BufReader};
 use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
+use std::sync::mpsc::channel;
+use std::thread;
+use std::time::Duration;
 
 use rheo_windows::Process;
 use tracing::info;
+
+/// How long it may take to start. Until then, the engine does nothing else.
+const START: Duration = Duration::from_secs(5);
 
 /// Do not open a console window.
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -42,12 +48,20 @@ impl Watchdog {
             command.env("RHEO_HOME", home);
         }
         let mut launcher = command.spawn()?;
-        // Only the first line: the watchdog may keep the other end open.
-        let mut answer = String::new();
+        let (sender, receiver) = channel();
         if let Some(output) = launcher.stdout.take() {
-            BufReader::new(output).read_line(&mut answer)?;
+            thread::spawn(move || {
+                // Only the first line: the watchdog may keep the other end open.
+                let mut answer = String::new();
+                let read = BufReader::new(output).read_line(&mut answer);
+                let _ = sender.send(read.map(|_| answer));
+            });
         }
-        launcher.wait()?;
+        let Ok(answer) = receiver.recv_timeout(START) else {
+            launcher.kill()?;
+            return Err(io::Error::other("the watchdog takes too long to start"));
+        };
+        let answer = answer?;
         let pid = answer
             .trim()
             .parse()

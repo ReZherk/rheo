@@ -1,4 +1,4 @@
-use toml_edit::{DocumentMut, Item, Key, RawString, Table, TableLike, Value};
+use toml_edit::{Document, DocumentMut, Item, Key, RawString, Table, TableLike, Value};
 
 use crate::Config;
 
@@ -23,7 +23,13 @@ pub fn edit(text: &str, key: &str, value: Option<&str>) -> Result<String, String
             let value = value.parse().unwrap_or_else(|_| Value::from(value));
             set(&mut document, sections, last, value)?;
         }
-        None => unset(&mut document, sections, last),
+        None => {
+            if let Some(result) = without_line(body, sections, last) {
+                Config::parse(&result).map_err(|error| error.to_string())?;
+                return Ok(format!("{mark}{result}"));
+            }
+            unset(&mut document, sections, last);
+        }
     }
     let mut result = document.to_string();
     if windows_lines {
@@ -79,6 +85,28 @@ fn set(
     Ok(())
 }
 
+/// Removes the lines of a setting and nothing else: the comments above it may
+/// explain other things. `None` if it shares its line, or does not exist.
+fn without_line(text: &str, sections: &[Key], last: &Key) -> Option<String> {
+    let document = Document::parse(text).ok()?;
+    let mut table: &dyn TableLike = document.as_table();
+    for name in sections {
+        let section = table.get(name.get())?;
+        if section.as_inline_table().is_some_and(|it| !it.is_dotted()) {
+            return None;
+        }
+        table = section.as_table_like()?;
+    }
+    let (key, item) = table.get_key_value(last.get())?;
+    item.as_value()?;
+    let (start, end) = (key.span()?.start, item.span()?.end);
+    let start = text[..start].rfind('\n').map_or(0, |line| line + 1);
+    let end = text[end..]
+        .find('\n')
+        .map_or(text.len(), |line| end + line + 1);
+    Some(format!("{}{}", &text[..start], &text[end..]))
+}
+
 fn unset(document: &mut DocumentMut, sections: &[Key], last: &Key) {
     let mut table: &mut dyn TableLike = document.as_table_mut();
     for name in sections {
@@ -104,6 +132,22 @@ mod tests {
         let changed = edit(text, "tiling.gap", Some("12")).unwrap();
         assert_eq!(changed, text.replace("gap = 4", "gap = 12"));
         assert_eq!(edit(text, "tiling.gap", Some("4")).unwrap(), text);
+    }
+
+    #[test]
+    fn comments_stay_when_a_setting_goes() {
+        let text =
+            "[tiling]\r\n# Space.\r\n# layout = \"grid\"\r\ngap = 4 # narrow\r\n\r\n[log]\r\n";
+        let changed = edit(text, "tiling.gap", None).unwrap();
+        assert_eq!(changed, text.replace("gap = 4 # narrow\r\n", ""));
+        assert_eq!(edit(&changed, "tiling.gap", None).unwrap(), changed);
+        let list = "[dock]\napps = [\n  \"a\",\n]\nenabled = true\n";
+        let changed = edit(list, "dock.apps", None).unwrap();
+        assert_eq!(changed, "[dock]\nenabled = true\n");
+        let inline = "tiling = { gap = 4, enabled = true }\n";
+        let changed = edit(inline, "tiling.gap", None).unwrap();
+        assert!(changed.contains("enabled = true") && !changed.contains("gap"));
+        assert_eq!(edit("tiling.gap = 4", "tiling.gap", None).unwrap(), "");
     }
 
     #[test]

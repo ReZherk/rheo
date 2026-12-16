@@ -213,6 +213,14 @@ fn an_update_that_does_not_work_returns_to_the_previous_version() {
     assert_eq!(home.files(), ALL);
     assert_eq!(fs::read(&engine).unwrap(), contents);
 
+    // It starts, but it never answers.
+    let hung = built("examples").unwrap().join("hung_engine.exe");
+    let hung = home.installer(Some(&hung));
+    assert!(!home.run(&hung, &["--quiet"]));
+    wait("the previous one", || home.status().is_some());
+    assert_eq!(home.files(), ALL);
+    assert_eq!(fs::read(&engine).unwrap(), contents);
+
     // Somebody else's file stays, and so does its folder.
     fs::write(home.folder().join("notes.txt"), "mine").unwrap();
     let setup = home.folder().join("rheo-setup.exe");

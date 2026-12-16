@@ -54,4 +54,6 @@ pub(crate) struct Tile {
     pub(crate) slot: Slot,
     /// Whether the smallest size in `slot` is known.
     pub(crate) measured: bool,
+    /// Times that the application did not say its smallest size.
+    pub(crate) silences: u8,
 }

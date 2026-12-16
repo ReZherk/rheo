@@ -2,7 +2,6 @@
 
 mod doctor;
 
-use std::fs;
 use std::io;
 use std::process::ExitCode;
 use std::time::Duration;
@@ -10,7 +9,9 @@ use std::time::Duration;
 use rheo_config::Paths;
 use rheo_ipc::{Monitor, Rect, Request, Response, Status, Window, Workspace};
 use rheo_recovery::{RunState, WindowJournal, repair_config};
-use rheo_windows::{Autostart, allow_focus_change, call, pipe_name, restore, show};
+use rheo_windows::{
+    Autostart, allow_focus_change, call, enable_dpi_awareness, pipe_name, restore, show,
+};
 
 const USAGE: &str = "\
 Usage: rheoctl <command>
@@ -182,6 +183,8 @@ fn autostart(paths: &Paths, on: bool) -> Result<(), Failure> {
 
 /// Safe to run at any time and any number of times.
 fn recover(paths: &Paths) -> Result<(), Failure> {
+    // The places in the journal are in real pixels.
+    let _ = enable_dpi_awareness();
     let mut changed = false;
     let repaired =
         repair_config(paths).map_err(|e| format!("cannot repair the configuration: {e}"))?;
@@ -236,8 +239,11 @@ fn show_hidden(paths: &Paths) {
 fn return_windows(paths: &Paths) -> Result<bool, Failure> {
     let (mut journal, opened) = WindowJournal::open(&paths.windows);
     if let Err(error) = opened {
-        println!("The record of window positions is damaged and was discarded: {error}");
-        fs::remove_file(&paths.windows).map_err(|e| format!("cannot discard it: {e}"))?;
+        println!("The record of window positions cannot be used: {error}");
+        let kept = journal.set_aside();
+        if let Some(kept) = kept.map_err(|e| format!("cannot put it aside: {e}"))? {
+            println!("It is now {}", kept.display());
+        }
         return Ok(true);
     }
     if journal.is_empty() {

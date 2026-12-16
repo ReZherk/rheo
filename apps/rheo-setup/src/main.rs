@@ -112,6 +112,15 @@ fn explain(failure: &Failure) -> String {
                 "La versión nueva no arranca en este equipo, así que todo queda como estaba.",
             )
         ),
+        Failure::Halfway(reason) => format!(
+            "{}\n\n{reason}",
+            say(
+                "The update failed and Rheo may not start. Restart Windows and run this installer \
+                 again. Your settings are safe.",
+                "La actualización ha fallado y puede que Rheo no arranque. Reinicia Windows y \
+                 vuelve a abrir este instalador. Tus ajustes están a salvo.",
+            )
+        ),
         Failure::Other(reason) => reason.clone(),
     }
 }

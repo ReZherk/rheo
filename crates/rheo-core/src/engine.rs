@@ -30,8 +30,9 @@ pub trait Platform {
     fn foreground(&self) -> Option<WindowId>;
     /// Where the mouse is.
     fn cursor(&self) -> Option<(i32, i32)>;
-    /// Smallest visible width and height the window accepts; zero if unknown.
-    fn min_size(&self, id: WindowId) -> (i32, i32);
+    /// Smallest visible width and height the window accepts. `None` if its
+    /// application did not answer.
+    fn min_size(&self, id: WindowId) -> Option<(i32, i32)>;
 }
 
 /// A hint that something changed on the desktop.
@@ -56,6 +57,10 @@ pub enum PlatformEvent {
 
 /// Height of the part of a window used to drag it, in logical units.
 const HANDLE_HEIGHT: i32 = 64;
+
+/// Times that an application may leave the question of its smallest size
+/// without an answer.
+const MAX_SILENCES: u8 = 3;
 
 /// A window in the hands of the user.
 #[derive(Debug, Clone, Copy)]
@@ -117,6 +122,8 @@ pub struct Engine<P> {
     wish: Option<FocusWish>,
     /// Windows whose workspace may have changed monitor.
     followers: Vec<WindowId>,
+    /// Windows that the user has just left where no layout decides.
+    settled: Vec<WindowId>,
     /// Workspace where a new window opened because of its application.
     opened: Option<usize>,
     drag: Option<Drag>,
@@ -148,6 +155,7 @@ impl<P: Platform> Engine<P> {
             arriving: BTreeMap::new(),
             wish: None,
             followers: Vec::new(),
+            settled: Vec::new(),
             opened: None,
             drag: None,
         };
@@ -184,7 +192,10 @@ impl<P: Platform> Engine<P> {
             PlatformEvent::DesktopChanged => {
                 self.placed.clear();
                 // Minimums depend on the scale of the monitor.
-                self.tiles.iter_mut().for_each(|tile| tile.measured = false);
+                for tile in &mut self.tiles {
+                    tile.measured = false;
+                    tile.silences = 0;
+                }
                 self.resync();
             }
         }
@@ -421,11 +432,15 @@ impl<P: Platform> Engine<P> {
             .collect::<Vec<_>>()
         {
             for tile in self.members(monitor).iter().filter(|tile| !tile.measured) {
-                let (width, height) = self.platform.min_size(tile.id);
+                let size = self.platform.min_size(tile.id);
                 if let Some(tile) = self.tiles.iter_mut().find(|other| other.id == tile.id) {
+                    let (width, height) = size.unwrap_or_default();
                     tile.slot.min_width = width;
                     tile.slot.min_height = height;
-                    tile.measured = true;
+                    // It may be busy, for instance because it is starting. One
+                    // that never answers is not asked forever.
+                    tile.silences += u8::from(size.is_none());
+                    tile.measured = size.is_some() || tile.silences >= MAX_SILENCES;
                 }
             }
         }
@@ -890,6 +905,19 @@ impl<P: Platform> Engine<P> {
         loose.map(|tile| tile.id).collect()
     }
 
+    /// Windows that the user has just left somewhere that no layout decides, so
+    /// there is nothing to return them to.
+    pub fn take_settled(&mut self) -> Vec<WindowId> {
+        std::mem::take(&mut self.settled)
+    }
+
+    /// Space of the monitor that shows the workspace of a window.
+    pub fn area_of(&self, id: WindowId) -> Option<Rect> {
+        let tile = self.tiles.iter().find(|tile| tile.id == id)?;
+        self.monitor_showing(tile.space)
+            .map(|monitor| monitor.work_area)
+    }
+
     /// Makes the focused window larger or smaller along `axis`. Returns whether
     /// anything changed.
     pub fn resize_focused(&mut self, axis: Axis, grow: bool) -> bool {
@@ -1181,6 +1209,8 @@ impl<P: Platform> Engine<P> {
         let arranged = self.arranged().contains(&id);
         if !arranged {
             self.adopt_position(id);
+            // It stays where the user left it.
+            self.settled.push(id);
             return;
         }
         // Dropped at an edge of the screen, Windows also changes its size.
@@ -1202,6 +1232,9 @@ impl<P: Platform> Engine<P> {
         let cursor = self.platform.cursor();
         let point = cursor.filter(|_| drag.is_some_and(|drag| drag.by_mouse));
         self.put_under(id, point.unwrap_or_else(|| center(frame)), false);
+        if !self.arranged().contains(&id) {
+            self.settled.push(id);
+        }
     }
 
     /// Gives a tiled window the place at `point`. While the user still holds
@@ -1453,6 +1486,7 @@ impl<P: Platform> Engine<P> {
                 denied: false,
                 slot: Slot::default(),
                 measured: false,
+                silences: 0,
             });
         }
         self.windows.insert(id, (window, disposition));
@@ -1526,6 +1560,9 @@ mod tests {
         foreground: Option<WindowId>,
         cursor: Option<(i32, i32)>,
         min_sizes: BTreeMap<WindowId, (i32, i32)>,
+        /// Windows whose application does not answer, and times it was asked.
+        busy: Vec<WindowId>,
+        questions: u32,
     }
 
     #[derive(Clone, Default)]
@@ -1552,13 +1589,13 @@ mod tests {
         fn cursor(&self) -> Option<(i32, i32)> {
             self.0.borrow().cursor
         }
-        fn min_size(&self, id: WindowId) -> (i32, i32) {
-            self.0
-                .borrow()
-                .min_sizes
-                .get(&id)
-                .copied()
-                .unwrap_or_default()
+        fn min_size(&self, id: WindowId) -> Option<(i32, i32)> {
+            let mut desktop = self.0.borrow_mut();
+            if desktop.busy.contains(&id) {
+                desktop.questions += 1;
+                return None;
+            }
+            Some(desktop.min_sizes.get(&id).copied().unwrap_or_default())
         }
     }
 
@@ -2014,6 +2051,40 @@ mod tests {
         let (fake, mut engine) = tiled(Layout::Columns, &[(1, 1), (2, 1)]);
         fake.0.borrow_mut().min_sizes.insert(WindowId(2), (700, 0));
         assert_eq!(settle(&fake, &mut engine), [(1, 0, 300), (2, 300, 700)]);
+    }
+
+    #[test]
+    fn a_busy_application_is_asked_again_but_not_forever() {
+        let (fake, mut engine) = tiled(Layout::Columns, &[(1, 1), (2, 1)]);
+        fake.0.borrow_mut().min_sizes.insert(WindowId(2), (700, 0));
+        fake.0.borrow_mut().busy = vec![WindowId(1), WindowId(2)];
+        assert_eq!(settle(&fake, &mut engine), [(1, 0, 500), (2, 500, 500)]);
+        fake.0.borrow_mut().busy = vec![WindowId(1)];
+        assert_eq!(settle(&fake, &mut engine), [(1, 0, 300), (2, 300, 700)]);
+        for _ in 0..10 {
+            settle(&fake, &mut engine);
+        }
+        assert!(fake.0.borrow().questions <= 2 * u32::from(MAX_SILENCES));
+    }
+
+    #[test]
+    fn a_window_dropped_where_no_layout_decides_stays_there() {
+        let (fake, mut engine) = tiled(Layout::Columns, &[(1, 1), (2, 1), (3, 2)]);
+        settle(&fake, &mut engine);
+        focus(&fake, &mut engine, 3);
+        engine.set_layout(Layout::Floating, false);
+        assert!(engine.take_settled().is_empty());
+        let there = Rect {
+            x: 1200,
+            y: 100,
+            width: 500,
+            height: 800,
+        };
+        change(&fake, 1, |window| window.monitor = MonitorId(2));
+        drag(&fake, &mut engine, 1, there);
+        assert_eq!(engine.take_settled(), [WindowId(1)]);
+        assert_eq!(engine.area_of(WindowId(1)), engine.area_of(WindowId(3)));
+        assert_ne!(engine.area_of(WindowId(1)), engine.area_of(WindowId(2)));
     }
 
     #[test]

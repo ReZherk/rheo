@@ -1,11 +1,17 @@
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::thread;
+use std::time::Duration;
 
 use rheo_core::{OriginalWindow, Rect, WindowId, WindowIdentity};
 use serde::{Deserialize, Serialize};
 
 use crate::write_atomic;
+
+/// An antivirus or a backup may have the file for a moment.
+const ATTEMPTS: u32 = 10;
+const PAUSE: Duration = Duration::from_millis(100);
 
 /// What Rheo has done to the windows of others: where they were before it moved
 /// them and which ones it is hiding. Kept on disk so that it can be undone even
@@ -17,6 +23,8 @@ use crate::write_atomic;
 pub struct WindowJournal {
     path: PathBuf,
     contents: Contents,
+    /// The file has something that could not be understood.
+    unreadable: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -27,7 +35,8 @@ struct Contents {
 
 impl WindowJournal {
     /// Opens the journal. Entries are left over from a run that could not
-    /// clean up. Fails if the file exists but cannot be understood.
+    /// clean up. Fails if the file exists but cannot be understood; then it is
+    /// put aside before anything else is written.
     pub fn open(path: &Path) -> (Self, io::Result<()>) {
         let (contents, result) = match read(path) {
             Ok(contents) => (contents, Ok(())),
@@ -37,9 +46,25 @@ impl WindowJournal {
             Self {
                 path: path.to_path_buf(),
                 contents,
+                unreadable: result.is_err(),
             },
             result,
         )
+    }
+
+    /// Puts aside a file that could not be understood, without losing it.
+    /// Returns where it is now.
+    pub fn set_aside(&mut self) -> io::Result<Option<PathBuf>> {
+        if !self.unreadable {
+            return Ok(None);
+        }
+        let kept = self.path.with_extension("unreadable.toml");
+        match fs::rename(&self.path, &kept) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+            _ => {}
+        }
+        self.unreadable = false;
+        Ok(Some(kept))
     }
 
     /// Windows that were moved.
@@ -105,11 +130,12 @@ impl WindowJournal {
 
     /// Undoes everything: shows what is hidden and returns what was moved.
     /// Windows that could not be shown stay recorded, to try again later.
+    /// `restore` is also told whether the window was one of the hidden ones.
     /// Returns what went wrong.
     pub fn undo(
         &mut self,
         mut show: impl FnMut(&WindowIdentity) -> io::Result<()>,
-        mut restore: impl FnMut(&OriginalWindow) -> io::Result<()>,
+        mut restore: impl FnMut(&OriginalWindow, bool) -> io::Result<()>,
     ) -> Vec<io::Error> {
         let mut problems = Vec::new();
         let mut left = Contents::default();
@@ -120,7 +146,8 @@ impl WindowJournal {
             }
         }
         for window in &self.contents.windows {
-            problems.extend(restore(window).err());
+            let hidden = self.contents.hidden.contains(&window.window);
+            problems.extend(restore(window, hidden).err());
         }
         problems.extend(self.replace(left).err());
         problems
@@ -130,6 +157,7 @@ impl WindowJournal {
         if contents == self.contents {
             return Ok(());
         }
+        self.set_aside()?;
         if contents == Contents::default() {
             match fs::remove_file(&self.path) {
                 Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
@@ -149,9 +177,19 @@ impl WindowJournal {
 }
 
 fn read(path: &Path) -> io::Result<Contents> {
-    let text = match fs::read_to_string(path) {
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Contents::default()),
-        other => other?,
+    let mut attempt = 1;
+    let text = loop {
+        match fs::read_to_string(path) {
+            Ok(text) => break text,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                return Ok(Contents::default());
+            }
+            Err(error) if attempt == ATTEMPTS || error.kind() == io::ErrorKind::InvalidData => {
+                return Err(error);
+            }
+            Err(_) => thread::sleep(PAUSE),
+        }
+        attempt += 1;
     };
     let file: File = toml::from_str(&text).map_err(io::Error::other)?;
     Ok(Contents {
@@ -314,14 +352,15 @@ mod tests {
                 1 => Err(io::ErrorKind::PermissionDenied.into()),
                 _ => Ok(()),
             },
-            |moved| {
+            |moved, hidden| {
+                assert!(hidden);
                 restored.push(moved.window.id.0);
                 Ok(())
             },
         );
         assert_eq!((problems.len(), restored), (1, vec![1, 2]));
         assert_eq!(journal.hidden(), [identity(1)]);
-        assert!(journal.undo(|_| Ok(()), |_| Ok(())).is_empty() && journal.is_empty());
+        assert!(journal.undo(|_| Ok(()), |_, _| Ok(())).is_empty() && journal.is_empty());
     }
 
     #[test]
@@ -361,7 +400,13 @@ mod tests {
         let home = TempHome::new();
         let path = home.paths().windows;
         fs::write(&path, "window = 3").unwrap();
-        let (journal, opened) = WindowJournal::open(&path);
+        let (mut journal, opened) = WindowJournal::open(&path);
         assert!(opened.is_err() && journal.windows().is_empty());
+        // It may be the only trace of something hidden.
+        journal.record([window(1, 0)]).unwrap();
+        let kept = path.with_extension("unreadable.toml");
+        assert_eq!(fs::read_to_string(kept).unwrap(), "window = 3");
+        assert!(WindowJournal::open(&path).1.is_ok());
+        assert_eq!(journal.set_aside().unwrap(), None);
     }
 }

@@ -125,7 +125,7 @@ impl Platform for Desktop {
         owner != 0 && owner == pid
     }
 
-    fn min_size(&self, id: WindowId) -> (i32, i32) {
+    fn min_size(&self, id: WindowId) -> Option<(i32, i32)> {
         crate::placement::min_size(id)
     }
 

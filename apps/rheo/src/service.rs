@@ -309,7 +309,10 @@ impl Service {
         }
         self.mover.show(&veil.show);
         if self.engine.is_tiling() {
-            let loose = self.engine.loose();
+            let settled = self.engine.take_settled();
+            self.mover.forget(&settled);
+            let loose = self.engine.loose().into_iter();
+            let loose: Vec<_> = loose.map(|id| (id, self.engine.area_of(id))).collect();
             self.mover.restore(&loose);
         } else if self.mover.restore_all() {
             self.engine.forget_placements();

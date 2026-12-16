@@ -323,12 +323,18 @@ fn run(commands: &Receiver<Command>) {
                     // The old one, if any, goes after the new one arrives, so
                     // that no key escapes in between.
                     let outcome = Hook::install().map(|new| hook = Some(new));
+                    if outcome.is_err() {
+                        // Nobody would do what the old one intercepts.
+                        hook = None;
+                    }
                     let _ = reply.send(outcome);
                 }
                 Command::Release => {
                     hook = None;
                     with_state(|state| {
                         state.unregister();
+                        // Nobody will see them go up.
+                        state.filter.forget_held();
                         if let Some(step) = state.hold.reset() {
                             state.follow(step);
                         }

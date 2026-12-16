@@ -59,6 +59,38 @@ fn windows_return_after_the_engine_is_killed() {
 }
 
 #[test]
+fn a_window_closed_to_the_notification_area_stays_there() {
+    let (_guard, home) = setup("");
+    let mut window = TestWindow::open();
+    window.command("maximize");
+    wait("maximized", || capture(window.id).unwrap().maximized);
+    let engine = home.start();
+    tiling(&engine, true);
+    window.wait_for_frame(column(0, 1));
+    window.command("hide");
+    wait("the window to hide", || {
+        Desktop.inspect(window.id).is_none()
+    });
+    tiling(&engine, false);
+    engine.stop();
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(Desktop.inspect(window.id).is_none());
+}
+
+#[test]
+fn turning_tiling_off_and_on_at_once_does_not_lose_the_original_place() {
+    let (_guard, home) = setup("");
+    let (a, b) = (TestWindow::open(), TestWindow::open());
+    let engine = home.start();
+    for _ in 0..5 {
+        tiling(&engine, true);
+        tiling(&engine, false);
+    }
+    a.wait_for_original();
+    b.wait_for_original();
+}
+
+#[test]
 fn the_layout_follows_windows_as_they_come_and_go() {
     let (_guard, home) = setup("enabled = true");
     let engine = home.start();

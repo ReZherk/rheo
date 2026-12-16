@@ -146,12 +146,39 @@ pub fn relocate(id: WindowId, frame: Rect, maximized: bool) -> io::Result<()> {
     };
     // A maximized window ignores orders to go to another monitor.
     place(id, normal)?;
-    restore(&OriginalWindow {
+    let (x, y) = reserved(normal);
+    let original = OriginalWindow {
         window,
         bounds: normal,
-        normal,
+        normal: Rect {
+            x: normal.x - x,
+            y: normal.y - y,
+            ..normal
+        },
         maximized,
-    })
+    };
+    restore(&original, true)
+}
+
+/// What the taskbar and the bars take at the left and at the top of the monitor
+/// where an area is. Windows discounts it from the normal position of windows.
+fn reserved(area: Rect) -> (i32, i32) {
+    let mut info = MONITORINFO {
+        cbSize: size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
+    // SAFETY: the rectangle is live and `info` announces its size.
+    let known = unsafe {
+        let monitor = MonitorFromRect(&to_rect(area), MONITOR_DEFAULTTONEAREST);
+        GetMonitorInfoW(monitor, &mut info)
+    };
+    if known == 0 {
+        return (0, 0);
+    }
+    (
+        info.rcWork.left - info.rcMonitor.left,
+        info.rcWork.top - info.rcMonitor.top,
+    )
 }
 
 /// Moves a window so that what is *seen* of it fills `frame`. Leaves the
@@ -176,9 +203,9 @@ pub fn place(id: WindowId, frame: Rect) -> io::Result<()> {
     set_bounds(hwnd, target)
 }
 
-/// Smallest visible size the application accepts, or zeros if it does not say.
+/// Smallest visible size the application accepts. `None` if it did not answer.
 /// This is the only question that waits for the application, and not for long.
-pub(crate) fn min_size(id: WindowId) -> (i32, i32) {
+pub(crate) fn min_size(id: WindowId) -> Option<(i32, i32)> {
     let hwnd = id.0 as HWND;
     let mut info = MINMAXINFO::default();
     let mut result = 0;
@@ -196,22 +223,36 @@ pub(crate) fn min_size(id: WindowId) -> (i32, i32) {
         )
     };
     if answered == 0 {
-        return (0, 0);
+        return None;
     }
     let (borders_x, borders_y) = borders(hwnd).map_or((0, 0), |borders| {
         (borders.left + borders.right, borders.top + borders.bottom)
     });
     let POINT { x, y } = info.ptMinTrackSize;
-    ((x - borders_x).max(0), (y - borders_y).max(0))
+    Some(((x - borders_x).max(0), (y - borders_y).max(0)))
 }
 
 /// Returns a window to its recorded place and state. Does nothing if the
-/// window no longer exists.
-pub fn restore(window: &OriginalWindow) -> io::Result<()> {
+/// window no longer exists. `appearing` says that Rheo has just shown it: any
+/// other hidden window was hidden by its application, and stays so.
+pub fn restore(window: &OriginalWindow, appearing: bool) -> io::Result<()> {
     if !still_exists(&window.window) {
         return Ok(());
     }
     let hwnd = window.window.id.0 as HWND;
+    // SAFETY: any handle value is accepted.
+    if !appearing && unsafe { IsWindowVisible(hwnd) } == 0 {
+        // Typically closed to the notification area.
+        let placement = WINDOWPLACEMENT {
+            length: size_of::<WINDOWPLACEMENT>() as u32,
+            flags: WPF_ASYNCWINDOWPLACEMENT,
+            showCmd: SW_HIDE as u32,
+            rcNormalPosition: to_rect(window.normal),
+            ..Default::default()
+        };
+        // SAFETY: `placement` is live and announces its own size.
+        return check(unsafe { SetWindowPlacement(hwnd, &placement) });
+    }
     // SAFETY: any handle value is accepted.
     let minimized = unsafe { IsIconic(hwnd) } != 0;
     let bounds = to_rect(window.bounds);

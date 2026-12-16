@@ -6,8 +6,8 @@ use std::ptr::null_mut;
 
 use windows_sys::Win32::Foundation::ERROR_FILE_NOT_FOUND;
 use windows_sys::Win32::System::Registry::{
-    HKEY_CURRENT_USER, REG_DWORD, REG_SZ, RRF_RT_REG_SZ, RegDeleteKeyValueW, RegDeleteTreeW,
-    RegGetValueW, RegSetKeyValueW,
+    HKEY_CURRENT_USER, REG_DWORD, REG_SZ, RRF_RT_REG_BINARY, RRF_RT_REG_SZ, RegDeleteKeyValueW,
+    RegDeleteTreeW, RegGetValueW, RegSetKeyValueW,
 };
 
 use crate::pipe::instance;
@@ -42,6 +42,26 @@ pub fn registry_text(key: &str, name: &str) -> Option<String> {
     (result == 0).then(|| from_wide(&buffer))
 }
 
+/// The first byte of some data. `None` if there is none.
+pub(crate) fn first_byte(key: &str, name: &str) -> Option<u8> {
+    let (key, name) = (wide(key), wide(name));
+    let mut buffer = [0u8; 64];
+    let mut size = size_of_val(&buffer) as u32;
+    // SAFETY: the strings end in null, and `size` announces the one of the buffer.
+    let result = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            key.as_ptr(),
+            name.as_ptr(),
+            RRF_RT_REG_BINARY,
+            null_mut(),
+            buffer.as_mut_ptr().cast(),
+            &mut size,
+        )
+    };
+    (result == 0 && size > 0).then_some(buffer[0])
+}
+
 /// Writes a text, creating its key if needed.
 pub fn set_registry_text(key: &str, name: &str, text: &str) -> io::Result<()> {
     let data: Vec<u8> = wide(text).into_iter().flat_map(u16::to_le_bytes).collect();
@@ -53,7 +73,7 @@ pub fn set_registry_number(key: &str, name: &str, number: u32) -> io::Result<()>
     set(key, name, REG_DWORD, &number.to_le_bytes())
 }
 
-fn set(key: &str, name: &str, kind: u32, data: &[u8]) -> io::Result<()> {
+pub(crate) fn set(key: &str, name: &str, kind: u32, data: &[u8]) -> io::Result<()> {
     let (key, name) = (wide(key), wide(name));
     // SAFETY: the strings end in null, and the data goes with its size.
     check(unsafe {

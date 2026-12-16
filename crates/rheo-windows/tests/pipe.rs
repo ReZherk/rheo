@@ -35,6 +35,18 @@ fn echo_server(name: &str) -> (Stopper, thread::JoinHandle<std::io::Result<()>>)
 }
 
 #[test]
+fn a_client_that_leaves_before_the_server_starts_does_no_harm() {
+    let name = unique_name();
+    let server = PipeServer::bind(&name).unwrap();
+    drop(std::fs::File::open(&name).unwrap());
+    let stopper = server.stopper();
+    let thread = thread::spawn(move || server.serve(|request| [request, b"\n"].concat()));
+    assert_eq!(call(&name, b"hello\n", TIMEOUT).unwrap(), b"hello");
+    stopper.stop();
+    thread.join().unwrap().unwrap();
+}
+
+#[test]
 fn answers_several_clients_and_stops_while_idle() {
     let name = unique_name();
     let (stopper, thread) = echo_server(&name);

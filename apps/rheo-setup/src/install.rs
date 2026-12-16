@@ -33,6 +33,8 @@ pub enum Failure {
     Busy,
     /// The new version does not start.
     Broken(String),
+    /// It failed and not even the previous version could return.
+    Halfway(String),
     /// Anything else.
     Other(String),
 }
@@ -79,6 +81,7 @@ pub fn install(
     };
     let engine = folder.join(ENGINE);
     let go_back = |done: &[&str]| {
+        let mut whole = true;
         for name in done {
             let (now, old) = (folder.join(name), folder.join(format!("{name}.old")));
             // A file that could not be put aside is still the old one.
@@ -86,31 +89,34 @@ pub fn install(
                 let _ = patiently(|| remove(&now));
             }
             if old.exists() {
-                let _ = patiently(|| fs::rename(&old, &now));
+                whole &= patiently(|| fs::rename(&old, &now)).is_ok();
             }
         }
         discard(folder, &files, updated);
         if was_running && updated {
-            let _ = run(places, &engine);
+            whole &= run(places, &engine).is_ok();
         }
+        whole
     };
     let mut done = Vec::new();
     for (name, _) in &files {
         // Also when it fails halfway.
         done.push(*name);
         if let Err(error) = replace(folder, name) {
-            go_back(&done);
-            return Err(cannot("replace", &folder.join(name), &error));
+            let whole = go_back(&done);
+            return Err(match cannot("replace", &folder.join(name), &error) {
+                Failure::Other(reason) if !whole => Failure::Halfway(reason),
+                failure => failure,
+            });
         }
     }
     let running = was_running || start;
-    if running
-        && let Err(reason) =
-            run(places, &engine).and_then(|engine| wait_for(places, engine, version))
-    {
-        let _ = stop(places);
-        go_back(&done);
-        return Err(Failure::Broken(reason));
+    if running && let Err(reason) = start_new(places, &engine, version) {
+        return Err(if go_back(&done) {
+            Failure::Broken(reason)
+        } else {
+            Failure::Halfway(reason)
+        });
     }
     for (name, _) in &files {
         // Whoever was using it may still be ending. The next time will try again.
@@ -241,8 +247,28 @@ fn run(places: &Places, engine: &Path) -> Result<Child, String> {
     command.spawn().map_err(|error| error.to_string())
 }
 
+/// Runs the new engine and checks it. If it does not work, it does not go on
+/// running: its file could not be replaced.
+fn start_new(places: &Places, program: &Path, version: &str) -> Result<(), String> {
+    let mut engine = run(places, program)?;
+    let outcome = wait_for(places, &mut engine, version);
+    if outcome.is_err() {
+        if stop(places).is_ok() {
+            // It may be ending.
+            let deadline = Instant::now() + Duration::from_secs(2);
+            while matches!(engine.try_wait(), Ok(None)) && Instant::now() < deadline {
+                thread::sleep(Duration::from_millis(20));
+            }
+        }
+        // What it hid or moved is in its journal, for the previous version.
+        let _ = engine.kill();
+        let _ = engine.wait();
+    }
+    outcome
+}
+
 /// Waits until this version answers.
-fn wait_for(places: &Places, mut engine: Child, version: &str) -> Result<(), String> {
+fn wait_for(places: &Places, engine: &mut Child, version: &str) -> Result<(), String> {
     let deadline = Instant::now() + WAIT;
     loop {
         let reason = match ask(places, &Request::Status) {
@@ -336,6 +362,7 @@ fn forget_settings(places: &Places) -> io::Result<()> {
         &paths.last_good,
         &paths.journal,
         &paths.windows,
+        &paths.windows.with_extension("unreadable.toml"),
         &paths.workspaces,
         &paths.launcher,
     ] {
@@ -353,13 +380,9 @@ fn forget_settings(places: &Places) -> io::Result<()> {
             }
         }
     }
-    if let Some(logs) = paths.log.parent()
-        && logs.is_dir()
-    {
-        // Nothing but the logs goes in it.
-        patiently(|| fs::remove_dir_all(logs))?;
-    }
-    for file in [&paths.config, &paths.journal] {
+    patiently(|| remove(&paths.log))?;
+    remove(&paths.log.with_extension("log.1"))?;
+    for file in [&paths.log, &paths.config, &paths.journal] {
         if let Some(folder) = file.parent() {
             let _ = fs::remove_dir(folder);
         }
@@ -382,6 +405,13 @@ fn remove_itself(folder: &Path) -> io::Result<()> {
         let _ = fs::remove_dir(folder);
         return Ok(());
     }
+    // With another name, so that it does not take with it whatever is installed
+    // in the meantime.
+    let leaving = folder.join(format!("rheo-setup-{}.leaving", std::process::id()));
+    let last = match fs::rename(&setup, &leaving) {
+        Ok(()) => leaving,
+        Err(_) => setup,
+    };
     // The names go apart, so that nothing in them is taken for an order. It
     // waits for as long as the last message may be on screen.
     let order = "/d /v:off /c \"for /l %i in (1,1,600) do @(del /f /q \"%RHEO_LAST%\" >nul 2>nul \
@@ -389,7 +419,7 @@ fn remove_itself(folder: &Path) -> io::Result<()> {
          & ping -n 2 127.0.0.1 >nul)\"";
     Command::new(system_program("cmd.exe"))
         .raw_arg(order)
-        .env("RHEO_LAST", &setup)
+        .env("RHEO_LAST", &last)
         .env("RHEO_FOLDER", folder)
         .current_dir(std::env::temp_dir())
         .stdin(Stdio::null())

@@ -1,7 +1,7 @@
 //! An ordinary window for the integration tests, controlled through stdin.
 //!
 //! `test_window [min_width min_height]` prints its handle and obeys one
-//! command per line: `show`, `maximize`, `minimize`, `restore`, `fullscreen`,
+//! command per line: `show`, `hide`, `maximize`, `minimize`, `restore`, `fullscreen`,
 //! `grab`, `slide x y width height`, `drag x y width height`, `close`, or `hang`, which stops responding.
 
 #![allow(unsafe_code, clippy::unwrap_used, clippy::panic)]
@@ -20,10 +20,10 @@ use windows_sys::Win32::UI::Accessibility::NotifyWinEvent;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, EVENT_SYSTEM_MOVESIZEEND,
     EVENT_SYSTEM_MOVESIZESTART, GWL_STYLE, GetMessageW, HWND_BOTTOM, MINMAXINFO, MSG, OBJID_WINDOW,
-    PostMessageW, RegisterClassExW, SW_MAXIMIZE, SW_RESTORE, SW_SHOWMINNOACTIVE, SW_SHOWNOACTIVATE,
-    SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetWindowLongPtrW,
-    SetWindowPos, ShowWindowAsync, WM_APP, WM_CLOSE, WM_GETMINMAXINFO, WNDCLASSEXW,
-    WS_OVERLAPPEDWINDOW, WS_POPUP, WS_VISIBLE,
+    PostMessageW, RegisterClassExW, SW_HIDE, SW_MAXIMIZE, SW_RESTORE, SW_SHOWMINNOACTIVE,
+    SW_SHOWNOACTIVATE, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
+    SetWindowLongPtrW, SetWindowPos, ShowWindowAsync, WM_APP, WM_CLOSE, WM_GETMINMAXINFO,
+    WNDCLASSEXW, WS_OVERLAPPEDWINDOW, WS_POPUP, WS_VISIBLE,
 };
 
 static MINIMUM: OnceLock<(i32, i32)> = OnceLock::new();
@@ -94,6 +94,8 @@ fn obey(window: HWND, command: &str) {
     match words[..] {
         // SAFETY: see above.
         ["show"] => unsafe { ShowWindowAsync(window, SW_SHOWNOACTIVATE) },
+        // SAFETY: see above.
+        ["hide"] => unsafe { ShowWindowAsync(window, SW_HIDE) },
         // SAFETY: see above.
         ["maximize"] => unsafe { ShowWindowAsync(window, SW_MAXIMIZE) },
         // SAFETY: see above.

@@ -1,18 +1,27 @@
 use std::io;
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
 
-use rheo_core::{Placement, Relocation, WindowId, WindowIdentity};
+use rheo_core::{OriginalWindow, Placement, Rect, Relocation, WindowId, WindowIdentity};
 use rheo_recovery::WindowJournal;
 use rheo_windows::{capture, hide, identify, place, relocate, restore, show, still_exists};
 use tracing::{info, warn};
 
 use crate::watchdog::Watchdog;
 
+/// Windows are asked to move and to appear, and they do it when they can. For
+/// this long, what is seen of them may still be what was before.
+const ON_THE_WAY: Duration = Duration::from_secs(3);
+
 /// Carries out the engine's plans. The only place in Rheo that moves or hides
 /// windows, and never before the way to undo it is on disk.
 pub(crate) struct Mover {
     journal: WindowJournal,
     watchdog: Watchdog,
+    /// Windows that are returning to their place, and since when.
+    returning: Vec<(OriginalWindow, Instant)>,
+    /// Windows that are appearing, and since when.
+    appearing: Vec<(WindowId, Instant)>,
 }
 
 /// A window that did not do what it was told.
@@ -42,6 +51,9 @@ impl Refused {
 impl Mover {
     /// Takes over the journal, undoing first what an earlier run could not.
     pub(crate) fn new(mut journal: WindowJournal, home: Option<PathBuf>) -> Self {
+        let now = Instant::now();
+        let returning = journal.windows().iter().map(|window| (*window, now));
+        let returning = returning.collect();
         if !journal.is_empty() {
             info!("returning windows left by a run that did not end cleanly");
             for error in journal.undo(show, restore) {
@@ -51,6 +63,8 @@ impl Mover {
         Self {
             journal,
             watchdog: Watchdog::new(home),
+            returning,
+            appearing: Vec::new(),
         }
     }
 
@@ -61,8 +75,10 @@ impl Mover {
         self.journal.retain(still_exists)?;
         let new = plan
             .iter()
-            .filter(|placement| !self.journal.contains(placement.id));
-        let new: Vec<_> = new.filter_map(|placement| capture(placement.id)).collect();
+            .filter(|placement| !self.journal.contains(placement.id))
+            .map(|placement| placement.id)
+            .collect::<Vec<_>>();
+        let new: Vec<_> = new.into_iter().filter_map(|id| self.original(id)).collect();
         self.journal.record(new)?;
         let mut refused = Vec::new();
         for placement in plan {
@@ -76,10 +92,33 @@ impl Mover {
         Ok(refused)
     }
 
+    /// Where a window is or, if it has not finished returning, where it goes.
+    fn original(&mut self, id: WindowId) -> Option<OriginalWindow> {
+        self.returning
+            .retain(|(_, since)| since.elapsed() < ON_THE_WAY);
+        let now = capture(id)?;
+        let mut returning = self.returning.iter().map(|(window, _)| window);
+        let known = returning.find(|window| window.window == now.window);
+        Some(known.copied().unwrap_or(now))
+    }
+
+    /// Forgets where these windows were: the user has left them elsewhere.
+    pub(crate) fn forget(&mut self, windows: &[WindowId]) {
+        if windows.is_empty() {
+            return;
+        }
+        self.returning
+            .retain(|(window, _)| !windows.contains(&window.window.id));
+        if let Err(error) = self.journal.retain(|window| !windows.contains(&window.id)) {
+            warn!(%error, "cannot update the window journal");
+        }
+    }
+
     /// Moves a window because the user sent it elsewhere. That is its place
     /// from now on, so there is nothing to return it to.
     pub(crate) fn relocate(&mut self, order: Relocation) {
         let id = order.id;
+        self.returning.retain(|(window, _)| window.window.id != id);
         if let Err(error) = self
             .journal
             .retain(|window| window.id != id)
@@ -129,6 +168,10 @@ impl Mover {
                 Err(error) => warn!(id = window.id.0, %error, "cannot show a window"),
             }
         }
+        let now = Instant::now();
+        self.appearing
+            .retain(|(_, since)| since.elapsed() < ON_THE_WAY);
+        self.appearing.extend(shown.iter().map(|id| (*id, now)));
         self.forget_hidden(&shown);
     }
 
@@ -148,9 +191,40 @@ impl Mover {
         self.journal.hidden().iter().any(|window| window.id == id)
     }
 
-    /// Returns these windows to their original place, if they were moved.
-    pub(crate) fn restore(&mut self, windows: &[WindowId]) -> bool {
-        self.restore_where(|window| windows.contains(&window))
+    /// Returns these windows to their original place, if they were moved. Those
+    /// that now belong to another monitor, whose space is given, stay in it.
+    pub(crate) fn restore(&mut self, windows: &[(WindowId, Option<Rect>)]) {
+        for (id, area) in windows {
+            let mut known = self.journal.windows().iter();
+            let original = known.find(|window| window.window.id == *id).copied();
+            let (Some(original), Some(area)) = (original, area) else {
+                continue;
+            };
+            let Rect {
+                x,
+                y,
+                width,
+                height,
+            } = original.bounds;
+            let (x, y) = (x + width / 2, y + height / 2);
+            let inside =
+                (area.x..area.right()).contains(&x) && (area.y..area.bottom()).contains(&y);
+            if inside || self.is_hidden(*id) {
+                continue;
+            }
+            let (width, height) = (width.min(area.width), height.min(area.height));
+            self.relocate(Relocation {
+                id: *id,
+                frame: Rect {
+                    x: area.x + (area.width - width) / 2,
+                    y: area.y + (area.height - height) / 2,
+                    width,
+                    height,
+                },
+                maximized: original.maximized,
+            });
+        }
+        self.restore_where(|window| windows.iter().any(|(id, _)| *id == window));
     }
 
     /// Returns every window to its original place. Returns whether there were.
@@ -170,10 +244,17 @@ impl Mover {
             return false;
         }
         for window in &chosen {
-            if let Err(error) = restore(window) {
+            let id = window.window.id;
+            let mut appearing = self.appearing.iter();
+            let appearing =
+                appearing.any(|(other, since)| *other == id && since.elapsed() < ON_THE_WAY);
+            if let Err(error) = restore(window, appearing) {
                 warn!(id = window.window.id.0, %error, "cannot return a window to its place");
             }
         }
+        let now = Instant::now();
+        self.returning
+            .extend(chosen.iter().map(|window| (*window, now)));
         let done = |window: &WindowIdentity| chosen.iter().any(|other| other.window == *window);
         if let Err(error) = self.journal.retain(|window| !done(window)) {
             warn!(%error, "cannot update the window journal");
