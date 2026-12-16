@@ -8,7 +8,7 @@
 
 Requisitos: Windows 11 de 64 bits, Rust estable y las Build Tools de Visual Studio (C++).
 
-Para instalarlo, `powershell -ExecutionPolicy Bypass -File scripts/package.ps1` crea `dist\Rheo-Setup-0.1.0.exe`. Para probarlo sin instalar:
+Para instalarlo, `powershell -ExecutionPolicy Bypass -File scripts/package.ps1` crea `dist\Rheo-Setup-0.1.1.exe`. Para probarlo sin instalar:
 
 ```powershell
 cargo build --release

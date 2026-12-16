@@ -74,7 +74,7 @@ dependencies = [
 
 [[package]]
 name = "rheo"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rheo-bar",
  "rheo-config",
@@ -94,7 +94,7 @@ dependencies = [
 
 [[package]]
 name = "rheo-bar"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rheo-core",
  "rheo-ipc",
@@ -103,7 +103,7 @@ dependencies = [
 
 [[package]]
 name = "rheo-config"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rheo-input",
  "rheo-ipc",
@@ -115,25 +115,25 @@ dependencies = [
 
 [[package]]
 name = "rheo-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rheo-layout",
 ]
 
 [[package]]
 name = "rheo-dock"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rheo-render",
 ]
 
 [[package]]
 name = "rheo-input"
-version = "0.1.0"
+version = "0.1.1"
 
 [[package]]
 name = "rheo-ipc"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -141,7 +141,7 @@ dependencies = [
 
 [[package]]
 name = "rheo-launcher"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rheo-ipc",
  "rheo-render",
@@ -150,11 +150,11 @@ dependencies = [
 
 [[package]]
 name = "rheo-layout"
-version = "0.1.0"
+version = "0.1.1"
 
 [[package]]
 name = "rheo-recovery"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rheo-config",
  "rheo-core",
@@ -164,11 +164,11 @@ dependencies = [
 
 [[package]]
 name = "rheo-render"
-version = "0.1.0"
+version = "0.1.1"
 
 [[package]]
 name = "rheo-search"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rheo-ipc",
  "rheo-layout",
@@ -177,7 +177,7 @@ dependencies = [
 
 [[package]]
 name = "rheo-settings"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rheo-config",
  "rheo-input",
@@ -189,7 +189,7 @@ dependencies = [
 
 [[package]]
 name = "rheo-setup"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rheo-config",
  "rheo-ipc",
@@ -200,7 +200,7 @@ dependencies = [
 
 [[package]]
 name = "rheo-shortcuts"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rheo-config",
  "rheo-input",
@@ -212,7 +212,7 @@ dependencies = [
 
 [[package]]
 name = "rheo-windows"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rheo-core",
  "rheo-input",
@@ -224,7 +224,7 @@ dependencies = [
 
 [[package]]
 name = "rheoctl"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rheo-config",
  "rheo-core",

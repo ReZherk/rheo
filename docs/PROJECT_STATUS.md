@@ -2,7 +2,7 @@
 
 Actualizado: 2026-12-15. Se actualiza en cada cambio relevante.
 
-**Fase actual:** la 10. Hechos la revisión completa del código y sus correcciones, la guía corta y la publicación en GitHub con licencia MIT. Faltan 7 días de uso real sin fallos y ver Rheo abrirse al iniciar sesión: el usuario lo instaló y marcó la casilla el 2026-12-15. De la 8 está hecho el dock, que el usuario ha probado; ocultar la barra de tareas queda pendiente de que lo pida. La 7 se cerró con temas, ventana de ajustes, centro de control y asistente de atajos; el resto está [aplazado](../ROADMAP.md). Fases 0, 1, 3, 4, 5 y 6 implementadas; de la 2 faltan los extras. El usuario usa el tiling, los atajos, los workspaces y el lanzador en su escritorio.
+**Fase actual:** la 10. Hechos la revisión completa del código y sus correcciones, la guía corta y la publicación en GitHub con licencia MIT. El usuario lo instaló el 2026-12-15 y, al reiniciar, Rheo se abrió solo. Faltan la actualización a 0.1.1 y 7 días de uso real sin fallos. De la 8 está hecho el dock, que el usuario ha probado; ocultar la barra de tareas queda pendiente de que lo pida. La 7 se cerró con temas, ventana de ajustes, centro de control y asistente de atajos; el resto está [aplazado](../ROADMAP.md). Fases 0, 1, 3, 4, 5 y 6 implementadas; de la 2 faltan los extras. El usuario usa el tiling, los atajos, los workspaces y el lanzador en su escritorio.
 
 ## Implementado
 
@@ -30,7 +30,7 @@ De los workspaces de la especificación faltan el fondo y el perfil (aplazados).
 
 1. **Probar tiling, atajos y workspaces con aplicaciones y teclado reales** ([lista](TESTING.md#solo-a-mano)) y corregir lo que aparezca. Es lo más valioso ahora.
 2. Dock: preguntar al usuario antes de ocultar la barra de tareas con el ocultado automático oficial, que debe volver siempre. Está por decidir si los iconos crecen al pasar el ratón.
-3. Que el usuario actualice con `dist\Rheo-Setup-0.1.0.exe` (`scripts/package.ps1`) y lo use 7 días. CI aún no ha terminado en verde: falló una prueba de `crates/rheo-windows/tests/desktop.rs` cuya ventana no cabía en su pantalla; corregida, por confirmar allí.
+3. Que el usuario actualice con `dist\Rheo-Setup-0.1.1.exe` (`scripts/package.ps1`) y lo use 7 días. CI aún no ha terminado en verde: falló una prueba de `crates/rheo-windows/tests/desktop.rs` cuya ventana no cabía en su pantalla; corregida, por confirmar allí. Cada instalador que se entregue sube la versión, para que se distinga.
 4. Extras pendientes de la fase 2:
    - Reglas por aplicación para flotar o elegir monitor; ventanas siempre visibles.
    - Bordes de la ventana enfocada, si DWM los permite entre procesos.
@@ -76,7 +76,7 @@ Realizadas el 2026-12-15 en Windows 11 Home 26200, dos monitores al 100 %:
 
 Pendientes:
 
-- **Instalador en el sitio real:** el usuario instaló y todo quedó en su sitio. Falta el inicio con Windows en un inicio de sesión, desinstalar de verdad, SmartScreen y otros antivirus.
+- **Instalador en el sitio real:** el usuario instaló y todo quedó en su sitio. Tras reiniciar, Rheo arrancó solo 45 s después del escritorio, y el apagado de Windows lo cerró limpiamente. Falta actualizar y desinstalar de verdad, SmartScreen y otros antivirus.
 - **Correcciones de la revisión:** con pruebas las del motor, el pipe, el registro de ventanas, la configuración, los ajustes y el instalador. Sin prueba automática: escalas distintas, pantalla completa, Alt+F4, Shift+F10, lector de pantalla real y contraste alto.
 - **Tiling con más aplicaciones reales:** el usuario lo activó con Edge, ChatGPT, dos Exploradores y Orca. Apareció un solape porque no cabían en una columna; corregido, y el usuario confirmó que ya se ve bien. Señaló también que arrastrar al lado izquierdo no añadía la ventana; corregido, y lo dio por bueno.
 - Juegos reales: solo se han probado equivalentes simulados. Con una ventana elevada real (el Administrador de tareas del usuario) Rheo la deja fuera y sigue con las demás.
