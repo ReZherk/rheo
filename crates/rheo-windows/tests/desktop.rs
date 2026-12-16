@@ -116,8 +116,9 @@ fn moves_in_quick_succession_end_in_the_right_place() {
     }
     let area = Desktop.monitors()[0].work_area;
     let frame = |size: i32| Rect::from_edges(area.x, area.y, area.x + size, area.y + size);
-    // Large steps and small ones, which are harder to tell from a border.
-    for (one, other) in [(400, 800), (600, 610)] {
+    // Large steps and small ones, which are harder to tell from a border. They
+    // fit in a small screen, such as the one of CI.
+    for (one, other) in [(300, 600), (600, 610)] {
         for round in 0..150 {
             place(helper.1, frame(one)).unwrap();
             std::thread::sleep(Duration::from_micros(round * 10));

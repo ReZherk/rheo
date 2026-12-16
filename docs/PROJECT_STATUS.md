@@ -30,7 +30,7 @@ De los workspaces de la especificación faltan el fondo y el perfil (aplazados).
 
 1. **Probar tiling, atajos y workspaces con aplicaciones y teclado reales** ([lista](TESTING.md#solo-a-mano)) y corregir lo que aparezca. Es lo más valioso ahora.
 2. Dock: preguntar al usuario antes de ocultar la barra de tareas con el ocultado automático oficial, que debe volver siempre. Está por decidir si los iconos crecen al pasar el ratón.
-3. Que el usuario actualice con `dist\Rheo-Setup-0.1.0.exe` (`scripts/package.ps1`) y lo use 7 días. CI falló en la primera publicación porque el cargo de GitHub deja los ejemplos en otra carpeta; corregido en `crates/rheo-windows/tests/desktop.rs`, por confirmar allí.
+3. Que el usuario actualice con `dist\Rheo-Setup-0.1.0.exe` (`scripts/package.ps1`) y lo use 7 días. CI aún no ha terminado en verde: falló una prueba de `crates/rheo-windows/tests/desktop.rs` cuya ventana no cabía en su pantalla; corregida, por confirmar allí.
 4. Extras pendientes de la fase 2:
    - Reglas por aplicación para flotar o elegir monitor; ventanas siempre visibles.
    - Bordes de la ventana enfocada, si DWM los permite entre procesos.
@@ -68,6 +68,7 @@ Realizadas el 2026-12-15 en Windows 11 Home 26200, dos monitores al 100 %:
 - Atajos con pulsaciones simuladas: solo se oculta lo configurado, Inicio no se abre, el foco cambia con el equipo en uso, y pausar, parar o matar el motor devuelve el teclado.
 - Motor en *release* sobre un escritorio real: 19 ventanas, clasificadas como se esperaba, y dos monitores con coordenadas negativas.
 - Ajustes, centro de control y guía de atajos en un escritorio aparte: abrir, cambiar de página, guardar, cambiar un atajo y verlo en la guía, reflejar un cambio hecho desde fuera y cerrar con Escape.
+- En CI, sobre un escritorio real de GitHub (`0e06428`, 2026-12-16): las pruebas de barra (5), dock (3, con la de reservar su espacio) y teclado (4) que no son bajo demanda.
 - Instalador real en carpetas y registro aislados: instalar, actualizar en marcha, versión que no arranca, instalador dañado y desinstalar. Sus ventanas, vistas en un escritorio aparte.
 - Dock en un escritorio aparte, con ventanas de prueba: ir a una de otro workspace, minimizar, restaurar, fijar, quitar, menú y cerrar; visto en claro y oscuro, con el nombre encima. También con todas las demás pruebas que no necesitan el escritorio real.
 - [Rendimiento](PERFORMANCE.md) del motor, los ajustes y el dock medido.
