@@ -30,7 +30,7 @@ De los workspaces de la especificación faltan el fondo y el perfil (aplazados).
 
 1. **Probar tiling, atajos y workspaces con aplicaciones y teclado reales** ([lista](TESTING.md#solo-a-mano)) y corregir lo que aparezca. Es lo más valioso ahora.
 2. Dock: preguntar al usuario antes de ocultar la barra de tareas con el ocultado automático oficial, que debe volver siempre. Está por decidir si los iconos crecen al pasar el ratón.
-3. Que el usuario actualice con `dist\Rheo-Setup-0.1.1.exe` (`scripts/package.ps1`) y lo use 7 días. CI aún no ha terminado en verde: falló una prueba de `crates/rheo-windows/tests/desktop.rs` cuya ventana no cabía en su pantalla; corregida, por confirmar allí. Cada instalador que se entregue sube la versión, para que se distinga.
+3. Que el usuario actualice con `dist\Rheo-Setup-0.1.1.exe` (`scripts/package.ps1`) y lo use 7 días. CI termina en verde desde `3b8c7f1`. Cada instalador que se entregue sube la versión, para que se distinga.
 4. Extras pendientes de la fase 2:
    - Reglas por aplicación para flotar o elegir monitor; ventanas siempre visibles.
    - Bordes de la ventana enfocada, si DWM los permite entre procesos.
