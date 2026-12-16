@@ -2,15 +2,25 @@
 
 Rheo está en pre-alfa. Organiza ventanas en mosaico, con atajos de teclado o desde la terminal.
 
+## Instalar
+
+Abre `Rheo-Setup-<versión>.exe` y pulsa «Instalar». Es solo para tu usuario y no pide permisos de administrador. Como aún no tiene firma digital, Windows puede avisar de un editor desconocido si lo has descargado.
+
+«Rheo» queda en el menú Inicio: lo pone en marcha si hace falta y abre sus ajustes. Para actualizar, abre el instalador nuevo: conserva tus ajustes y, si la versión nueva no arranca, deja la anterior.
+
+**Abrir Rheo con Windows** es la primera casilla de los ajustes, apagada hasta que la marques. Si lo desactivas desde el Administrador de tareas, para volver a activarlo quita la marca y ponla otra vez.
+
 ## Arrancar y parar
 
-```powershell
-rheo                 # primer plano; Ctrl+C para salir
-rheo --safe-mode     # ignora la configuración y arranca en pausa
-rheoctl stop         # cierre limpio desde otra terminal
-```
+Los comandos de esta guía están en `%LOCALAPPDATA%\Programs\Rheo`. Para usarlos por su nombre, abre ahí la terminal y escribe `.\` delante, por ejemplo `.\rheoctl status`.
 
-Sin ventana de consola: `Start-Process rheo -WindowStyle Hidden`.
+```powershell
+rheo                 # en segundo plano, sin ventana
+rheo --open          # y abre los ajustes, también si ya estaba en marcha
+rheo --safe-mode     # ignora la configuración y arranca en pausa
+rheoctl stop         # cierre limpio
+rheoctl autostart on # abrir Rheo con Windows; off para dejar de hacerlo
+```
 
 ## Ver qué hace
 
@@ -227,4 +237,6 @@ Tras tres fallos seguidos, Rheo arranca en modo seguro: valores predeterminados 
 
 ## Desinstalar
 
-`rheoctl stop`, borra los ejecutables y, si quieres, `%APPDATA%\Rheo` y `%LOCALAPPDATA%\Rheo`. No hay nada más en el sistema.
+En Configuración → Aplicaciones → Aplicaciones instaladas, busca Rheo y pulsa «Desinstalar». Las ventanas vuelven a su sitio. Tus ajustes se conservan por si vuelves, salvo que marques «Borrar también mis ajustes».
+
+Si lo usabas sin instalar: `rheoctl autostart off`, `rheoctl stop`, borra los ejecutables y, si quieres, `%APPDATA%\Rheo` y `%LOCALAPPDATA%\Rheo`.

@@ -8,16 +8,19 @@
 
 Requisitos: Windows 11 de 64 bits, Rust estable y las Build Tools de Visual Studio (C++).
 
+Para instalarlo, `powershell -ExecutionPolicy Bypass -File scripts/package.ps1` crea `dist\Rheo-Setup-0.1.0.exe`. Para probarlo sin instalar:
+
 ```powershell
 cargo build --release
-.\target\release\rheo.exe            # motor; Ctrl+C para salir
-.\target\release\rheoctl.exe status  # desde otra terminal
+.\target\release\rheo.exe            # motor, en segundo plano
+.\target\release\rheoctl.exe status
 .\target\release\rheoctl.exe tiling on    # organiza tus ventanas
 .\target\release\rheoctl.exe keys on      # atajos: SUPER+flechas, SUPER+1…9
 .\target\release\rheoctl.exe tiling off   # las devuelve a su sitio
+.\target\release\rheoctl.exe stop
 ```
 
-No necesita configuración, permisos de administrador ni instalación, y no modifica el sistema. Anota cómo deshacer cada cambio antes de mover u ocultar una ventana. Más en la [guía de uso](docs/guides/getting-started.md).
+No necesita configuración ni permisos de administrador, y sin instalar no modifica el sistema. Anota cómo deshacer cada cambio antes de mover u ocultar una ventana. Más en la [guía de uso](docs/guides/getting-started.md).
 
 ## Documentación
 

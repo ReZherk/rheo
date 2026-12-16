@@ -6,6 +6,9 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y [versio
 
 ### Añadido
 
+- **Instalador** para el usuario actual, sin administrador: entrada en el menú Inicio, actualización que vuelve atrás si falla y desinstalación desde Windows, conservando los ajustes si se quiere.
+- **Abrir Rheo con Windows**, apagado de forma predeterminada: en los ajustes o con `rheoctl autostart on|off`.
+- `rheo --open` abre los ajustes, y arranca Rheo si hace falta.
 - **Dock**, apagado de forma predeterminada: los programas abiertos y los que elijas, en el centro de la parte inferior de la pantalla principal. Un clic abre el programa o va a su ventana, esté en el workspace que esté; con el clic derecho se fija, se quita o se cierra. `rheoctl dock on|off`, el lanzador, los ajustes o `[dock]`. No toca la barra de tareas.
 - **Asistente de atajos**: al mantener SUPER aparece una guía con los atajos que sirven en ese momento (`keyboard.guide_ms`, 0 para apagarla), y la página «Atajos» de los ajustes los muestra, los cambia, avisa de los que ya están ocupados y los devuelve al original.
 - **Centro de control**: SUPER+A, su botón en la barra, `rheoctl control` o el lanzador. Volumen general y de cada aplicación, brillo del portátil, red, Bluetooth, multimedia, tema, tiling, atajos y pausa, sin cerrarse al usarlo.
@@ -37,6 +40,10 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y [versio
 - Modo seguro automático tras tres ejecuciones fallidas seguidas, o manual con `rheo --safe-mode`.
 - IPC local versionado, restringido al usuario actual.
 - Documentación, ADR, validaciones automáticas y CI.
+
+### Cambiado
+
+- `rheo.exe` funciona en segundo plano, sin ventana de consola: se para con `rheoctl stop`, ya no con Ctrl+C.
 
 ### Corregido
 

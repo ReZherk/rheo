@@ -3,3 +3,4 @@
 .vs/
 .idea/
 .claude/settings.local.json
+/dist

@@ -17,6 +17,7 @@
 | [rheo-recovery](rheo-recovery.md) | Que Rheo siempre pueda arrancar en un estado utilizable. |
 | [rheo-windows](rheo-windows.md) | Ser el único punto de contacto con Win32, con una interfaz segura. |
 | [rheo](rheo.md) | El motor residente: une los crates y mantiene el proceso vivo. |
+| [rheo-setup](rheo-setup.md) | Instalar, actualizar y quitar Rheo para el usuario actual. |
 | [rheoctl](rheoctl.md) | Controlar y diagnosticar Rheo desde la terminal. |
 
 Cada documento sigue el mismo índice. La API detallada está en el código: `cargo doc --workspace --no-deps --open`.

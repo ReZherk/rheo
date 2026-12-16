@@ -10,7 +10,7 @@ use std::time::Duration;
 use rheo_config::Paths;
 use rheo_ipc::{Monitor, Rect, Request, Response, Status, Window, Workspace};
 use rheo_recovery::{RunState, WindowJournal, repair_config};
-use rheo_windows::{allow_focus_change, call, pipe_name, restore, show};
+use rheo_windows::{Autostart, allow_focus_change, call, pipe_name, restore, show};
 
 const USAGE: &str = "\
 Usage: rheoctl <command>
@@ -70,6 +70,8 @@ Keyboard:
   Ctrl+Alt+Win+P pauses and resumes Rheo, always
 
 With or without an engine:
+  autostart on|off
+             Open Rheo with Windows, or stop doing it
   doctor     Check the system, the configuration and the last run
   recover    Repair a broken configuration, leave safe mode and return
              windows that a crashed engine left hidden or out of place
@@ -98,6 +100,8 @@ fn main() -> ExitCode {
     let request = match words[..] {
         ["doctor"] => return finish(with_paths(doctor::run)),
         ["recover"] => return finish(with_paths(recover)),
+        ["autostart", "on"] => return finish(with_paths(|paths| autostart(paths, true))),
+        ["autostart", "off"] => return finish(with_paths(|paths| autostart(paths, false))),
         ["--version"] => {
             println!("rheoctl {}", env!("CARGO_PKG_VERSION"));
             return ExitCode::SUCCESS;
@@ -157,6 +161,23 @@ fn ask(paths: &Paths, request: &Request) -> Result<Response, Failure> {
         Response::Error { message } => Err(message.into()),
         response => Ok(response),
     }
+}
+
+/// Windows keeps it, so the engine has nothing to do with it.
+fn autostart(paths: &Paths, on: bool) -> Result<(), Failure> {
+    let own = std::env::current_exe().map_err(|e| format!("cannot find the engine: {e}"))?;
+    let engine = own.with_file_name("rheo.exe");
+    if on && !engine.exists() {
+        return Err(Failure::Other(format!(
+            "{} does not exist",
+            engine.display()
+        )));
+    }
+    Autostart::new(&engine, paths.isolated_home.as_deref())
+        .set(on)
+        .map_err(|e| format!("Windows did not accept it: {e}"))?;
+    println!("Done");
+    Ok(())
 }
 
 /// Safe to run at any time and any number of times.

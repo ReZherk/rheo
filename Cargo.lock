@@ -188,6 +188,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "rheo-setup"
+version = "0.1.0"
+dependencies = [
+ "rheo-config",
+ "rheo-ipc",
+ "rheo-recovery",
+ "rheo-render",
+ "rheo-windows",
+]
+
+[[package]]
 name = "rheo-shortcuts"
 version = "0.1.0"
 dependencies = [

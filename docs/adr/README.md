@@ -30,3 +30,4 @@ Para crear uno, copia [template.md](template.md) con el siguiente número y añ�
 | [0022](0022-centro-de-control.md) | Centro de control | Aceptada |
 | [0023](0023-asistente-de-atajos.md) | Asistente de atajos | Aceptada |
 | [0024](0024-dock.md) | Dock propio de aplicaciones | Aceptada |
+| [0025](0025-instalador-propio.md) | Instalador propio por usuario | Aceptada |

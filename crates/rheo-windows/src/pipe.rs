@@ -52,14 +52,19 @@ pub fn pipe_name(isolated_home: Option<&Path>) -> String {
     unsafe { ProcessIdToSessionId(std::process::id(), &mut session) };
     let mut name = format!(r"\\.\pipe\rheo-{session}");
     if let Some(home) = isolated_home {
-        // FNV-1a: stable across builds, unlike the standard library's hasher.
-        let path = home.to_string_lossy().to_lowercase();
-        let hash = path.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
-            (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
-        });
-        name.push_str(&format!("-{hash:016x}"));
+        name.push_str(&format!("-{}", instance(home)));
     }
     name
+}
+
+/// Tells an isolated instance apart from the others.
+pub(crate) fn instance(home: &Path) -> String {
+    // FNV-1a: stable across builds, unlike the standard library's hasher.
+    let path = home.to_string_lossy().to_lowercase();
+    let hash = path.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+    });
+    format!("{hash:016x}")
 }
 
 /// Sends one request and waits for the answer.

@@ -19,11 +19,11 @@ use rheo_render::{Attention, Color, Image, Language, Scene, Theme};
 use rheo_settings::Settings;
 use rheo_shortcuts::{Around, guide};
 use rheo_windows::{
-    ComputerWatch, Desktop, DockShape, FieldColors, Glance, PaletteApp, PaletteShape, PanelApp,
-    Parts, Process, Signal, Signals, Strip, StripApp, StripShape, Wanted, WindowApp, WindowShape,
-    allow_focus_change, app_name, app_of, app_target, call, clock, copy_text, describe_app,
-    enable_dpi_awareness, icon, installed_apps, language, launch, pipe_name, power, preferences,
-    run_ui, user_files,
+    Autostart, ComputerWatch, Desktop, DockShape, FieldColors, Glance, PaletteApp, PaletteShape,
+    PanelApp, Parts, Process, Signal, Signals, Strip, StripApp, StripShape, Wanted, WindowApp,
+    WindowShape, allow_focus_change, app_name, app_of, app_target, call, clock, copy_text,
+    describe_app, enable_dpi_awareness, icon, installed_apps, language, launch, pipe_name, power,
+    preferences, run_ui, user_files,
 };
 
 const TIMEOUT: Duration = Duration::from_secs(2);
@@ -72,6 +72,8 @@ fn run(pid: u32) -> Result<(), String> {
         adjust: Adjust {
             pipe: pipe.clone(),
             file: paths.config,
+            autostart: engine_program()
+                .map(|program| Autostart::new(&program, paths.isolated_home.as_deref())),
             settings: Settings::new(language()),
             revision: None,
         },
@@ -128,6 +130,12 @@ fn lock(news: &Mutex<News>) -> MutexGuard<'_, News> {
 fn is_rheo(app: &str) -> bool {
     let own = std::env::current_exe().unwrap_or_default();
     own.as_os_str().eq_ignore_ascii_case(app)
+}
+
+/// The engine goes with this program.
+fn engine_program() -> Option<PathBuf> {
+    let own = std::env::current_exe().ok()?;
+    Some(own.with_file_name("rheo.exe"))
 }
 
 /// Days since a fixed date.
@@ -854,6 +862,8 @@ struct Adjust {
     /// The configuration of the user.
     file: PathBuf,
     settings: Settings,
+    /// Whether Windows opens Rheo. `None` if it is not known where Rheo is.
+    autostart: Option<Autostart>,
     /// Configuration of the engine when the file was last read. `None` until
     /// the window opens for the first time.
     revision: Option<u64>,
@@ -876,6 +886,7 @@ impl Adjust {
             Err(error) => Err(error.to_string()),
         };
         self.settings.has_file = self.file.exists();
+        self.settings.autostart = self.autostart.as_ref().is_some_and(Autostart::is_on);
         let config = text.and_then(|text| Config::parse(&text).map_err(|e| e.to_string()));
         match config {
             Ok(config) => self.settings.set_config(config),
@@ -898,6 +909,16 @@ impl Adjust {
                 let file = format!("\"{}\"", self.file.display());
                 let _ = launch("notepad.exe".into(), file, drop);
             }
+            Some(rheo_settings::Action::Autostart(on)) => {
+                let outcome = match &self.autostart {
+                    Some(autostart) => autostart.set(on),
+                    None => Err(io::ErrorKind::NotFound.into()),
+                };
+                self.read();
+                if let Err(error) = outcome {
+                    self.complain(&error.to_string());
+                }
+            }
             Some(rheo_settings::Action::Change(changes)) => {
                 // Each one is valid by itself, so it can stop at any of them.
                 let outcome = changes.into_iter().try_for_each(|(key, value)| {
@@ -908,15 +929,19 @@ impl Adjust {
                 });
                 self.read();
                 if let Err(message) = outcome {
-                    let said = match self.settings.language {
-                        Language::English => "It did not work",
-                        Language::Spanish => "No se pudo",
-                    };
-                    let reason = message.lines().next().unwrap_or_default();
-                    self.settings.problem = Some(format!("{said}: {reason}"));
+                    self.complain(&message);
                 }
             }
         }
+    }
+
+    fn complain(&mut self, message: &str) {
+        let said = match self.settings.language {
+            Language::English => "It did not work",
+            Language::Spanish => "No se pudo",
+        };
+        let reason = message.lines().next().unwrap_or_default();
+        self.settings.problem = Some(format!("{said}: {reason}"));
     }
 }
 

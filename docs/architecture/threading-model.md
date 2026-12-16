@@ -8,7 +8,7 @@
 | `rheo-launch` | Abre un programa y termina | El shell de Windows |
 | `rheo-control` | Atiende el pipe, un cliente cada vez | Conexión o parada |
 
-Windows añade hilos propios (por ejemplo, el de Ctrl+C) y su grupo de hilos.
+Windows añade su grupo de hilos.
 
 ## Reglas
 

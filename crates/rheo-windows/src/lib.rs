@@ -6,9 +6,11 @@
 #![allow(unsafe_code)]
 
 mod apps;
+mod autostart;
 mod brightness;
 mod computer;
 mod desktop;
+mod dialog;
 mod events;
 mod files;
 mod icons;
@@ -19,15 +21,19 @@ mod mixer;
 mod pipe;
 mod placement;
 mod process;
+mod registry;
+mod shortcut;
 mod signal;
 mod system;
 mod ui;
 
 pub use apps::{App, installed_apps};
+pub use autostart::Autostart;
 pub use computer::{ComputerWatch, Parts};
 pub use desktop::Desktop;
+pub use dialog::Question;
 pub use events::{EventSource, SourceEvent};
-pub use files::{UserFile, user_files};
+pub use files::{UserFile, programs_folder, start_menu_folder, user_files};
 pub use icons::icon;
 pub use identity::{app_of, app_target, describe_app};
 pub use keyboard::{Keyboard, KeyboardEvent, KeyboardRelease};
@@ -38,10 +44,13 @@ pub use placement::{
     restore, set_minimized, show, still_exists, toggle_maximized,
 };
 pub use process::Process;
-pub use signal::Signal;
-pub use system::{
-    enable_dpi_awareness, is_elevated, on_console_close, os_build, running_processes,
+pub use registry::{
+    registry_root, registry_text, remove_registry_key, remove_registry_value, set_registry_number,
+    set_registry_text,
 };
+pub use shortcut::Shortcut;
+pub use signal::Signal;
+pub use system::{attach_console, enable_dpi_awareness, is_elevated, os_build, running_processes};
 pub use ui::{
     DOCK_CLASS, DockShape, FieldColors, GUIDE_CLASS, Glance, PALETTE_CLASS, PANEL_CLASS,
     PaletteApp, PaletteShape, PanelApp, Power, Preferences, SETTINGS_CLASS, STRIP_CLASS, Signals,

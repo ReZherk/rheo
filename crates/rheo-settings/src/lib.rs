@@ -62,6 +62,8 @@ pub enum Action {
     Change(Vec<Change>),
     /// Open the configuration file.
     OpenFile,
+    /// Open Rheo when the user signs in, or stop doing it.
+    Autostart(bool),
 }
 
 /// What a button does.
@@ -82,6 +84,8 @@ pub struct Settings {
     pub problem: Option<String>,
     /// There is a configuration file, which can be opened.
     pub has_file: bool,
+    /// Whether Rheo opens when the user signs in.
+    pub autostart: bool,
     page: Page,
     config: Config,
     /// Slider that the user is moving, and where it is.
@@ -97,6 +101,7 @@ impl Settings {
             language,
             problem: None,
             has_file: false,
+            autostart: false,
             page: Page::Start,
             config: Config::default(),
             moving: None,
@@ -224,6 +229,10 @@ impl Settings {
 
     fn start(&self, sheet: &mut Sheet) {
         let config = &self.config;
+        let text = self.say("Open Rheo with Windows", "Abrir Rheo con Windows");
+        let press = Press::Do(Action::Autostart(!self.autostart));
+        sheet.choice(text, self.autostart, press);
+        sheet.next_row(ROW);
         sheet.title(self.say("When Rheo starts", "Cuando Rheo empieza"));
         for (text, key, on) in [
             (
@@ -649,6 +658,7 @@ mod tests {
                     // Those of the side, and those that only change the page.
                     None => assert!(element.id <= PAGES.len() as u32 || page == Page::Shortcuts),
                     Some(Action::OpenFile) => {}
+                    Some(Action::Autostart(on)) => assert!(on && page == Page::Start),
                     Some(Action::Change(changes)) => {
                         for (key, value) in changes {
                             edit(EXAMPLE, &key, value.as_deref()).unwrap();
@@ -667,6 +677,14 @@ mod tests {
         apply(&mut settings, action);
         assert!(settings.config.bar.enabled);
         assert_eq!(id(&settings, "Mostrar la barra: encendido"), button);
+    }
+
+    #[test]
+    fn opening_with_windows_is_not_in_the_file() {
+        let mut settings = settings();
+        settings.autostart = true;
+        let button = id(&settings, "Abrir Rheo con Windows: encendido");
+        assert_eq!(settings.press(button), Some(Action::Autostart(false)));
     }
 
     #[test]

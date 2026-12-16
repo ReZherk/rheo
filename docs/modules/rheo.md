@@ -24,11 +24,11 @@ Todos los crates de Rheo, `tracing`, `tracing-subscriber`.
 
 ## Interfaz pública
 
-Ejecutable `rheo [--safe-mode] [--version]`. Códigos de salida: 0 correcto, 1 fallo, 2 uso incorrecto. `rheo-watchdog` y `rheo-ui` no se usan a mano.
+Ejecutable `rheo [--open] [--safe-mode] [--version]`. Códigos de salida: 0 correcto, 1 fallo, 2 uso incorrecto. `rheo-watchdog` y `rheo-ui` no se usan a mano.
 
 ## Eventos
 
-Recibe `SourceEvent`, peticiones y la orden de cierre de la consola.
+Recibe `SourceEvent` y peticiones.
 
 ## Ciclo de vida
 
@@ -60,4 +60,4 @@ Se ejecuta sin elevación. El registro no incluye títulos ni pulsaciones, ni si
 
 ## Estado y limitaciones
 
-Es una aplicación de consola; funcionará en segundo plano cuando tenga interfaz. Sin inicio automático hasta la fase 9.
+Funciona en segundo plano, sin consola. Abrirlo con Windows es opcional ([ADR 0025](../adr/0025-instalador-propio.md)).

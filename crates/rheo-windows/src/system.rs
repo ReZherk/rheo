@@ -2,16 +2,13 @@ use std::io;
 use std::mem::size_of;
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::ptr::null_mut;
-use std::sync::OnceLock;
-use std::thread;
-use std::time::Duration;
 
 use windows_sys::Wdk::System::SystemServices::RtlGetVersion;
 use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
 use windows_sys::Win32::Security::{
     GetTokenInformation, TOKEN_ELEVATION, TOKEN_QUERY, TokenElevation,
 };
-use windows_sys::Win32::System::Console::{CTRL_BREAK_EVENT, CTRL_C_EVENT, SetConsoleCtrlHandler};
+use windows_sys::Win32::System::Console::{ATTACH_PARENT_PROCESS, AttachConsole};
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
 };
@@ -103,30 +100,9 @@ pub fn running_processes() -> io::Result<Vec<String>> {
     Ok(names)
 }
 
-type Callback = Box<dyn Fn() + Send + Sync>;
-static ON_CLOSE: OnceLock<Callback> = OnceLock::new();
-
-/// Runs `callback` on Ctrl+C or when the console closes, instead of ending the
-/// process abruptly. Can be set once per process.
-pub fn on_console_close(callback: impl Fn() + Send + Sync + 'static) -> io::Result<()> {
-    if ON_CLOSE.set(Box::new(callback)).is_err() {
-        return Err(io::Error::from(io::ErrorKind::AlreadyExists));
-    }
-    // SAFETY: the handler has the required signature and is never unloaded.
-    match unsafe { SetConsoleCtrlHandler(Some(console_handler), 1) } {
-        0 => Err(io::Error::last_os_error()),
-        _ => Ok(()),
-    }
-}
-
-unsafe extern "system" fn console_handler(event: u32) -> i32 {
-    if let Some(callback) = ON_CLOSE.get() {
-        callback();
-    }
-    if !matches!(event, CTRL_C_EVENT | CTRL_BREAK_EVENT) {
-        // The console is going away: Windows ends the process when this
-        // returns, so leave time for a clean exit.
-        thread::sleep(Duration::from_secs(3));
-    }
-    1
+/// Lets a program without a console write to the one it was started from, if
+/// there is one.
+pub fn attach_console() {
+    // SAFETY: a documented constant. It fails, harmlessly, without a console.
+    unsafe { AttachConsole(ATTACH_PARENT_PROCESS) };
 }

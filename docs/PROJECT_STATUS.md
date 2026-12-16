@@ -2,11 +2,11 @@
 
 Actualizado: 2026-12-15. Se actualiza en cada cambio relevante.
 
-**Fase actual:** la 8, cambiada por el creador: primero un dock propio (hecho; lo ha visto en su escritorio y solo pidió iconos algo más pequeños) y, si lo aprueba, ocultar la barra de tareas. La 7 se cerró con temas, ventana de ajustes, centro de control y asistente de atajos; el resto está [aplazado](../ROADMAP.md). Fases 0, 1, 3, 4, 5 y 6 implementadas; de la 2 faltan los extras. El usuario usa el tiling, los atajos, los workspaces y el lanzador en su escritorio.
+**Fase actual:** la 9. Instalador, inicio con Windows y desinstalador, hechos y probados aislados; falta que el usuario los use de verdad. De la 8 está hecho el dock, que el usuario ha probado; ocultar la barra de tareas queda pendiente de que lo pida. La 7 se cerró con temas, ventana de ajustes, centro de control y asistente de atajos; el resto está [aplazado](../ROADMAP.md). Fases 0, 1, 3, 4, 5 y 6 implementadas; de la 2 faltan los extras. El usuario usa el tiling, los atajos, los workspaces y el lanzador en su escritorio.
 
 ## Implementado
 
-- Workspace con catorce crates y cuatro ejecutables ([módulos](modules/README.md)).
+- Workspace con catorce crates y cinco ejecutables ([módulos](modules/README.md)).
 - Motor: ciclo de vida, eventos, estado, clasificación de ventanas, monitores, foco.
 - **Tiling** en varios monitores, apagado de forma predeterminada: siete layouts, uno por monitor si se quiere, separación, tamaños ajustables por orden o con el ratón, tamaños mínimos, foco direccional, mover, flotar, pantalla completa respetada.
 - **Reversión:** la posición original se anota antes de mover y se restaura siempre, también tras matar el motor.
@@ -21,7 +21,8 @@ Actualizado: 2026-12-15. Se actualiza en cada cambio relevante.
 - **Dock**, apagado de forma predeterminada: programas fijos y abiertos en el monitor principal, con su menú ([ADR 0024](adr/0024-dock.md)). No toca la barra de tareas.
 - **Aviso de ventanas fuera de alcance:** la barra y `rheoctl status` dicen qué programas de administrador no se pueden ordenar, y Rheo deja de intentarlo.
 - Configuración, registro con rotación, IPC, CLI, diagnóstico, modo seguro y reparación.
-- Documentación, 24 ADR, validación local y definición de CI.
+- **Instalador** por usuario, actualización con vuelta atrás, desinstalador e inicio con Windows opcional ([ADR 0025](adr/0025-instalador-propio.md)).
+- Documentación, 25 ADR, validación local y definición de CI.
 
 De los workspaces de la especificación faltan el fondo y el perfil (aplazados). De la barra, los menús propios de cada aplicación y las automatizaciones; las notificaciones las muestra Windows ([motivo](adr/0020-estado-del-equipo-y-paneles.md)).
 
@@ -29,7 +30,7 @@ De los workspaces de la especificación faltan el fondo y el perfil (aplazados).
 
 1. **Probar tiling, atajos y workspaces con aplicaciones y teclado reales** ([lista](TESTING.md#solo-a-mano)) y corregir lo que aparezca. Es lo más valioso ahora.
 2. Dock: preguntar al usuario antes de ocultar la barra de tareas con el ocultado automático oficial, que debe volver siempre. Está por decidir si los iconos crecen al pasar el ratón.
-3. Fase 9, en este orden: instalador, inicio automático opcional y desinstalador. Está por confirmar con el usuario.
+3. Que el usuario instale Rheo con `dist\Rheo-Setup-0.1.0.exe` (`scripts/package.ps1`) y deje de usar `target\release`. Después, la fase 10.
 4. Extras pendientes de la fase 2:
    - Reglas por aplicación para flotar o elegir monitor; ventanas siempre visibles.
    - Bordes de la ventana enfocada, si DWM los permite entre procesos.
@@ -65,12 +66,14 @@ Realizadas el 2026-12-15 en Windows 11 Home 26200, dos monitores al 100 %:
 - Atajos con pulsaciones simuladas: solo se oculta lo configurado, Inicio no se abre, el foco cambia con el equipo en uso, y pausar, parar o matar el motor devuelve el teclado.
 - Motor en *release* sobre un escritorio real: 19 ventanas, clasificadas como se esperaba, y dos monitores con coordenadas negativas.
 - Ajustes, centro de control y guía de atajos en un escritorio aparte: abrir, cambiar de página, guardar, cambiar un atajo y verlo en la guía, reflejar un cambio hecho desde fuera y cerrar con Escape.
+- Instalador real en carpetas y registro aislados: instalar, actualizar en marcha, versión que no arranca, instalador dañado y desinstalar. Sus ventanas, vistas en un escritorio aparte.
 - Dock en un escritorio aparte, con ventanas de prueba: ir a una de otro workspace, minimizar, restaurar, fijar, quitar, menú y cerrar; visto en claro y oscuro, con el nombre encima. También con todas las demás pruebas que no necesitan el escritorio real.
 - [Rendimiento](PERFORMANCE.md) del motor, los ajustes y el dock medido.
 - Sondas de atajos reservados y de *cloak* entre procesos ([resultados](WINDOWS_COMPATIBILITY.md)).
 
 Pendientes:
 
+- **Instalador en el sitio real:** nunca se ha instalado en `%LOCALAPPDATA%\Programs`, ni se ha visto en el menú Inicio o en «Aplicaciones instaladas», ni se ha probado el inicio con Windows en un inicio de sesión. Tampoco el aviso de SmartScreen ni otros antivirus.
 - **Tiling con más aplicaciones reales:** el usuario lo activó con Edge, ChatGPT, dos Exploradores y Orca. Apareció un solape porque no cabían en una columna; corregido, y el usuario confirmó que ya se ve bien. Señaló también que arrastrar al lado izquierdo no añadía la ventana; corregido, y lo dio por bueno.
 - Juegos reales: solo se han probado equivalentes simulados. Con una ventana elevada real (el Administrador de tareas del usuario) Rheo la deja fuera y sigue con las demás.
 - **Asistente de atajos:** el usuario confirmó con su teclado que la guía aparece al mantener SUPER, se va al soltarla o al usar un atajo, e Inicio solo se abre con un toque corto. Falta bloquear el equipo con la guía a la vista, ejecutar la prueba automática que pulsa la tecla Windows y repetir las de barra (5) y teclado (4), porque el cambio toca el hook.
@@ -87,7 +90,7 @@ Pendientes:
 - **Workspaces con aplicaciones reales**, sobre todo UWP, Office y las de la bandeja.
 - Arrastrar con el ratón de verdad: las pruebas mueven la ventana y generan los avisos que Windows emite al agarrar y soltar, sin ratón.
 - CI en GitHub Actions: definida, **nunca ejecutada** porque el repositorio no se ha publicado.
-- Todas las [comprobaciones manuales](TESTING.md#solo-a-mano): monitores en caliente, suspensión, cierre de sesión, Ctrl+C.
+- Todas las [comprobaciones manuales](TESTING.md#solo-a-mano): monitores en caliente, suspensión y cierre de sesión.
 - Escalados distintos del 100 %, DPI mixto, ARM64 y otras versiones de Windows 11.
 - Uso continuado durante horas o días.
 

@@ -11,8 +11,10 @@ use windows_sys::Win32::Storage::FileSystem::{
 use windows_sys::Win32::System::Com::CoTaskMemFree;
 use windows_sys::Win32::UI::Shell::{
     FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Downloads, FOLDERID_Music, FOLDERID_Pictures,
-    FOLDERID_Videos, SHGetKnownFolderPath,
+    FOLDERID_Programs, FOLDERID_UserProgramFiles, FOLDERID_Videos, KF_FLAG_CREATE,
+    SHGetKnownFolderPath,
 };
+use windows_sys::core::GUID;
 
 /// A disk with more than this would take too much memory and time.
 const LIMIT: usize = 50_000;
@@ -45,21 +47,33 @@ pub fn user_files() -> Vec<UserFile> {
         FOLDERID_Music,
         FOLDERID_Videos,
     ];
-    let known = |id| {
-        let mut path = null_mut();
-        // SAFETY: `id` and `path` are live; null asks for the current user.
-        // Whatever it returns is released once, also after a failure.
-        unsafe {
-            let result = SHGetKnownFolderPath(&id, 0, null_mut(), &mut path);
-            let found = (result == 0 && !path.is_null()).then(|| {
-                let length = (0..).take_while(|index| *path.add(*index) != 0).count();
-                String::from_utf16_lossy(std::slice::from_raw_parts(path, length))
-            });
-            CoTaskMemFree(path.cast());
-            found.map(PathBuf::from)
-        }
-    };
-    list(folders.into_iter().filter_map(known).collect(), LIMIT)
+    let folders = folders.into_iter().filter_map(|id| known(id, 0));
+    list(folders.collect(), LIMIT)
+}
+
+/// Where the programs of the current user go.
+pub fn programs_folder() -> Option<PathBuf> {
+    known(FOLDERID_UserProgramFiles, KF_FLAG_CREATE as u32)
+}
+
+/// Folder with the entries that the current user has in the Start menu.
+pub fn start_menu_folder() -> Option<PathBuf> {
+    known(FOLDERID_Programs, KF_FLAG_CREATE as u32)
+}
+
+fn known(id: GUID, flags: u32) -> Option<PathBuf> {
+    let mut path = null_mut();
+    // SAFETY: `id` and `path` are live; null asks for the current user.
+    // Whatever it returns is released once, also after a failure.
+    unsafe {
+        let result = SHGetKnownFolderPath(&id, flags, null_mut(), &mut path);
+        let found = (result == 0 && !path.is_null()).then(|| {
+            let length = (0..).take_while(|index| *path.add(*index) != 0).count();
+            String::from_utf16_lossy(std::slice::from_raw_parts(path, length))
+        });
+        CoTaskMemFree(path.cast());
+        found.map(PathBuf::from)
+    }
 }
 
 /// The closest to the start go first, in case there are too many.

@@ -1,5 +1,8 @@
 //! Rheo's resident engine.
 
+// Otherwise Windows would open a console along with it.
+#![windows_subsystem = "windows"]
+
 mod logging;
 mod mover;
 mod service;
@@ -16,8 +19,8 @@ use rheo_config::{Config, Paths};
 use rheo_ipc::{Request, Response};
 use rheo_recovery::{Journal, LoadedConfig, STABLE_AFTER, Source, WindowJournal, load_config};
 use rheo_windows::{
-    EventSource, Keyboard, KeyboardEvent, PipeServer, SourceEvent, enable_dpi_awareness,
-    on_console_close, pipe_name,
+    EventSource, Keyboard, KeyboardEvent, PipeServer, SourceEvent, allow_focus_change,
+    attach_console, call, enable_dpi_awareness, pipe_name,
 };
 use tracing::{debug, error, info, warn};
 
@@ -27,10 +30,11 @@ use service::Service;
 const TAKEOVER_WAIT: Duration = Duration::from_millis(500);
 
 const USAGE: &str = "\
-Usage: rheo [--safe-mode]
+Usage: rheo [--open] [--safe-mode]
 
-Runs the Rheo engine until `rheoctl stop` or Ctrl+C.
+Runs the Rheo engine, without a window, until `rheoctl stop`.
 
+  --open        Open the settings too, also if Rheo was already running
   --safe-mode   Ignore the configuration file and start paused
   --version     Print the version";
 
@@ -39,39 +43,58 @@ enum Message {
     Source(SourceEvent),
     Keyboard(KeyboardEvent),
     Request(Request, Sender<Response>),
-    Shutdown,
 }
 
 fn main() -> ExitCode {
     let started = Instant::now();
-    let mut safe_mode = false;
+    let (mut safe_mode, mut open) = (false, false);
     for argument in std::env::args().skip(1) {
         match argument.as_str() {
             "--safe-mode" => safe_mode = true,
+            "--open" => open = true,
             "--version" => {
+                attach_console();
                 println!("rheo {}", env!("CARGO_PKG_VERSION"));
                 return ExitCode::SUCCESS;
             }
             "--help" | "-h" => {
+                attach_console();
                 println!("{USAGE}");
                 return ExitCode::SUCCESS;
             }
             other => {
+                attach_console();
                 eprintln!("unknown argument: {other}\n\n{USAGE}");
                 return ExitCode::from(2);
             }
         }
     }
-    match run(started, safe_mode) {
+    if open && open_settings() {
+        return ExitCode::SUCCESS;
+    }
+    match run(started, safe_mode, open) {
         Ok(()) => ExitCode::SUCCESS,
         Err(message) => {
+            attach_console();
             eprintln!("rheo: {message}");
             ExitCode::FAILURE
         }
     }
 }
 
-fn run(started: Instant, safe_mode_requested: bool) -> Result<(), String> {
+/// Asks the engine that is running to open the settings. Returns whether there
+/// is one.
+fn open_settings() -> bool {
+    let Ok(paths) = Paths::from_env() else {
+        return false;
+    };
+    let pipe = pipe_name(paths.isolated_home.as_deref());
+    allow_focus_change();
+    let line = rheo_ipc::encode(&Request::Settings);
+    line.is_ok_and(|line| call(&pipe, &line, Duration::from_secs(5)).is_ok())
+}
+
+fn run(started: Instant, safe_mode_requested: bool, open: bool) -> Result<(), String> {
     let paths = Paths::from_env()?;
     // First of all: owning the pipe proves no other engine shares our files.
     let server = bind(&pipe_name(paths.isolated_home.as_deref())).map_err(|e| {
@@ -106,10 +129,6 @@ fn run(started: Instant, safe_mode_requested: bool) -> Result<(), String> {
     }
 
     let (sender, messages) = mpsc::channel();
-    let on_close = sender.clone();
-    if let Err(error) = on_console_close(move || drop(on_close.send(Message::Shutdown))) {
-        warn!(%error, "Ctrl+C will not exit cleanly");
-    }
     // Subscribe before the first enumeration so that no change falls between.
     let on_key = sender.clone();
     let keyboard = Keyboard::start(move |event| drop(on_key.send(Message::Keyboard(event))))
@@ -132,6 +151,10 @@ fn run(started: Instant, safe_mode_requested: bool) -> Result<(), String> {
         warn!(%error, "cannot read the window journal; some windows may be out of place");
     }
     let mut service = Service::new(paths, loaded, windows, keyboard, safe_mode, started);
+
+    if open && let Response::Error { message } = service.answer(&Request::Settings) {
+        warn!(%message, "the settings did not open");
+    }
 
     let stopper = server.stopper();
     let control = thread::Builder::new()
@@ -227,7 +250,6 @@ fn run_loop(
                     return Ok(());
                 }
             }
-            Some(Message::Shutdown) => return Ok(()),
             Some(Message::Source(SourceEvent::Stopped)) | None => {
                 return Err("lost contact with the desktop".into());
             }

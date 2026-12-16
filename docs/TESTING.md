@@ -4,7 +4,7 @@
 |---|---|---|
 | Unitarias | `src/` de cada crate | Decisiones puras, con una plataforma falsa |
 | Contra Windows | `crates/rheo-windows/tests/` | Una ventana real de otro proceso (`examples/test_window.rs`), monitores, pipe |
-| Extremo a extremo | `apps/rheo/tests/`, `apps/rheoctl/tests/` | Los ejecutables reales, aislados con `RHEO_HOME`, incluidos cierres forzados y aplicaciones colgadas |
+| Extremo a extremo | `apps/rheo/tests/`, `apps/rheoctl/tests/`, `apps/rheo-setup/tests/` | Los ejecutables reales, aislados con `RHEO_HOME`, incluidos cierres forzados y aplicaciones colgadas |
 | Documentación | `scripts/check-docs.ps1` | Enlaces, ADR y módulos |
 | Dependencias | `cargo-deny` | Vulnerabilidades, licencias, duplicados |
 
@@ -30,7 +30,8 @@ Repetir antes de publicar una versión; anotar el resultado en [PROJECT_STATUS.m
 - [ ] Conectar, desconectar y cambiar la escala de un monitor: `rheoctl monitors` lo refleja.
 - [ ] Suspender y reanudar el equipo.
 - [ ] Cerrar sesión con Rheo en marcha: el journal queda con `running = false`.
-- [ ] Ctrl+C y cerrar la ventana de la consola: cierre limpio.
+- [ ] Instalador: instalar, abrir desde el menú Inicio, actualizar con ventanas en otros workspaces, y desinstalar desde «Aplicaciones instaladas» con y sin los ajustes.
+- [ ] «Abrir Rheo con Windows»: cerrar sesión y volver a entrar; desactivarlo en el Administrador de tareas.
 - [ ] Tiling con aplicaciones reales: navegador, Explorador, terminal, editor, Office y una UWP.
 - [ ] Pantalla completa (vídeo y juego reales) con el tiling activo: no se altera.
 - [ ] Workspaces con aplicaciones reales: ocultar y volver con navegador, Office, una UWP y una con icono en la bandeja.

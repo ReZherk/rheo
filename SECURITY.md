@@ -14,7 +14,7 @@ No abras un issue público. Usa *Security → Report a vulnerability* en GitHub 
 | Teclado | Solo con los atajos activados. Cada tecla se compara con la tabla de atajos y se olvida: no se guarda, registra ni envía. Una prueba vigila el registro |
 | IPC | Pipe con nombre, acceso solo para el usuario actual y SYSTEM, clientes remotos rechazados, tamaños y tiempos limitados |
 | Otros procesos | Consulta su nombre y hora de inicio, mueve sus ventanas si el tiling está activo y las oculta al cambiar de workspace; no inyecta código ni lee memoria |
-| Sistema | No cambia el registro de Windows, ni servicios, ni inicio automático |
+| Sistema | Sin servicios ni tareas programadas. El instalador escribe en el registro del usuario su entrada de «Aplicaciones instaladas»; el inicio con Windows, solo si se marca. Desinstalar quita ambos |
 
 Fuera del modelo: un atacante que ya ejecuta código como el mismo usuario puede controlar Rheo, igual que cualquier otro programa suyo.
 

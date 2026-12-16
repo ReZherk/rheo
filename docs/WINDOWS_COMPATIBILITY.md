@@ -104,6 +104,15 @@ Consecuencias en el [ADR 0009](adr/0009-estrategia-de-workspaces.md) y el [ADR 0
 | `UserNotificationListener` exige identidad de paquete | [Documentado](https://learn.microsoft.com/windows/apps/design/shell/tiles-and-notifications/notification-listener) | Las notificaciones las muestra Windows |
 | `ms-actioncenter:` está registrado | Comprobado en el registro; abrirlo, por verificar | Lo abre la fecha de la barra |
 
+## Instalación
+
+| Hecho | Origen | Consecuencia |
+|---|---|---|
+| Un programa en marcha se puede renombrar, pero no borrar | Comprobado | Actualizar aparta los archivos antiguos con otro nombre y los borra al final |
+| Una copia temporal abierta con `FILE_FLAG_DELETE_ON_CLOSE` no se borra sola | Comprobado en Windows 11 26200 | `cmd.exe` borra el desinstalador cuando termina |
+| `TaskDialogIndirect` necesita un manifiesto con la versión 6 de los controles comunes | [Documentado](https://learn.microsoft.com/windows/win32/api/commctrl/nf-commctrl-taskdialogindirect) | `rheo-setup` lo incluye |
+| La clave `Run` del usuario abre programas al iniciar sesión sin permisos | [Documentado](https://learn.microsoft.com/windows/win32/setupapi/run-and-runonce-registry-keys); un inicio de sesión real, por verificar | «Abrir Rheo con Windows» |
+
 ## Compositor
 
 DWM no se puede reemplazar. Rheo anima libremente **sus** superficies; una ventana ajena solo se «anima» con muchos cambios de posición, que cada aplicación debe repintar. Por eso las animaciones de ventanas serán opcionales ([ADR 0007](adr/0007-conservar-dwm.md)).

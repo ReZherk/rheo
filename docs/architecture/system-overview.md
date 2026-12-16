@@ -32,7 +32,7 @@ Hay **un proceso residente**, y un segundo, `rheo-watchdog.exe`, desde que se oc
 
 ## Cierre
 
-Por `rheoctl stop`, Ctrl+C, cierre de consola o fin de sesión: se suelta el teclado, se muestran las ventanas ocultas y se devuelven todas a su sitio, se anota el cierre limpio, se liberan los hooks, se atiende al cliente en curso y se termina. Si el hilo de eventos muere, el motor sale con error en lugar de seguir a ciegas.
+Por `rheoctl stop` o fin de sesión: se suelta el teclado, se muestran las ventanas ocultas y se devuelven todas a su sitio, se anota el cierre limpio, se liberan los hooks, se atiende al cliente en curso y se termina. Si el hilo de eventos muere, el motor sale con error en lugar de seguir a ciegas.
 
 ## Mover ventanas
 

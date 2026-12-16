@@ -14,6 +14,7 @@
 | Validación completa, igual que en CI | `powershell -ExecutionPolicy Bypass -File scripts/check.ps1` |
 | Pruebas de un crate | `cargo test -p rheo-core` |
 | Solo documentación | `powershell -ExecutionPolicy Bypass -File scripts/check-docs.ps1` |
+| Crear el instalador en `dist` | `powershell -ExecutionPolicy Bypass -File scripts/package.ps1` |
 | Medir rendimiento | `powershell -ExecutionPolicy Bypass -File scripts/measure.ps1` |
 | Motor con todos los eventos | Configurar `log.level = "debug"` y `cargo run -p rheo` |
 
@@ -23,7 +24,7 @@
 
 ```powershell
 $env:RHEO_HOME = "$env:TEMP\rheo-dev"
-cargo run -p rheo
+cargo run -p rheo            # se para con rheoctl stop, no con Ctrl+C
 # en otra terminal, con la misma variable
 cargo run -p rheoctl -- windows
 ```

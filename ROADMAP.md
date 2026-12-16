@@ -13,7 +13,7 @@ Cada fase termina cuando se cumplen sus criterios y la definición de terminado 
 | **6 · Rheo Launch** | Paleta de comandos, búsqueda, comandos internos | Visible en < 100 ms; utilizable sin ratón |
 | **7 · Desktop Experience** | Centro de control, temas, ajustes gráficos, asistente de atajos | Ajustes gráficos y TOML comparten una única fuente; cada limitación se comunica en la interfaz |
 | **8 · Immersive Mode** | Dock de aplicaciones ([ADR 0024](docs/adr/0024-dock.md)); después, ocultar la barra de tareas y recuperación avanzada | El dock no consume CPU en reposo; la barra de tareas vuelve siempre, también tras matar Rheo; evaluación documentada del reemplazo de Explorer |
-| **9 · Distribution** | Instalador, inicio automático, actualizaciones, migraciones | Desinstalar no deja rastro salvo, si se elige, la configuración; una actualización fallida vuelve a la versión anterior |
+| **9 · Distribution** | Instalador, inicio automático y desinstalador ([ADR 0025](docs/adr/0025-instalador-propio.md)). Las actualizaciones por internet esperan a que se publique Rheo, y las migraciones, a que haya otra versión de la configuración | Desinstalar no deja rastro salvo, si se elige, la configuración; una actualización fallida vuelve a la versión anterior |
 | **10 · Release** | Optimización, auditorías, accesibilidad, estabilidad, documentación de usuario | Objetivos de [PERFORMANCE.md](docs/PERFORMANCE.md) medidos; 7 días de uso continuo sin fallos |
 
 Scrolling Tiling y los layouts personalizados se abordan al final de la fase 2, cuando la interfaz de layouts esté asentada.
