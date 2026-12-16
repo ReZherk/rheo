@@ -56,6 +56,12 @@ impl Hold {
         }
     }
 
+    /// Whether this is SUPER repeating itself with the guide in sight. If
+    /// Windows saw it, it would open the Start menu on release.
+    pub fn is_repetition(&self, key: Key, down: bool) -> bool {
+        down && self.0 == State::Shown && matches!(key.0, 0x5B | 0x5C)
+    }
+
     /// Starts again, e.g. because the keyboard is no longer ours.
     pub fn reset(&mut self) -> Option<HoldStep> {
         self.go(State::Released)
@@ -105,6 +111,20 @@ mod tests {
         hold.handle(SUPER, true);
         hold.elapsed(true);
         assert_eq!(hold.handle(Q, true), Some(HoldStep::Hide));
+    }
+
+    #[test]
+    fn only_the_repetitions_of_super_with_the_guide_are_hidden() {
+        let mut hold = Hold::default();
+        hold.handle(SUPER, true);
+        assert!(!hold.is_repetition(SUPER, true));
+        hold.elapsed(true);
+        assert!(hold.is_repetition(SUPER, true));
+        assert!(!hold.is_repetition(SHIFT, true));
+        // Or the key would remain pressed for everybody else.
+        assert!(!hold.is_repetition(SUPER, false));
+        hold.handle(SUPER, false);
+        assert!(!hold.is_repetition(SUPER, true));
     }
 
     #[test]

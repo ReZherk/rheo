@@ -22,7 +22,7 @@ Cómo saber que SUPER se mantiene pulsada sin guardar lo que se teclea ni abrir 
 
 1. `Hold`, en `rheo-input`, solo recuerda si SUPER está libre, en espera, mostrando la guía o usada. Vive en el hilo del teclado con un temporizador que solo existe mientras SUPER está pulsada. Otra tecla que no sea un modificador cancela o cierra la guía; no se guarda cuál.
 2. Con la guía a la vista se comprueba cada 250 ms que SUPER sigue pulsada, porque al bloquear el equipo no se ve soltarla.
-3. Al mostrarla se envía la tecla neutra del [ADR 0017](0017-atajos-sin-estado-y-foco.md), para que soltar SUPER no abra Inicio. Un toque corto sigue abriéndolo.
+3. Al mostrarla se envía la tecla neutra del [ADR 0017](0017-atajos-sin-estado-y-foco.md), para que soltar SUPER no abra Inicio, y desde entonces se ocultan a Windows las repeticiones de SUPER, pero nunca su liberación: una repetición posterior a la tecla neutra volvía a abrirlo. Un toque corto sigue abriéndolo.
 4. Al motor le llega únicamente «mostrar» u «ocultar», y lo pasa a `rheo-ui` con dos señales.
 5. La guía es una ventana que no toma el foco ni recibe el ratón. Omite lo que no haría nada en ese momento y reúne en una línea las flechas y los números.
 6. En los ajustes, los modificadores se eligen con botones y la tecla se pulsa sola, en la propia ventana. El hook no participa.

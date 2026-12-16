@@ -393,6 +393,9 @@ fn intercept(event: &KBDLLHOOKSTRUCT) -> bool {
     let down = event.flags & LLKHF_UP == 0;
     let verdict = STATE.with_borrow_mut(|state| {
         let state = state.as_mut()?;
+        if state.hold.is_repetition(Key(code), down) {
+            return Some(Verdict::Swallow);
+        }
         if state.patience.is_some()
             && let Some(step) = state.hold.handle(Key(code), down)
         {

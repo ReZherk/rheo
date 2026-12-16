@@ -44,7 +44,14 @@ fn main() {
 
     // One call each way: what the user types meanwhile is not mixed in.
     send(keys.iter().map(|key| (*key, 0)));
-    thread::sleep(Duration::from_millis(if alone { 1000 } else { 20 }));
+    if alone {
+        // A real keyboard repeats the key that is held.
+        for _ in 0..30 {
+            thread::sleep(Duration::from_millis(33));
+            send(keys.iter().map(|key| (*key, 0)));
+        }
+    }
+    thread::sleep(Duration::from_millis(20));
     // SAFETY: accepts any key code.
     let seen = unsafe { GetAsyncKeyState(i32::from(chord.key.0)) } < 0;
     send(keys.iter().rev().map(|key| (*key, KEYEVENTF_KEYUP)));
