@@ -1,6 +1,6 @@
-# Guía de uso
+# Guía completa
 
-Rheo está en pre-alfa. Organiza ventanas en mosaico, con atajos de teclado o desde la terminal.
+Para empezar, basta con [Rheo en una página](quick-start.md). Aquí está todo lo demás.
 
 ## Instalar
 

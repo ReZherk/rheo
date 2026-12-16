@@ -8,4 +8,4 @@
 
 Mensajes de commit en inglés y en imperativo: `Add grid layout`. El cuerpo explica el porqué si no es evidente.
 
-La licencia está pendiente; hasta que se decida no se pueden aceptar contribuciones externas con garantías legales.
+Rheo se publica con licencia [MIT](LICENSE), y lo que aportes queda bajo la misma.

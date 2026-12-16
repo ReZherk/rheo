@@ -35,4 +35,4 @@ No necesita configuración ni permisos de administrador, y sin instalar no modif
 
 ## Licencia
 
-Pendiente de decidir. Hasta entonces no se concede ningún permiso de uso o redistribución.
+[MIT](LICENSE).

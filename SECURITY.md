@@ -2,7 +2,7 @@
 
 ## Informar de una vulnerabilidad
 
-No abras un issue público. Usa *Security → Report a vulnerability* en GitHub (hay que activarlo al publicar el repositorio). Solo recibe correcciones la última versión.
+No abras un issue público. Usa *Security → Report a vulnerability* en GitHub. Solo recibe correcciones la última versión.
 
 ## Modelo de seguridad
 

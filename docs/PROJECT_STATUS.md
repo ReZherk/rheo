@@ -40,8 +40,7 @@ De los workspaces de la especificación faltan el fondo y el perfil (aplazados).
 
 | Decisión | Quién | Cuándo |
 |---|---|---|
-| Licencia del proyecto | Creador | Antes de publicar |
-| Publicar el repositorio en GitHub y activar CI | Creador | Cuando quiera |
+| Publicar instaladores para descargar, con los avisos de licencia de las bibliotecas | Creador | Cuando quiera |
 
 ## Problemas conocidos
 
