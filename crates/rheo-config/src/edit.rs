@@ -33,6 +33,12 @@ pub fn edit(text: &str, key: &str, value: Option<&str>) -> Result<String, String
     Ok(format!("{mark}{result}"))
 }
 
+/// A list of texts as it is written in the file, for [`edit`].
+pub fn written(list: &[String]) -> String {
+    let all: toml_edit::Array = list.iter().map(String::as_str).collect();
+    Value::from(all).to_string()
+}
+
 fn set(
     document: &mut DocumentMut,
     sections: &[Key],
@@ -116,6 +122,18 @@ mod tests {
         let changed = edit(text, "tiling.gap", Some("3")).unwrap();
         assert!(changed.starts_with(text), "{changed}");
         assert_eq!(Config::parse(&changed).unwrap().tiling.gap, 3);
+    }
+
+    #[test]
+    fn a_list_keeps_its_texts_whatever_they_have() {
+        let apps = [r"C:\It's here\a.exe", "{6D80}\\\"x", "ñ!App"].map(String::from);
+        let text = edit("", "dock.apps", Some(&written(&apps))).unwrap();
+        assert_eq!(Config::parse(&text).unwrap().dock.apps, apps);
+        let text = edit(&text, "dock.apps", Some(&written(&[]))).unwrap();
+        assert!(Config::parse(&text).unwrap().dock.apps.is_empty());
+        for wrong in [r#"["a", "A"]"#, r#"[" "]"#] {
+            assert!(edit("", "dock.apps", Some(wrong)).is_err());
+        }
     }
 
     #[test]

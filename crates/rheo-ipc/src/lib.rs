@@ -95,6 +95,18 @@ pub enum Request {
     },
     /// Give the keyboard focus to the bar.
     FocusBar,
+    /// Show or hide the dock.
+    Dock {
+        /// Whether to show it.
+        enabled: bool,
+    },
+    /// Do something with a window, whatever its workspace.
+    Window {
+        /// Window handle value.
+        id: i64,
+        /// What to do.
+        order: WindowOrder,
+    },
     /// Open the launcher, or close it.
     Launcher,
     /// Do something as if the user were on a monitor.
@@ -148,6 +160,9 @@ impl Request {
             },
             ["bar", "focus"] => Self::FocusBar,
             ["bar", enabled] => Self::Bar {
+                enabled: switch(enabled)?,
+            },
+            ["dock", enabled] => Self::Dock {
                 enabled: switch(enabled)?,
             },
             ["launcher"] => Self::Launcher,
@@ -219,6 +234,7 @@ impl Request {
                 | Self::CycleWorkspace { .. }
                 | Self::MoveToWorkspace { .. }
                 | Self::FocusBar
+                | Self::Window { .. }
                 | Self::Launcher
                 | Self::Control
                 | Self::Settings
@@ -240,6 +256,27 @@ impl Request {
                 | Self::Workspaces
         )
     }
+}
+
+/// What to do with a window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum WindowOrder {
+    /// Go to its workspace and give it the focus.
+    Show,
+    /// Put it away.
+    Minimize,
+    /// Ask it to close.
+    Close,
+}
+
+/// What the dock shows.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Dock {
+    /// Applications that are always there, as written in the configuration.
+    pub apps: Vec<String>,
+    /// Open windows, also those of other workspaces.
+    pub windows: Vec<i64>,
 }
 
 /// Change of size.
@@ -276,7 +313,7 @@ pub enum Response {
         message: String,
     },
     /// Answer to [`Request::Status`].
-    Status(Status),
+    Status(Box<Status>),
     /// Answer to [`Request::Windows`].
     Windows {
         /// Visible windows.
@@ -350,6 +387,8 @@ pub struct Status {
     /// The bar is in sight.
     #[serde(default)]
     pub bar: bool,
+    /// Contents of the dock, if it is in sight.
+    pub dock: Option<Dock>,
     /// What the bar shows on its right side, in order.
     #[serde(default)]
     pub bar_modules: Vec<BarModule>,
@@ -586,6 +625,19 @@ mod tests {
     fn other_versions_are_refused_even_with_unknown_contents() {
         let error = decode::<Request>(b"{\"version\":9,\"body\":{\"type\":\"new\"}}").unwrap_err();
         assert!(error.contains("version mismatch"), "{error}");
+    }
+
+    #[test]
+    fn the_dock_is_turned_on_and_off() {
+        let on = Some(Request::Dock { enabled: true });
+        assert_eq!(Request::from_words(&["dock", "on"]), on);
+        assert_eq!(Request::from_words(&["dock"]), None);
+        let go = Request::Window {
+            id: -7,
+            order: WindowOrder::Show,
+        };
+        assert!(go.moves_focus() && go.is_action());
+        assert_eq!(decode::<Request>(&encode(&go).unwrap()).unwrap(), go);
     }
 
     #[test]

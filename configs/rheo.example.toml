@@ -68,6 +68,15 @@ modules = [
   "clock",
 ]
 
+[dock]
+# Show the applications at the bottom of the main monitor as soon as Rheo
+# starts. `rheoctl dock on|off` changes it until the next start.
+enabled = false
+# Those that are always there, in order. The easy way to add or remove one is to
+# right-click its icon. Each one is an identifier of the Start menu or the path
+# of a program, in single quotes.
+apps = []
+
 [launcher]
 # Offer first what you choose most. The count stays on this computer, in
 # launcher.toml; `false` also deletes it.

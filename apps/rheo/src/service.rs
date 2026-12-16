@@ -3,18 +3,20 @@ use std::time::{Duration, Instant};
 
 use rheo_config::{Action, Binding, Config, Paths};
 use rheo_core::{
-    Axis, Disposition, Engine, FocusWish, Layout, Mode, PlatformEvent, Preset, Rules, Tiling,
-    WorkspaceState,
+    Axis, Disposition, Engine, FocusWish, IgnoreReason, Layout, Mode, PlatformEvent, Preset, Rules,
+    Tiling, WindowId, WindowSnapshot, WorkspaceState,
 };
 use rheo_input::Chord;
 use rheo_ipc::{
-    BarModule, Direction, Monitor, Rect, Request, Resize, Response, Status, Window, Workspace,
+    BarModule, Direction, Monitor, Rect, Request, Resize, Response, Status, Window, WindowOrder,
+    Workspace,
 };
 use rheo_recovery::{
     LoadedConfig, WindowJournal, change_config, load_workspaces, reload_config, save_workspaces,
 };
 use rheo_windows::{
-    Desktop, Keyboard, close, default_browser, focus, focus_desktop, launch, toggle_maximized,
+    Desktop, Keyboard, close, default_browser, focus, focus_desktop, launch, set_minimized,
+    toggle_maximized,
 };
 use tracing::{debug, error, info, warn};
 
@@ -39,6 +41,7 @@ pub(crate) struct Service {
     ui: Ui,
     bar_configured: bool,
     bar_modules: Vec<BarModule>,
+    dock: rheo_config::Dock,
     appearance: rheo_config::Appearance,
     /// How many times the configuration has been read again.
     revision: u64,
@@ -102,6 +105,7 @@ impl Service {
             ui,
             bar_configured: loaded.config.bar.enabled,
             bar_modules: loaded.config.bar.modules.clone(),
+            dock: loaded.config.dock.clone(),
             appearance: loaded.config.appearance.clone(),
             revision: 0,
             launcher: loaded.config.launcher.clone(),
@@ -120,6 +124,9 @@ impl Service {
         service.settle();
         service.sync_keyboard();
         service.sync_bar();
+        if service.dock.enabled {
+            service.sync_dock();
+        }
         service.tell_bar();
         service
     }
@@ -152,9 +159,31 @@ impl Service {
         }
     }
 
+    /// Shows or hides the dock, as the configuration says.
+    fn sync_dock(&mut self) {
+        if !self.dock.enabled {
+            self.ui.hide_dock();
+        } else if let Err(error) = self.ui.show_dock() {
+            error!(%error, "cannot show the dock");
+        }
+    }
+
+    /// What the dock shows, if it is in sight.
+    fn dock(&self) -> Option<rheo_ipc::Dock> {
+        self.ui.has_dock().then(|| rheo_ipc::Dock {
+            apps: self.dock.apps.clone(),
+            windows: self
+                .engine
+                .windows()
+                .filter(|(window, disposition)| is_program(window, *disposition))
+                .map(|(window, _)| window.id.0 as i64)
+                .collect(),
+        })
+    }
+
     /// Wakes the bar if what it shows has changed.
     fn tell_bar(&mut self) {
-        if self.ui.has_bar() {
+        if self.ui.has_bar() || self.ui.has_dock() {
             let status = Status {
                 // It changes all the time, and the bar does not show it.
                 uptime_seconds: 0,
@@ -361,6 +390,10 @@ impl Service {
             Request::ShowWorkspace { .. }
                 | Request::CycleWorkspace { .. }
                 | Request::MoveToWorkspace { .. }
+                | Request::Window {
+                    order: WindowOrder::Show,
+                    ..
+                }
         );
         self.remember(used);
         self.tell_bar();
@@ -393,7 +426,7 @@ impl Service {
             message: message.into(),
         };
         match request {
-            Request::Status => Response::Status(self.status()),
+            Request::Status => Response::Status(Box::new(self.status())),
             Request::Windows => {
                 // Some changes, such as maximizing, raise no event we listen to.
                 self.engine.resync();
@@ -544,6 +577,36 @@ impl Service {
                 self.ui.hide_bar();
                 Response::Done
             }
+            Request::Dock { enabled: true } => match self.ui.show_dock() {
+                Ok(()) => Response::Done,
+                Err(error) => failure(&format!("cannot show the dock: {error}")),
+            },
+            Request::Dock { enabled: false } => {
+                self.ui.hide_dock();
+                Response::Done
+            }
+            Request::Window { id, order } => {
+                let id = WindowId(*id as isize);
+                // Only what is really a window of an application.
+                let known = self
+                    .engine
+                    .windows()
+                    .any(|(window, kind)| window.id == id && is_program(window, kind));
+                if !known {
+                    return failure("that window is no longer there");
+                }
+                match order {
+                    WindowOrder::Show => {
+                        // Windows refuses with those of administrator, and they
+                        // still get the focus.
+                        let _ = set_minimized(id, false);
+                        self.engine.go_to(id);
+                        Response::Done
+                    }
+                    WindowOrder::Minimize => done(set_minimized(id, true)),
+                    WindowOrder::Close => done(close(id)),
+                }
+            }
             Request::FocusBar => {
                 let monitor = self.engine.current_monitor().map(|monitor| monitor.id);
                 match self.ui.bar_window(monitor) {
@@ -610,6 +673,10 @@ impl Service {
                     self.bar_configured = !self.bar_configured;
                     self.sync_bar();
                 }
+                let dock = std::mem::replace(&mut self.dock, loaded.config.dock.clone());
+                if dock.enabled != self.dock.enabled {
+                    self.sync_dock();
+                }
                 self.launcher = loaded.config.launcher.clone();
                 self.bar_modules = loaded.config.bar.modules.clone();
                 self.appearance = loaded.config.appearance.clone();
@@ -661,6 +728,7 @@ impl Service {
             out_of_reach: self.engine.out_of_reach(),
             config_problem: self.config_problem.clone(),
             bar: self.ui.has_bar(),
+            dock: self.dock(),
             bar_modules: self.bar_modules.clone(),
             launcher: self.ui.has_launcher(),
             launcher_history: self.launcher.history,
@@ -808,4 +876,18 @@ fn rect(rect: rheo_core::Rect) -> Rect {
         width: rect.width,
         height: rect.height,
     }
+}
+
+/// Whether the taskbar would show a window. Those that the user excluded count:
+/// they are excluded only from being moved.
+fn is_program(window: &WindowSnapshot, disposition: Disposition) -> bool {
+    let known = match disposition {
+        Disposition::Ignore(reason) => {
+            matches!(reason, IgnoreReason::AccessDenied | IgnoreReason::UserRule)
+        }
+        _ => true,
+    };
+    let secondary = window.owner.is_some() || window.tool_window || window.no_activate;
+    let empty = window.frame.is_empty() && !window.minimized;
+    known && !empty && (window.app_window || !secondary)
 }

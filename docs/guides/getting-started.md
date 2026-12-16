@@ -115,6 +115,19 @@ icon = "🌐"
 
 Las ventanas se apartan mientras está a la vista y recuperan su espacio al quitarla. Cede ante las aplicaciones a pantalla completa.
 
+## Dock
+
+```powershell
+rheoctl dock on       # los programas, abajo en la pantalla principal; dock off para quitarlo
+```
+
+Muestra los programas que fijes y, tras una línea, los demás que estén abiertos. Un punto señala los abiertos, y una raya, el que estás usando. Al pasar el ratón se ve el nombre.
+
+- **Clic:** abre el programa o va a su ventana, aunque esté en otro workspace. Otro clic la minimiza o, si tiene varias, pasa a la siguiente.
+- **Clic derecho:** dejarlo en el dock, quitarlo, abrir otra ventana o cerrar las que tiene.
+
+La barra de tareas de Windows sigue en su sitio, debajo. Para tenerlo siempre, marca «Mostrar el dock con los programas» en los ajustes. El orden de los fijos es el de `apps`, en la sección `[dock]` de `config.toml`.
+
 ## Lanzador
 
 Con los atajos encendidos, **SUPER+Espacio** abre un buscador en la pantalla donde está el ratón. Escribe parte del nombre, aunque sea con erratas («exel»), y pulsa Enter:

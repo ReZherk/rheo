@@ -1,0 +1,13 @@
+[package]
+name = "rheo-dock"
+description = "Contents of the dock and what each part does"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+rheo-render.workspace = true

@@ -244,6 +244,14 @@ impl Settings {
                 "bar.enabled",
                 config.bar.enabled,
             ),
+            (
+                self.say(
+                    "Show the dock with the applications",
+                    "Mostrar el dock con los programas",
+                ),
+                "dock.enabled",
+                config.dock.enabled,
+            ),
         ] {
             sheet.switch(text, key, on);
         }

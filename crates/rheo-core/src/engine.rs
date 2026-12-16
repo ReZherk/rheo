@@ -500,6 +500,21 @@ impl<P: Platform> Engine<P> {
         true
     }
 
+    /// Goes to a window, wherever it is. Returns whether it is still there.
+    pub fn go_to(&mut self, id: WindowId) -> bool {
+        if !self.windows.contains_key(&id) {
+            return false;
+        }
+        // Those that Rheo did not hide are already in sight.
+        if self.veiled.contains_key(&id)
+            && let Some(tile) = self.tiles.iter().find(|tile| tile.id == id)
+        {
+            self.show_space(tile.space);
+        }
+        self.wish = Some(FocusWish::Window(id));
+        true
+    }
+
     /// Goes to the next workspace with windows that no other monitor shows.
     /// Returns whether there is one.
     pub fn show_next_workspace(&mut self, forward: bool) -> bool {
@@ -2286,6 +2301,26 @@ mod tests {
         assert_eq!(unveil(&fake, &mut engine), (vec![1, 2], vec![]));
         assert_eq!(settle(&fake, &mut engine), [(1, 0, 500), (2, 500, 500)]);
         assert!(!engine.show_workspace(0) && !engine.show_workspace(10));
+    }
+
+    #[test]
+    fn going_to_a_window_shows_its_workspace() {
+        let (fake, mut engine) = tiled(Layout::Columns, &[(1, 1), (2, 1)]);
+        settle(&fake, &mut engine);
+        let wish = |engine: &mut Engine<_>| engine.take_focus_wish();
+        let second = Some(FocusWish::Window(WindowId(2)));
+        // In sight, only the focus changes.
+        assert!(engine.go_to(WindowId(2)));
+        assert_eq!(wish(&mut engine), second);
+        assert_eq!(unveil(&fake, &mut engine), (vec![], vec![]));
+        engine.show_workspace(3);
+        unveil(&fake, &mut engine);
+        // The one asked for, and not the last one used there.
+        assert!(engine.go_to(WindowId(2)));
+        assert_eq!(wish(&mut engine), second);
+        assert_eq!(unveil(&fake, &mut engine), (vec![1, 2], vec![]));
+        assert!(!engine.go_to(WindowId(9)));
+        assert_eq!(wish(&mut engine), None);
     }
 
     #[test]

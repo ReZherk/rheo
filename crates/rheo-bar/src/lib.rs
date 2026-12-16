@@ -591,6 +591,7 @@ pub(crate) mod tests {
                 out_of_reach: Vec::new(),
                 config_problem: None,
                 bar: true,
+                dock: None,
                 bar_modules: vec![
                     BarModule::Media,
                     BarModule::Performance,

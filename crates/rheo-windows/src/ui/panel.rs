@@ -97,8 +97,10 @@ struct Frame {
 pub(super) struct Anchor {
     pub(super) strip: isize,
     pub(super) id: u32,
-    /// Middle and bottom of the button, in pixels.
+    /// Middle and bottom of the button, in pixels, or its top if the panel
+    /// goes above.
     pub(super) point: (i32, i32),
+    pub(super) above: bool,
     /// Of the monitor.
     pub(super) bounds: Rect,
     /// Pixels per unit, if it fits under the button.
@@ -251,6 +253,7 @@ impl OpenPanel {
             strip: 0,
             id: 0,
             point: (room.x + room.width / 2, room.y + room.height / 2),
+            above: false,
             bounds: room,
             most: scale,
             scale,
@@ -572,7 +575,11 @@ impl OpenPanel {
         }
         if self.frame.is_none() {
             // A long panel on a small screen has to be smaller.
-            let room = anchor.bounds.bottom() - anchor.point.1;
+            let room = if anchor.above {
+                anchor.point.1 - anchor.bounds.y
+            } else {
+                anchor.bounds.bottom() - anchor.point.1
+            };
             anchor.scale = anchor.most.min(room as f32 / (length(&scene) + 2.0 * GAP));
             look(&self.view).scale = anchor.scale;
             self.anchor = Some(anchor);
@@ -589,6 +596,7 @@ impl OpenPanel {
     fn paint(&mut self, scene: &Scene, anchor: Anchor, painter: &Painter) -> io::Result<()> {
         let Anchor {
             point,
+            above,
             bounds,
             scale,
             width,
@@ -615,12 +623,16 @@ impl OpenPanel {
             self.place(anchor, size, scene.background);
             return Ok(());
         }
-        // Under the button, without leaving the monitor.
+        // By the button, without leaving the monitor.
         let right = bounds.right() - pixels(MARGIN) - size.0;
         let left = bounds.x + pixels(MARGIN);
         let origin = (
             (point.0 - size.0 / 2).min(right).max(left),
-            point.1 + pixels(GAP),
+            if above {
+                point.1 - pixels(GAP) - size.1
+            } else {
+                point.1 + pixels(GAP)
+            },
         );
         {
             let mut view = look(&self.view);

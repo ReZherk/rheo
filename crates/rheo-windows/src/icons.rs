@@ -1,19 +1,28 @@
 use std::io;
 use std::mem::size_of;
 use std::ptr::null_mut;
+use std::thread;
+use std::time::{Duration, Instant};
 
 use rheo_render::Image;
 use windows::Win32::Foundation::SIZE;
 use windows::Win32::UI::Shell::{
     IShellItemImageFactory, SHCreateItemFromParsingName, SIIGBF_ICONONLY,
 };
-use windows::core::HSTRING;
+use windows::core::{HRESULT, HSTRING};
 use windows_sys::Win32::Graphics::Gdi::{
     BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, DIB_RGB_COLORS, DeleteDC,
     DeleteObject, GetDIBits, HBITMAP,
 };
 
 use crate::apps::Com;
+
+/// What Windows answers when something is not ready yet.
+const E_PENDING: HRESULT = HRESULT(0x8000_000A_u32.cast_signed());
+
+/// How long to wait for an icon that Windows is still preparing, as it does when
+/// many are asked for at the same time.
+const PENDING_WAIT: Duration = Duration::from_secs(2);
 
 /// Icon of an application or of a file, `size` pixels wide. It may take a
 /// while: do not call it from a thread that has windows to attend to.
@@ -24,7 +33,15 @@ pub fn icon(target: &str, size: u32) -> io::Result<Image> {
         let item: IShellItemImageFactory =
             SHCreateItemFromParsingName(&HSTRING::from(target), None)?;
         let side = size as i32;
-        item.GetImage(SIZE { cx: side, cy: side }, SIIGBF_ICONONLY)?
+        let deadline = Instant::now() + PENDING_WAIT;
+        loop {
+            match item.GetImage(SIZE { cx: side, cy: side }, SIIGBF_ICONONLY) {
+                Err(error) if error.code() == E_PENDING && Instant::now() < deadline => {
+                    thread::sleep(Duration::from_millis(20));
+                }
+                outcome => break outcome?,
+            }
+        }
     };
     let pixels = read(bitmap.0, size);
     // SAFETY: the bitmap was given to us to release.

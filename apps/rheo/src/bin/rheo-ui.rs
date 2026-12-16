@@ -1,6 +1,6 @@
 //! Draws the bar and the launcher. The engine starts it, and it ends with the engine.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -9,19 +9,21 @@ use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use rheo_bar::{Action, Battery, CONTROL, Content, HEIGHT, PANEL_WIDTH, Panel};
-use rheo_config::{Binding, Config, Paths};
+use rheo_config::{Binding, Config, Paths, written};
 use rheo_core::{Computer, Layout, Platform, Rect, WindowId};
-use rheo_ipc::{BarModule, Request, Response, Status, ThemeName, decode, encode};
+use rheo_dock::Dock;
+use rheo_ipc::{BarModule, Request, Response, Status, ThemeName, WindowOrder, decode, encode};
 use rheo_launcher::{Choice, FIELD, Launcher, WIDTH};
 use rheo_recovery::{load_usage, save_usage};
 use rheo_render::{Attention, Color, Image, Language, Scene, Theme};
 use rheo_settings::Settings;
 use rheo_shortcuts::{Around, guide};
 use rheo_windows::{
-    ComputerWatch, Desktop, FieldColors, Glance, PaletteApp, PaletteShape, PanelApp, Parts,
-    Process, Signal, Signals, Strip, StripApp, Wanted, WindowApp, WindowShape, allow_focus_change,
-    app_name, call, clock, copy_text, enable_dpi_awareness, icon, installed_apps, language, launch,
-    pipe_name, power, preferences, run_ui, user_files,
+    ComputerWatch, Desktop, DockShape, FieldColors, Glance, PaletteApp, PaletteShape, PanelApp,
+    Parts, Process, Signal, Signals, Strip, StripApp, StripShape, Wanted, WindowApp, WindowShape,
+    allow_focus_change, app_name, app_of, app_target, call, clock, copy_text, describe_app,
+    enable_dpi_awareness, icon, installed_apps, language, launch, pipe_name, power, preferences,
+    run_ui, user_files,
 };
 
 const TIMEOUT: Duration = Duration::from_secs(2);
@@ -81,6 +83,8 @@ fn run(pid: u32) -> Result<(), String> {
         details: None,
         panel: None,
         from_control: false,
+        dock: None,
+        dock_menu: None,
         launcher: Launcher::new(language(), &layouts, usage, today()),
         monitor: None,
         usage: paths.launcher,
@@ -100,8 +104,14 @@ fn run(pid: u32) -> Result<(), String> {
     };
     run_ui(
         &mut app,
-        HEIGHT,
-        PANEL_WIDTH,
+        StripShape {
+            height: HEIGHT,
+            panel_width: PANEL_WIDTH,
+            dock: DockShape {
+                height: rheo_dock::HEIGHT,
+                reserved: rheo_dock::RESERVED,
+            },
+        },
         shape,
         window,
         &signals,
@@ -112,6 +122,12 @@ fn run(pid: u32) -> Result<(), String> {
 
 fn lock(news: &Mutex<News>) -> MutexGuard<'_, News> {
     news.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Whether an application is this one. Its windows are not programs to return to.
+fn is_rheo(app: &str) -> bool {
+    let own = std::env::current_exe().unwrap_or_default();
+    own.as_os_str().eq_ignore_ascii_case(app)
 }
 
 /// Days since a fixed date.
@@ -129,6 +145,33 @@ struct News {
     files: Option<Vec<(String, String, String)>>,
     /// Icons, by application or file.
     icons: Vec<(String, Image)>,
+    /// Applications of the windows, if they say which.
+    owners: Vec<(i64, Option<String>)>,
+    /// Names of applications, with their icon and the size asked for.
+    described: Vec<(u32, String, String, Option<Image>)>,
+}
+
+/// The dock, while it is in sight.
+struct DockState {
+    contents: Dock,
+    /// Applications of the windows.
+    owners: BTreeMap<i64, Owner>,
+    /// Pixels on each side of its icons.
+    icon: u32,
+    /// Applications asked for and not received.
+    asked: BTreeSet<String>,
+}
+
+/// What is known about the application of a window.
+enum Owner {
+    /// Being found out, for the first time or again.
+    Asked { again: bool },
+    /// It did not say the first time.
+    Unclear,
+    /// It is this one.
+    Known(String),
+    /// It does not say, or it belongs to Rheo.
+    Nobody,
 }
 
 /// Asks the engine for something.
@@ -193,6 +236,9 @@ struct App {
     panel: Option<(Panel, String)>,
     /// The panel is the control center, or comes from it.
     from_control: bool,
+    dock: Option<DockState>,
+    /// Button of the dock whose menu is in the panel.
+    dock_menu: Option<u32>,
     launcher: Launcher,
     /// Monitor of the launcher.
     monitor: Option<String>,
@@ -294,9 +340,133 @@ impl App {
         {
             self.launcher.set_files(files);
         }
+        if let Some(dock) = &mut self.dock {
+            for (id, app) in news.owners {
+                // It may have closed in the meantime.
+                if let Some(owner) = dock.owners.get_mut(&id) {
+                    *owner = match (app, &owner) {
+                        (Some(app), _) if is_rheo(&app) => Owner::Nobody,
+                        (Some(app), _) => Owner::Known(app),
+                        (None, Owner::Asked { again: false }) => Owner::Unclear,
+                        (None, _) => Owner::Nobody,
+                    };
+                }
+            }
+            for (size, app, name, image) in news.described {
+                if size == dock.icon {
+                    dock.asked.remove(&app);
+                    dock.contents.describe(app, name, image);
+                }
+            }
+        }
         for (target, image) in news.icons {
             self.asked.remove(&target);
             self.launcher.set_icon(target, image);
+        }
+    }
+
+    /// Brings the dock up to date with what the engine says.
+    fn follow_dock(&mut self) {
+        let status = self.content.as_ref().map(|content| &content.status);
+        let Some(shown) = status.and_then(|status| status.dock.clone()) else {
+            self.dock = None;
+            self.dock_menu = None;
+            return;
+        };
+        let dock = self.dock.get_or_insert_with(|| DockState {
+            contents: Dock::new(language()),
+            owners: BTreeMap::new(),
+            icon: 0,
+            asked: BTreeSet::new(),
+        });
+        let main = Desktop.monitors().into_iter().find(|one| one.primary);
+        let scale = main.map_or(1.0, |one| one.dpi as f32 / 96.0) * preferences().text_scale;
+        let icon = (rheo_dock::ICON * scale).round() as u32;
+        if dock.icon != icon {
+            dock.icon = icon;
+            dock.asked.clear();
+            dock.contents.forget_icons();
+        }
+        dock.owners.retain(|id, _| shown.windows.contains(id));
+        let (mut first, mut again) = (Vec::new(), Vec::new());
+        for id in &shown.windows {
+            match dock.owners.get(id) {
+                None => first.push(*id),
+                Some(Owner::Unclear) => again.push(*id),
+                Some(_) => {}
+            }
+        }
+        let windows = shown.windows.iter().filter_map(|id| {
+            let Some(Owner::Known(app)) = dock.owners.get(id) else {
+                return None;
+            };
+            Some((*id, app.clone()))
+        });
+        dock.contents.set_kept(shown.apps);
+        dock.contents
+            .set_windows(windows.collect(), Some(self.app.0 as i64));
+        let mut missing = dock.contents.unknown();
+        missing.retain(|app| !dock.asked.contains(app));
+
+        for (windows, again) in [(first, false), (again, true)] {
+            if !windows.is_empty()
+                && self.find_owners(windows.clone(), again)
+                && let Some(dock) = &mut self.dock
+            {
+                let asked = windows.into_iter().map(|id| (id, Owner::Asked { again }));
+                dock.owners.extend(asked);
+            }
+        }
+        if missing.is_empty() {
+            return;
+        }
+        let apps = missing.clone();
+        let started = self.find_out("rheo-dock-icons", move |news| {
+            for app in apps {
+                let (name, image) = describe_app(&app, icon);
+                lock(news).described.push((icon, app, name, image));
+            }
+        });
+        if started && let Some(dock) = &mut self.dock {
+            dock.asked.extend(missing);
+        }
+    }
+
+    /// Finds out the applications of some windows.
+    fn find_owners(&self, windows: Vec<i64>, again: bool) -> bool {
+        self.find_out("rheo-dock-apps", move |news| {
+            if again {
+                // It had just opened.
+                thread::sleep(Duration::from_millis(500));
+            }
+            for id in windows {
+                let window = isize::try_from(id).ok();
+                let app = window.and_then(|id| app_of(WindowId(id)));
+                lock(news).owners.push((id, app));
+            }
+        })
+    }
+
+    /// Does what a button of the dock or of its menu is for.
+    fn use_dock(&self, action: rheo_dock::Action) {
+        let order = |id, order| self.perform(Action::Ask(Request::Window { id, order }));
+        match action {
+            rheo_dock::Action::Open(app) => {
+                allow_focus_change();
+                // Windows itself tells the user if it cannot be opened.
+                let _ = launch(app_target(&app), String::new(), drop);
+            }
+            rheo_dock::Action::Show(id) => order(id, WindowOrder::Show),
+            rheo_dock::Action::Minimize(id) => order(id, WindowOrder::Minimize),
+            rheo_dock::Action::Close(windows) => {
+                for id in windows {
+                    order(id, WindowOrder::Close);
+                }
+            }
+            rheo_dock::Action::Keep(apps) => self.perform(Action::Ask(Request::Configure {
+                key: "dock.apps".into(),
+                value: Some(written(&apps)),
+            })),
         }
     }
 
@@ -473,10 +643,10 @@ impl StripApp for App {
             // Busy or ending. If it ends, whoever waits for it will know.
             return self.wanted;
         };
-        self.wanted = match (status.bar, status.launcher) {
-            (true, _) => Wanted::Bars,
-            (_, true) => Wanted::Launcher,
-            _ => return Wanted::Nothing,
+        self.wanted = match (status.bar, status.dock.is_some(), status.launcher) {
+            (false, false, false) => return Wanted::Nothing,
+            (false, false, true) => Wanted::Launcher,
+            (bars, dock, _) => Wanted::Strips { bars, dock },
         };
         if status.launcher {
             self.list_apps();
@@ -486,7 +656,7 @@ impl StripApp for App {
         let theme = theme(&status);
         self.adjust.follow(theme, status.config_revision);
         self.content = Some(Content {
-            status,
+            status: *status,
             workspaces,
             app: self.app_in_use(),
             layouts: Layout::ALL.map(|layout| layout.name().to_owned()).into(),
@@ -502,6 +672,7 @@ impl StripApp for App {
             language: language(),
         });
         self.read_news();
+        self.follow_dock();
         // Nothing is asked for until the launcher has been opened.
         if self.opened {
             self.find_icons();
@@ -510,6 +681,12 @@ impl StripApp for App {
     }
 
     fn scene(&self, strip: &Strip, attention: Attention, measure: &dyn Fn(&str) -> f32) -> Scene {
+        if strip.dock
+            && let Some(dock) = &self.dock
+        {
+            let theme = self.theme();
+            return dock.contents.scene(strip.width, theme, attention, measure);
+        }
         match &self.content {
             Some(content) => content.scene(&strip.monitor, strip.width, attention, measure),
             None => Scene {
@@ -520,6 +697,19 @@ impl StripApp for App {
     }
 
     fn activate(&mut self, strip: &Strip, id: u32, menu: bool) -> bool {
+        self.dock_menu = None;
+        if strip.dock {
+            self.panel = None;
+            let Some(dock) = &self.dock else {
+                return false;
+            };
+            if menu {
+                self.dock_menu = dock.contents.title(id).map(|_| id);
+            } else if let Some(action) = dock.contents.press(id) {
+                self.use_dock(action);
+            }
+            return self.dock_menu.is_some();
+        }
         let Some(content) = &self.content else {
             return false;
         };
@@ -541,7 +731,10 @@ impl StripApp for App {
         }
     }
 
-    fn wheel(&mut self, _: &Strip, id: u32, steps: i32) {
+    fn wheel(&mut self, strip: &Strip, id: u32, steps: i32) {
+        if strip.dock {
+            return;
+        }
         let content = self.content.as_ref();
         if let Some(action) = content.and_then(|content| content.wheel(id, steps)) {
             self.perform(action);
@@ -549,6 +742,7 @@ impl StripApp for App {
     }
 
     fn control(&mut self, monitor: &str) -> u32 {
+        self.dock_menu = None;
         self.show(Panel::Control, monitor.into(), true);
         CONTROL
     }
@@ -578,6 +772,7 @@ impl StripApp for App {
 
     fn panel_closed(&mut self) {
         self.panel = None;
+        self.dock_menu = None;
         self.from_control = false;
         // Nobody looks at it any more.
         self.details = None;
@@ -585,6 +780,11 @@ impl StripApp for App {
 }
 
 impl App {
+    /// The dock and the button whose menu is open.
+    fn open_menu(&self) -> Option<(&Dock, u32)> {
+        Some((&self.dock.as_ref()?.contents, self.dock_menu?))
+    }
+
     fn panel_action(&self, id: u32) -> Option<Action> {
         let (panel, monitor) = self.panel.as_ref()?;
         self.content.as_ref()?.panel_action(*panel, monitor, id)
@@ -593,11 +793,17 @@ impl App {
 
 impl PanelApp for App {
     fn panel(&self, attention: Attention) -> Option<Scene> {
+        if let Some((dock, id)) = self.open_menu() {
+            return dock.menu(id, PANEL_WIDTH, self.theme(), attention);
+        }
         let (panel, monitor) = self.panel.as_ref()?;
         self.content.as_ref()?.panel(*panel, monitor, attention)
     }
 
     fn panel_name(&self) -> &'static str {
+        if self.dock_menu.is_some() {
+            return "Dock";
+        }
         match (&self.content, &self.panel) {
             (Some(content), Some((panel, _))) => content.panel_name(*panel),
             _ => "Rheo",
@@ -605,11 +811,20 @@ impl PanelApp for App {
     }
 
     fn keeps_panel(&self, id: u32) -> bool {
+        if self.dock_menu.is_some() {
+            return false;
+        }
         let action = self.panel_action(id);
         action.is_none_or(|action| action.keeps_panel())
     }
 
     fn press(&mut self, id: u32) {
+        if let Some((dock, button)) = self.open_menu() {
+            if let Some(action) = dock.menu_action(button, id) {
+                self.use_dock(action);
+            }
+            return;
+        }
         match self.panel_action(id) {
             Some(Action::Show(panel)) => {
                 if let Some((_, monitor)) = self.panel.take() {

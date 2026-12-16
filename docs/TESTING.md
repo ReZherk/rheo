@@ -19,7 +19,7 @@
 - Las ventanas de administrador se simulan al revés: un motor con integridad baja choca con la misma barrera ante ventanas normales.
 - Los workspaces 1 y 2 están a la vista con dos monitores: para ocultar, usa uno más alto.
 - La barra se prueba con `examples/reader.rs`, que la usa como un lector de pantalla. Durante esas pruebas aparece en los monitores y las ventanas maximizadas se reajustan.
-- Para no molestar a quien usa el equipo, `scripts/run-apart.ps1` ejecuta las pruebas en un escritorio invisible. Sirve para todas menos las de teclado y barra. Las de barra exigen además que no haya otra barra a la vista.
+- Para no molestar a quien usa el equipo, `scripts/run-apart.ps1` ejecuta las pruebas en un escritorio invisible. Sirve para todas menos las de teclado, las de barra y la del dock que reserva espacio (`--skip windows_make_room`). Las de barra exigen además que no haya otra barra a la vista.
 - El nombre de la prueba describe el comportamiento garantizado.
 - Los layouts se prueban por propiedades, con miles de combinaciones: sin solapes, sin salirse del área, sin huecos y deterministas.
 
@@ -56,4 +56,5 @@ Repetir antes de publicar una versión; anotar el resultado en [PROJECT_STATUS.m
 - [ ] Atajos con una ventana elevada en primer plano: no responden, pero el teclado sí.
 - [ ] Ajustes: cambiar cada control con el ratón y con el teclado, mover la ventana a otro monitor y abrir el archivo.
 - [ ] Barra y lanzador en los cuatro temas y con otro color de énfasis.
+- [ ] Dock: abrir un programa clásico, uno de la Store y una aplicación web; ir a una ventana de otro workspace; fijar, quitar y cerrar; una ventana de administrador; a pantalla completa no estorba.
 - [ ] Abrir el Administrador de tareas: la barra muestra el escudo y su panel lo explica.

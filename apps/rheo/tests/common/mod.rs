@@ -85,7 +85,7 @@ impl Engine<'_> {
 
     pub fn status(&self) -> Status {
         match self.ask(Request::Status) {
-            Response::Status(status) => status,
+            Response::Status(status) => *status,
             other => panic!("unexpected answer: {other:?}"),
         }
     }

@@ -48,6 +48,9 @@ Bar:
   bar on|off                     Show or hide the bar
   bar focus                      Use it with the keyboard: arrows, Enter, Escape
 
+Dock:
+  dock on|off                    Show or hide the applications at the bottom
+
 Launcher:
   launcher                       Open it, or close it: type to search, arrows to
                                  choose, Enter to open
@@ -267,6 +270,10 @@ fn print_status(status: &Status) {
     );
     println!("Workspace {}", status.workspace);
     println!("Bar       {}", if status.bar { "on" } else { "off" });
+    println!(
+        "Dock      {}",
+        if status.dock.is_some() { "on" } else { "off" }
+    );
     println!("Shortcuts {}", if status.keyboard { "on" } else { "off" });
     println!(
         "Uptime    {} s (ready in {} ms)",

@@ -106,6 +106,32 @@ pub struct Element {
 const SLIDER_MARGIN: f32 = 14.0;
 
 impl Element {
+    /// Space around a picture that is alone in its element.
+    pub const PICTURE_MARGIN: f32 = 5.0;
+
+    /// Where its picture goes, if there is nothing else in it.
+    pub fn picture(&self) -> Option<Area> {
+        if self.image.is_none() || !self.text.is_empty() {
+            return None;
+        }
+        let side = self.area.width.min(self.area.height) - 2.0 * Self::PICTURE_MARGIN;
+        Some(Area {
+            left: self.area.left + (self.area.width - side) / 2.0,
+            top: self.area.top + (self.area.height - side) / 2.0,
+            width: side,
+            height: side,
+        })
+    }
+
+    /// Roundness of its corners: more in what is large.
+    pub fn radius(&self) -> f32 {
+        match self.area.height {
+            height if height >= 56.0 => 16.0,
+            height if height >= 40.0 => 10.0,
+            _ => 6.0,
+        }
+    }
+
     /// Where the line of a slider starts and ends.
     pub fn slider_line(&self) -> (f32, f32) {
         let start = self.area.left + SLIDER_MARGIN;
@@ -252,6 +278,22 @@ mod tests {
         assert_eq!(scene.button_at((20.0, 0.0)), None);
         assert_eq!(scene.button_at((15.0, 30.0)), None);
         assert!(scene.has_button(3) && !scene.has_button(2));
+    }
+
+    #[test]
+    fn a_picture_alone_fills_its_place() {
+        let mut button = element(1, Role::Button);
+        button.area.width = 50.0;
+        assert_eq!(button.picture(), None);
+        button.image = Some(Arc::new(Image {
+            size: 1,
+            pixels: vec![0; 4],
+        }));
+        let place = button.picture().unwrap();
+        assert_eq!((place.left, place.top), (25.0, 5.0));
+        assert_eq!((place.width, place.height), (20.0, 20.0));
+        button.text = "Edge".into();
+        assert_eq!(button.picture(), None);
     }
 
     #[test]

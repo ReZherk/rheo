@@ -225,6 +225,18 @@ pub fn commands<S: AsRef<str>>(layouts: &[S]) -> Vec<Command> {
         Request::Bar { enabled: false },
     );
     add(
+        "Mostrar el dock",
+        "Show the dock",
+        &["aplicaciones abajo", "enable"],
+        Request::Dock { enabled: true },
+    );
+    add(
+        "Ocultar el dock",
+        "Hide the dock",
+        &["cerrar dock", "disable"],
+        Request::Dock { enabled: false },
+    );
+    add(
         "Ir a la barra con el teclado",
         "Focus the bar",
         &["enfocar barra"],
@@ -289,6 +301,8 @@ mod tests {
             | Request::Keys
             // Found from the launcher, it would only close it.
             | Request::Launcher
+            // Nobody knows the number of a window.
+            | Request::Window { .. }
             // There are too many, and they are in the window of the settings.
             | Request::Configure { .. }
             // Says where, not what.
@@ -305,7 +319,11 @@ mod tests {
             | Request::Control
             | Request::Settings
             | Request::Stop => 1,
-            Request::Tiling { .. } | Request::Keyboard { .. } | Request::Bar { .. } | Request::CycleWorkspace { .. } => 2,
+            Request::Tiling { .. }
+            | Request::Keyboard { .. }
+            | Request::Bar { .. }
+            | Request::Dock { .. }
+            | Request::CycleWorkspace { .. } => 2,
             Request::Focus { .. } | Request::Move { .. } | Request::Resize { .. } => 4,
             Request::ShowWorkspace { .. } | Request::MoveToWorkspace { .. } => 9,
             Request::SetLayout { .. } => 2 * Layout::ALL.len(),
@@ -330,7 +348,7 @@ mod tests {
         }
         assert_eq!(
             all.len(),
-            12 + 4 * 2 + 3 * 4 + 2 * 9 + 2 * Layout::ALL.len()
+            12 + 5 * 2 + 3 * 4 + 2 * 9 + 2 * Layout::ALL.len()
         );
     }
 

@@ -79,6 +79,7 @@ dependencies = [
  "rheo-bar",
  "rheo-config",
  "rheo-core",
+ "rheo-dock",
  "rheo-input",
  "rheo-ipc",
  "rheo-launcher",
@@ -117,6 +118,13 @@ name = "rheo-core"
 version = "0.1.0"
 dependencies = [
  "rheo-layout",
+]
+
+[[package]]
+name = "rheo-dock"
+version = "0.1.0"
+dependencies = [
+ "rheo-render",
 ]
 
 [[package]]

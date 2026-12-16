@@ -15,7 +15,7 @@ use rheo_ipc::{BarModule, ThemeName};
 use rheo_layout::Layout;
 use serde::Deserialize;
 
-pub use edit::edit;
+pub use edit::{edit, written};
 pub use keyboard::{Action, Binding, Change, Keyboard};
 pub use paths::Paths;
 pub use workspaces::{Workspace, Workspaces};
@@ -44,6 +44,8 @@ pub struct Config {
     pub appearance: Appearance,
     /// The bar.
     pub bar: Bar,
+    /// The dock.
+    pub dock: Dock,
     /// The launcher.
     pub launcher: Launcher,
     /// Workspaces, by number as written.
@@ -60,6 +62,7 @@ impl Default for Config {
             keyboard: Keyboard::default(),
             appearance: Appearance::default(),
             bar: Bar::default(),
+            dock: Dock::default(),
             launcher: Launcher::default(),
             workspaces: Workspaces::new(),
         }
@@ -194,6 +197,17 @@ impl Default for Bar {
     }
 }
 
+/// `[dock]` section.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Dock {
+    /// Show the dock as soon as Rheo starts.
+    pub enabled: bool,
+    /// Applications that are always there, in order: identifiers of the Start
+    /// menu or paths of executables.
+    pub apps: Vec<String>,
+}
+
 /// `[launcher]` section.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -303,6 +317,15 @@ impl Config {
         for (index, module) in modules.iter().enumerate() {
             if modules[..index].contains(module) {
                 return invalid(format!("bar.modules contains {module:?} twice"));
+            }
+        }
+        let apps = &self.dock.apps;
+        for (index, app) in apps.iter().enumerate() {
+            if app.trim().is_empty() {
+                return invalid("dock.apps contains an empty name".into());
+            }
+            if apps[..index].iter().any(|o| o.eq_ignore_ascii_case(app)) {
+                return invalid(format!("dock.apps contains {app:?} twice"));
             }
         }
         let Tiling {

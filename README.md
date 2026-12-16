@@ -2,7 +2,7 @@
 
 **Redefining the Windows Desktop.** Entorno de escritorio nativo con tiling para Windows 11, escrito en Rust. Del griego Ῥέω, «fluir».
 
-> **Estado: pre-alfa.** Organiza ventanas en mosaico y en workspaces, con atajos de teclado o desde la terminal, y apagado hasta que lo pidas. Incluye barra, lanzador, centro de control y ventana de ajustes. El detalle real está en [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md).
+> **Estado: pre-alfa.** Organiza ventanas en mosaico y en workspaces, con atajos de teclado o desde la terminal, y apagado hasta que lo pidas. Incluye barra, dock, lanzador, centro de control y ventana de ajustes. El detalle real está en [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md).
 
 ## Probarlo
 

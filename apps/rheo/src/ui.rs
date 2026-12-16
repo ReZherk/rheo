@@ -29,6 +29,7 @@ pub(crate) struct Ui {
     /// Isolated home of this instance, if any.
     home: Option<PathBuf>,
     bar: bool,
+    dock: bool,
     /// The launcher waits out of sight, to open at once.
     launcher: bool,
     signals: Option<Signals>,
@@ -42,6 +43,7 @@ impl Ui {
         Self {
             home,
             bar: false,
+            dock: false,
             launcher: false,
             signals: None,
             process: None,
@@ -70,6 +72,22 @@ impl Ui {
         if let Some(signals) = &self.signals {
             signals.changed.raise();
         }
+    }
+
+    pub(crate) fn has_dock(&self) -> bool {
+        self.dock
+    }
+
+    pub(crate) fn show_dock(&mut self) -> io::Result<()> {
+        self.run()?;
+        self.dock = true;
+        Ok(())
+    }
+
+    pub(crate) fn hide_dock(&mut self) {
+        self.dock = false;
+        self.shown = None;
+        self.announce();
     }
 
     /// Keeps the launcher ready from now on.
@@ -155,7 +173,7 @@ impl Ui {
                 guide_end: Signal::create(&pipe, "guide-end")?,
             });
         }
-        if !self.bar && !self.launcher {
+        if !self.bar && !self.dock && !self.launcher {
             let deadline = Instant::now() + CLOSE_WAIT;
             while self.is_running() && Instant::now() < deadline {
                 thread::sleep(Duration::from_millis(5));
@@ -173,13 +191,13 @@ impl Ui {
             let recent = |since: &Instant| since.elapsed() < PATIENCE;
             if self.process.as_ref().is_some_and(|(_, at)| recent(at)) {
                 error!("the bar ended soon after starting; it stays closed until `rheoctl bar on`");
-                (self.bar, self.launcher) = (false, false);
+                self.give_up();
                 return;
             }
             warn!("the bar ended unexpectedly; opening it again");
             if let Err(error) = self.start() {
                 error!(%error, "cannot open the bar");
-                (self.bar, self.launcher) = (false, false);
+                self.give_up();
                 return;
             }
         }
@@ -189,6 +207,10 @@ impl Ui {
                 signals.changed.raise();
             }
         }
+    }
+
+    fn give_up(&mut self) {
+        (self.bar, self.dock, self.launcher) = (false, false, false);
     }
 
     /// Window of the bar of a monitor, or of any of them.

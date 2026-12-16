@@ -6,6 +6,7 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y [versio
 
 ### Añadido
 
+- **Dock**, apagado de forma predeterminada: los programas abiertos y los que elijas, en el centro de la parte inferior de la pantalla principal. Un clic abre el programa o va a su ventana, esté en el workspace que esté; con el clic derecho se fija, se quita o se cierra. `rheoctl dock on|off`, el lanzador, los ajustes o `[dock]`. No toca la barra de tareas.
 - **Asistente de atajos**: al mantener SUPER aparece una guía con los atajos que sirven en ese momento (`keyboard.guide_ms`, 0 para apagarla), y la página «Atajos» de los ajustes los muestra, los cambia, avisa de los que ya están ocupados y los devuelve al original.
 - **Centro de control**: SUPER+A, su botón en la barra, `rheoctl control` o el lanzador. Volumen general y de cada aplicación, brillo del portátil, red, Bluetooth, multimedia, tema, tiling, atajos y pausa, sin cerrarse al usarlo.
 - **Ventana de ajustes**: `rheoctl settings`, el menú de la barra o «ajustes» en el lanzador. Cambia `config.toml` al momento y respeta los comentarios.
@@ -39,6 +40,7 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y [versio
 
 ### Corregido
 
+- Con el equipo ocupado, algunos iconos del lanzador no llegaban a aparecer.
 - Recargar la configuración tras cambiar, por ejemplo, la separación apagaba el tiling encendido a mano y olvidaba los layouts elegidos.
 - Rheo intentaba ocultar las ventanas de administrador en cada cambio de workspace, aunque Windows nunca lo permite.
 - En `master-stack` el lado izquierdo tenía siempre una sola ventana: ahora, al arrastrar o mover una al otro lado, se añade a él, y las demás se recolocan mientras la arrastras.

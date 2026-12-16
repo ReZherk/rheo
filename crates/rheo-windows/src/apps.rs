@@ -55,7 +55,7 @@ fn list() -> Result<Vec<App>> {
     }
 }
 
-fn text(item: &IShellItem, form: SIGDN) -> Result<String> {
+pub(crate) fn text(item: &IShellItem, form: SIGDN) -> Result<String> {
     // SAFETY: `item` is live and `form` is one of the documented constants.
     let text = unsafe { item.GetDisplayName(form) }?;
     // SAFETY: on success it is a string that ends in null.

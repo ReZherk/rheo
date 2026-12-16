@@ -22,10 +22,10 @@ use windows_sys::Win32::System::Threading::{
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     ASFW_ANY, AllowSetForegroundWindow, GetForegroundWindow, GetShellWindow, GetWindowPlacement,
     GetWindowRect, GetWindowThreadProcessId, IsIconic, IsWindowVisible, IsZoomed, MINMAXINFO,
-    PostMessageW, SMTO_ABORTIFHUNG, SW_HIDE, SW_MAXIMIZE, SW_RESTORE, SW_SHOWMAXIMIZED,
-    SW_SHOWMINNOACTIVE, SW_SHOWNA, SW_SHOWNOACTIVATE, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE,
-    SWP_NOOWNERZORDER, SWP_NOZORDER, SendMessageTimeoutW, SetForegroundWindow, SetWindowPlacement,
-    SetWindowPos, ShowWindowAsync, WINDOWPLACEMENT, WM_CLOSE, WM_GETMINMAXINFO,
+    PostMessageW, SMTO_ABORTIFHUNG, SW_HIDE, SW_MAXIMIZE, SW_MINIMIZE, SW_RESTORE,
+    SW_SHOWMAXIMIZED, SW_SHOWMINNOACTIVE, SW_SHOWNA, SW_SHOWNOACTIVATE, SWP_ASYNCWINDOWPOS,
+    SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_NOZORDER, SendMessageTimeoutW, SetForegroundWindow,
+    SetWindowPlacement, SetWindowPos, ShowWindowAsync, WINDOWPLACEMENT, WM_CLOSE, WM_GETMINMAXINFO,
     WPF_ASYNCWINDOWPLACEMENT, WPF_RESTORETOMAXIMIZED,
 };
 
@@ -309,6 +309,18 @@ pub fn toggle_maximized(id: WindowId) -> io::Result<()> {
     } else {
         SW_MAXIMIZE
     };
+    // SAFETY: any handle value is accepted.
+    check(unsafe { ShowWindowAsync(hwnd, command) })
+}
+
+/// Puts a window away, or brings it back if it was.
+pub fn set_minimized(id: WindowId, minimized: bool) -> io::Result<()> {
+    let hwnd = id.0 as HWND;
+    // SAFETY: any handle value is accepted.
+    if (unsafe { IsIconic(hwnd) } != 0) == minimized {
+        return Ok(());
+    }
+    let command = if minimized { SW_MINIMIZE } else { SW_RESTORE };
     // SAFETY: any handle value is accepted.
     check(unsafe { ShowWindowAsync(hwnd, command) })
 }

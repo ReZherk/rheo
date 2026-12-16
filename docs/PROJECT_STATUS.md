@@ -2,11 +2,11 @@
 
 Actualizado: 2026-12-15. Se actualiza en cada cambio relevante.
 
-**Fase actual:** ninguna empezada; lo siguiente es la 9 (instalador), antes que la 8. La 7 se cerró con temas, ventana de ajustes, centro de control y asistente de atajos; el resto está [aplazado](../ROADMAP.md). Fases 0, 1, 3, 4, 5 y 6 implementadas; de la 2 faltan los extras. El usuario usa el tiling, los atajos, los workspaces y el lanzador en su escritorio.
+**Fase actual:** la 8, cambiada por el creador: primero un dock propio (hecho, por probar en su escritorio) y, solo si le gusta, ocultar la barra de tareas. La 7 se cerró con temas, ventana de ajustes, centro de control y asistente de atajos; el resto está [aplazado](../ROADMAP.md). Fases 0, 1, 3, 4, 5 y 6 implementadas; de la 2 faltan los extras. El usuario usa el tiling, los atajos, los workspaces y el lanzador en su escritorio.
 
 ## Implementado
 
-- Workspace con trece crates y cuatro ejecutables ([módulos](modules/README.md)).
+- Workspace con catorce crates y cuatro ejecutables ([módulos](modules/README.md)).
 - Motor: ciclo de vida, eventos, estado, clasificación de ventanas, monitores, foco.
 - **Tiling** en varios monitores, apagado de forma predeterminada: siete layouts, uno por monitor si se quiere, separación, tamaños ajustables por orden o con el ratón, tamaños mínimos, foco direccional, mover, flotar, pantalla completa respetada.
 - **Reversión:** la posición original se anota antes de mover y se restaura siempre, también tras matar el motor.
@@ -18,17 +18,19 @@ Actualizado: 2026-12-15. Se actualiza en cada cambio relevante.
 - **Ajustes** (`rheoctl settings`, la barra o el lanzador): ventana propia que cambia `config.toml` sin perder los comentarios; `rheoctl config set|reset` hace lo mismo. Temas como Windows, oscuro, claro y negro puro, y color de énfasis.
 - **Centro de control** (SUPER+A, la barra, `rheoctl control` o el lanzador): volumen general y por aplicación, brillo del portátil, red, Bluetooth, multimedia, tema y estado de Rheo ([ADR 0022](adr/0022-centro-de-control.md)).
 - **Asistente de atajos:** guía al mantener SUPER y página de los ajustes para verlos y cambiarlos, con aviso de conflictos ([ADR 0023](adr/0023-asistente-de-atajos.md)).
+- **Dock**, apagado de forma predeterminada: programas fijos y abiertos en el monitor principal, con su menú ([ADR 0024](adr/0024-dock.md)). No toca la barra de tareas.
 - **Aviso de ventanas fuera de alcance:** la barra y `rheoctl status` dicen qué programas de administrador no se pueden ordenar, y Rheo deja de intentarlo.
 - Configuración, registro con rotación, IPC, CLI, diagnóstico, modo seguro y reparación.
-- Documentación, 23 ADR, validación local y definición de CI.
+- Documentación, 24 ADR, validación local y definición de CI.
 
 De los workspaces de la especificación faltan el fondo y el perfil (aplazados). De la barra, los menús propios de cada aplicación y las automatizaciones; las notificaciones las muestra Windows ([motivo](adr/0020-estado-del-equipo-y-paneles.md)).
 
 ## Próximas tareas
 
 1. **Probar tiling, atajos y workspaces con aplicaciones y teclado reales** ([lista](TESTING.md#solo-a-mano)) y corregir lo que aparezca. Es lo más valioso ahora.
-2. Fase 9, en este orden: instalador, inicio automático opcional y desinstalador. La fase 8 (ocultar la barra de tareas) queda para después. Está por confirmar con el usuario.
-3. Extras pendientes de la fase 2:
+2. Dock: que el usuario lo pruebe. Si le gusta, preguntarle antes de ocultar la barra de tareas con el ocultado automático oficial, que debe volver siempre. Está por decidir si los iconos crecen al pasar el ratón.
+3. Fase 9, en este orden: instalador, inicio automático opcional y desinstalador. Está por confirmar con el usuario.
+4. Extras pendientes de la fase 2:
    - Reglas por aplicación para flotar o elegir monitor; ventanas siempre visibles.
    - Bordes de la ventana enfocada, si DWM los permite entre procesos.
    - Scrolling, layouts personalizados y animaciones opcionales.
@@ -63,7 +65,8 @@ Realizadas el 2026-12-15 en Windows 11 Home 26200, dos monitores al 100 %:
 - Atajos con pulsaciones simuladas: solo se oculta lo configurado, Inicio no se abre, el foco cambia con el equipo en uso, y pausar, parar o matar el motor devuelve el teclado.
 - Motor en *release* sobre un escritorio real: 19 ventanas, clasificadas como se esperaba, y dos monitores con coordenadas negativas.
 - Ajustes, centro de control y guía de atajos en un escritorio aparte: abrir, cambiar de página, guardar, cambiar un atajo y verlo en la guía, reflejar un cambio hecho desde fuera y cerrar con Escape.
-- [Rendimiento](PERFORMANCE.md) del motor y de los ajustes medido.
+- Dock en un escritorio aparte, con ventanas de prueba: ir a una de otro workspace, minimizar, restaurar, fijar, quitar, menú y cerrar; visto en claro y oscuro, con el nombre encima. También con todas las demás pruebas que no necesitan el escritorio real.
+- [Rendimiento](PERFORMANCE.md) del motor, los ajustes y el dock medido.
 - Sondas de atajos reservados y de *cloak* entre procesos ([resultados](WINDOWS_COMPATIBILITY.md)).
 
 Pendientes:
@@ -71,6 +74,7 @@ Pendientes:
 - **Tiling con más aplicaciones reales:** el usuario lo activó con Edge, ChatGPT, dos Exploradores y Orca. Apareció un solape porque no cabían en una columna; corregido, y el usuario confirmó que ya se ve bien. Señaló también que arrastrar al lado izquierdo no añadía la ventana; corregido, y lo dio por bueno.
 - Juegos reales: solo se han probado equivalentes simulados. Con una ventana elevada real (el Administrador de tareas del usuario) Rheo la deja fuera y sigue con las demás.
 - **Asistente de atajos:** el usuario confirmó con su teclado que la guía aparece al mantener SUPER, se va al soltarla o al usar un atajo, e Inicio solo se abre con un toque corto. Falta bloquear el equipo con la guía a la vista, ejecutar la prueba automática que pulsa la tecla Windows y repetir las de barra (5) y teclado (4), porque el cambio toca el hook.
+- **Dock en el escritorio real:** reservar su espacio encima de la barra de tareas (hay una prueba, sin ejecutar: `windows_make_room_for_the_dock_and_take_it_back`), abrir programas, foco, aplicaciones de la Store y web, ventanas de administrador, teclado, contraste alto, transparencia y otras escalas. Las cinco pruebas de la barra tampoco se han repetido, y el dock cambia cómo se abren y cierran las barras.
 - **Ajustes y temas:** la ventana se ha probado y visto en un escritorio aparte, sin ratón ni foco reales; falta en el escritorio normal, al pasar de un monitor a otro con distinta escala, y la barra y el lanzador con los temas nuevos.
 - **Centro de control:** probado y visto en un escritorio aparte, sin barra. Falta con la barra, SUPER+A, y cambiar de verdad el brillo y el volumen de una aplicación: las pruebas no tocan los del usuario.
 - **Atajos con un teclado físico**, incluidos AltGr, Win+L y una ventana elevada enfocada.

@@ -13,6 +13,7 @@ workspace = true
 [dependencies]
 rheo-bar.workspace = true
 rheo-core.workspace = true
+rheo-dock.workspace = true
 rheo-config.workspace = true
 rheo-input.workspace = true
 rheo-ipc.workspace = true

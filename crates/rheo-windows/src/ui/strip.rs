@@ -21,8 +21,8 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     VK_HOME, VK_LEFT, VK_RETURN, VK_RIGHT, VK_SHIFT, VK_SPACE, VK_TAB, VK_UP,
 };
 use windows_sys::Win32::UI::Shell::{
-    ABE_TOP, ABM_ACTIVATE, ABM_NEW, ABM_QUERYPOS, ABM_REMOVE, ABM_SETPOS, ABM_WINDOWPOSCHANGED,
-    ABN_FULLSCREENAPP, ABN_POSCHANGED, APPBARDATA, SHAppBarMessage,
+    ABE_BOTTOM, ABE_TOP, ABM_ACTIVATE, ABM_NEW, ABM_QUERYPOS, ABM_REMOVE, ABM_SETPOS,
+    ABM_WINDOWPOSCHANGED, ABN_FULLSCREENAPP, ABN_POSCHANGED, APPBARDATA, SHAppBarMessage,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, HWND_BOTTOM, HWND_TOPMOST,
@@ -47,6 +47,8 @@ use crate::{Desktop, Process, Signal, focus, wide};
 
 /// Class of the windows of the bar.
 pub const STRIP_CLASS: &str = "RheoBar";
+/// Class of the window of the dock.
+pub const DOCK_CLASS: &str = "RheoDock";
 
 const WM_APPBAR: u32 = WM_APP + 1;
 const WM_NOTICE: u32 = WM_APP + 2;
@@ -55,13 +57,35 @@ pub(super) const WM_MOUSELEAVE: u32 = 0x02A3;
 /// Changes come in groups; looking once at all of them is enough.
 const GATHER: Duration = Duration::from_millis(15);
 
-/// A bar at the top of a monitor.
+/// A bar at the top of a monitor, or the dock.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Strip {
     /// Device name of the monitor.
     pub monitor: String,
     /// Width in logical units.
     pub width: f32,
+    /// It is the dock, at the bottom.
+    pub dock: bool,
+}
+
+/// Sizes of the bars, the panels and the dock, in logical units.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct StripShape {
+    /// Height of the bars.
+    pub height: f32,
+    /// Width of the panels.
+    pub panel_width: f32,
+    /// The dock.
+    pub dock: DockShape,
+}
+
+/// Size of the dock, in logical units.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DockShape {
+    /// Height of everything that it may draw.
+    pub height: f32,
+    /// Part of it that windows leave free.
+    pub reserved: f32,
 }
 
 /// Fills the bars and reacts to them.
@@ -96,8 +120,13 @@ pub trait WindowApp {
 /// What the engine wants from this process.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Wanted {
-    /// The bars, with the launcher in reserve.
-    Bars,
+    /// The bars, the dock or both, with the launcher in reserve.
+    Strips {
+        /// A bar on every monitor.
+        bars: bool,
+        /// The dock on the main one.
+        dock: bool,
+    },
     /// Only the launcher, in reserve.
     Launcher,
     /// Nothing more: it has to end.
@@ -177,12 +206,11 @@ pub(super) fn push(window: isize, notice: Notice) {
     unsafe { PostMessageW(window as HWND, WM_NOTICE, 0, 0) };
 }
 
-/// Shows a bar `height` units high on every monitor, with panels `panel_width`
-/// units wide, and the launcher when the engine says, until there is nothing more to do or the engine ends.
+/// Shows a bar on every monitor, the dock and the launcher when the engine says,
+/// until there is nothing more to do or the engine ends.
 pub fn run_ui(
     app: &mut (impl StripApp + PaletteApp + PanelApp + WindowApp),
-    height: f32,
-    panel_width: f32,
+    strip: StripShape,
     shape: PaletteShape,
     window: WindowShape,
     signals: &Signals,
@@ -191,10 +219,12 @@ pub fn run_ui(
     let _com = Com::start();
     let painter = Painter::new().map_err(io::Error::other)?;
     register_class(STRIP_CLASS, window_proc)?;
+    register_class(DOCK_CLASS, window_proc)?;
     guide::register()?;
     let mut surfaces = Surfaces {
-        height,
-        panel_width,
+        height: strip.height,
+        dock: strip.dock,
+        panel_width: strip.panel_width,
         painter,
         strips: Vec::new(),
         palette: OpenPalette::new(shape)?,
@@ -210,6 +240,7 @@ pub fn run_ui(
 struct Surfaces {
     /// Of the bars.
     height: f32,
+    dock: DockShape,
     panel_width: f32,
     painter: Painter,
     strips: Vec<OpenStrip>,
@@ -228,7 +259,9 @@ impl Surfaces {
         engine: &Process,
     ) -> io::Result<()> {
         let (mut refresh, mut toggle, mut settings, mut control) = (true, false, false, false);
-        let (mut bars, mut panel_open) = (false, false);
+        let mut panel_open = false;
+        // What was wanted the last time.
+        let (mut bars, mut dock) = (false, false);
         loop {
             let mut rebuild = false;
             while let Some((window, notice)) = NOTICES.with_borrow_mut(VecDeque::pop_front) {
@@ -250,24 +283,23 @@ impl Surfaces {
                 }
             }
             if refresh {
-                bars = match app.refresh() {
+                let now = match app.refresh() {
                     Wanted::Nothing => return Ok(()),
-                    Wanted::Launcher => false,
-                    Wanted::Bars => true,
+                    Wanted::Launcher => (false, false),
+                    Wanted::Strips { bars, dock } => (bars, dock),
                 };
-                // Without bars, a panel may still be open by itself.
-                if !bars && !self.strips.is_empty() {
-                    self.panel.hide();
-                    close_all(&mut self.strips);
-                }
+                rebuild |= now != (bars, dock);
+                (bars, dock) = now;
             }
-            if bars && (rebuild || self.strips.is_empty()) {
-                let places = wanted(self.height);
-                if !self.strips.iter().map(|strip| &strip.place).eq(&places) {
-                    self.panel.hide();
-                    close_all(&mut self.strips);
-                    self.strips = open_all(places, app, &self.painter)?;
+            if rebuild || ((bars || dock) && self.strips.is_empty()) {
+                let mut places = Vec::new();
+                if bars {
+                    places = wanted(self.height);
                 }
+                if dock {
+                    places.extend(dock_place(self.dock));
+                }
+                self.rearrange(places, app)?;
             }
             if settings {
                 app.window_opening();
@@ -291,34 +323,51 @@ impl Surfaces {
             if was_open && !panel_open {
                 app.panel_closed();
             }
-            (refresh, toggle, settings, control) =
-                match wait(signals, engine, !self.strips.is_empty())? {
-                    Woken::EngineEnded => return Ok(()),
-                    Woken::Changed => {
-                        thread::sleep(GATHER);
-                        (true, false, false, false)
-                    }
-                    // It asks by itself for what it needs.
-                    Woken::Launcher => (false, true, false, false),
-                    Woken::Settings => (true, false, true, false),
-                    Woken::Control => (true, false, false, true),
-                    Woken::Guide(true) => {
-                        self.show_guide(app);
-                        (false, false, false, false)
-                    }
-                    Woken::Guide(false) => {
-                        self.guide = None;
-                        (false, false, false, false)
-                    }
-                    Woken::Minute => (true, false, false, false),
-                    Woken::Message => (false, false, false, false),
-                };
+            (refresh, toggle, settings, control) = match wait(signals, engine, bars)? {
+                Woken::EngineEnded => return Ok(()),
+                Woken::Changed => {
+                    thread::sleep(GATHER);
+                    (true, false, false, false)
+                }
+                // It asks by itself for what it needs.
+                Woken::Launcher => (false, true, false, false),
+                Woken::Settings => (true, false, true, false),
+                Woken::Control => (true, false, false, true),
+                Woken::Guide(true) => {
+                    self.show_guide(app);
+                    (false, false, false, false)
+                }
+                Woken::Guide(false) => {
+                    self.guide = None;
+                    (false, false, false, false)
+                }
+                Woken::Minute => (true, false, false, false),
+                Woken::Message => (false, false, false, false),
+            };
             dispatch();
         }
     }
 }
 
 impl Surfaces {
+    /// Closes the bars that are no longer wanted and opens those that are
+    /// missing. The others remain, so that windows do not move for nothing.
+    fn rearrange(&mut self, places: Vec<Place>, app: &impl StripApp) -> io::Result<()> {
+        let all = std::mem::take(&mut self.strips).into_iter();
+        let (kept, mut closed): (Vec<_>, Vec<_>) =
+            all.partition(|strip| places.contains(&strip.place));
+        self.strips = kept;
+        let is_open = |place: &Place| self.strips.iter().any(|strip| strip.place == *place);
+        let missing: Vec<Place> = places.into_iter().filter(|p| !is_open(p)).collect();
+        // Without bars, a panel may still be open by itself.
+        if !closed.is_empty() || (!missing.is_empty() && !self.strips.is_empty()) {
+            self.panel.hide();
+        }
+        close_all(&mut closed);
+        self.strips.extend(open_all(missing, app, &self.painter)?);
+        Ok(())
+    }
+
     /// Returns whether something may have changed.
     fn attend_strip(
         &mut self,
@@ -388,7 +437,7 @@ impl Surfaces {
             return;
         }
         let mut strips = self.strips.iter_mut();
-        let strip = strips.find(|strip| strip.place.monitor == place.monitor);
+        let strip = strips.find(|strip| !strip.what.dock && strip.place.monitor == place.monitor);
         let mut before = Desktop.foreground().filter(|id| !is_ours(*id));
         let mut top = place.bounds.y;
         let mut anchor = None;
@@ -403,6 +452,7 @@ impl Surfaces {
             strip: 0,
             id: button,
             point: (place.bounds.right(), top),
+            above: false,
             bounds: place.bounds,
             most: place
                 .scale
@@ -515,22 +565,43 @@ struct Place {
     scale: f32,
     /// In pixels.
     height: i32,
+    /// Part of it that windows leave free, also in pixels.
+    reserved: i32,
+    dock: bool,
 }
 
 fn wanted(height: f32) -> Vec<Place> {
     let text_scale = preferences().text_scale;
     let place = |monitor: Monitor| {
         let scale = monitor.dpi as f32 / 96.0 * text_scale;
+        let height = (height * scale).round() as i32;
         Place {
             monitor: monitor.name,
             bounds: monitor.bounds,
             scale,
-            height: (height * scale).round() as i32,
+            height,
+            reserved: height,
+            dock: false,
         }
     };
     let mut places: Vec<Place> = Desktop.monitors().into_iter().map(place).collect();
     places.sort_by(|a, b| a.monitor.cmp(&b.monitor));
     places
+}
+
+/// Where the dock goes: at the bottom of the main monitor.
+fn dock_place(shape: DockShape) -> Option<Place> {
+    let monitor = Desktop.monitors().into_iter().find(|one| one.primary)?;
+    let scale = monitor.dpi as f32 / 96.0 * preferences().text_scale;
+    let pixels = |units: f32| (units * scale).round() as i32;
+    Some(Place {
+        monitor: monitor.name,
+        bounds: monitor.bounds,
+        scale,
+        height: pixels(shape.height),
+        reserved: pixels(shape.reserved),
+        dock: true,
+    })
 }
 
 fn open_all(
@@ -574,9 +645,14 @@ struct OpenStrip {
 
 impl OpenStrip {
     fn open(place: Place) -> io::Result<Self> {
-        let Rect { x, y, width, .. } = place.bounds;
+        let Rect { x, width, .. } = place.bounds;
+        let (class, y) = if place.dock {
+            (DOCK_CLASS, place.bounds.bottom() - place.height)
+        } else {
+            (STRIP_CLASS, place.bounds.y)
+        };
         let canvas = Canvas::new(width, place.height)?;
-        let (class, title) = (wide(STRIP_CLASS), wide("Rheo"));
+        let (class, title) = (wide(class), wide("Rheo"));
         // SAFETY: the strings end in null and outlive the call; null asks for
         // this executable.
         let window = unsafe {
@@ -603,7 +679,7 @@ impl OpenStrip {
             origin: (x, y),
             size: (width, place.height),
             scale: place.scale,
-            name: "Rheo",
+            name: if place.dock { "Dock" } else { "Rheo" },
             kind: UIA_ToolBarControlTypeId,
             elements: Vec::new(),
             focused: None,
@@ -614,6 +690,7 @@ impl OpenStrip {
             what: Strip {
                 monitor: place.monitor.clone(),
                 width: width as f32 / place.scale,
+                dock: place.dock,
             },
             place,
             canvas,
@@ -632,13 +709,19 @@ impl OpenStrip {
         let scale = self.place.scale;
         let (x, y) = look(&self.view).origin;
         let most = scale.min(self.place.bounds.width as f32 / width);
+        let edge = if self.place.dock {
+            (area.top * scale) as i32
+        } else {
+            self.place.height
+        };
         Some(Anchor {
             strip: self.window as isize,
             id,
             point: (
                 x + ((area.left + area.width / 2.0) * scale) as i32,
-                y + self.place.height,
+                y + edge,
             ),
+            above: self.place.dock,
             bounds: self.place.bounds,
             most,
             scale: most,
@@ -665,21 +748,40 @@ impl OpenStrip {
     }
 
     fn reposition(&self) {
-        let Rect { x, y, width, .. } = self.place.bounds;
-        let height = self.place.height;
+        let Place {
+            bounds,
+            height,
+            reserved,
+            dock,
+            ..
+        } = self.place;
+        let Rect { x, y, width, .. } = bounds;
         let mut data = APPBARDATA {
-            uEdge: ABE_TOP,
+            uEdge: if dock { ABE_BOTTOM } else { ABE_TOP },
             ..Default::default()
         };
         data.rc.left = x;
-        data.rc.top = y;
         data.rc.right = x + width;
-        data.rc.bottom = y + height;
-        // Another bar may have taken the edge already.
+        if dock {
+            data.rc.top = bounds.bottom() - reserved;
+            data.rc.bottom = bounds.bottom();
+        } else {
+            data.rc.top = y;
+            data.rc.bottom = y + reserved;
+        }
+        // Another bar, such as the taskbar, may have taken the edge already.
         self.tell_shell(ABM_QUERYPOS, &mut data);
-        data.rc.bottom = data.rc.top + height;
+        if dock {
+            data.rc.top = data.rc.bottom - reserved;
+        } else {
+            data.rc.bottom = data.rc.top + reserved;
+        }
         self.tell_shell(ABM_SETPOS, &mut data);
-        let top = data.rc.top;
+        let top = if dock {
+            data.rc.bottom - height
+        } else {
+            data.rc.top
+        };
         let flags = SWP_NOACTIVATE | SWP_NOOWNERZORDER;
         // SAFETY: the window belongs to this thread.
         unsafe { SetWindowPos(self.window, HWND_TOPMOST, x, top, width, height, flags) };

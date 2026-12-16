@@ -8,6 +8,7 @@
 | [rheo-config](rheo-config.md) | Definir qué se puede configurar y dónde están los archivos. |
 | [rheo-render](rheo-render.md) | Describir lo que Rheo dibuja, sin dibujarlo. |
 | [rheo-bar](rheo-bar.md) | Decidir qué muestra la barra y qué hace cada botón. |
+| [rheo-dock](rheo-dock.md) | Decidir qué muestra el dock y qué hace cada icono. |
 | [rheo-ipc](rheo-ipc.md) | Definir el contrato entre el motor y sus clientes. |
 | [rheo-launcher](rheo-launcher.md) | Decidir qué muestra el lanzador y qué hace cada resultado. |
 | [rheo-settings](rheo-settings.md) | Decidir qué muestra la ventana de ajustes y qué cambia cada control. |

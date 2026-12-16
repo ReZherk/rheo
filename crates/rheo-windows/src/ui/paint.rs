@@ -3,7 +3,7 @@ use std::io;
 use std::mem::size_of;
 use std::ptr::null_mut;
 
-use rheo_render::{Color, Element, Image, Role, Scene};
+use rheo_render::{Area, Color, Element, Image, Role, Scene};
 use windows::Win32::Foundation::RECT;
 use windows::Win32::Graphics::Direct2D::Common::{
     D2D_RECT_F, D2D_SIZE_U, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COLOR_F, D2D1_PIXEL_FORMAT,
@@ -34,7 +34,6 @@ const FONT_SIZE: f32 = 13.0;
 const ICON_SIZE: f32 = 15.0;
 const IMAGE_SIZE: f32 = 20.0;
 const PADDING: f32 = 8.0;
-const RADIUS: f32 = 6.0;
 
 /// Draws scenes. It uses the processor and not the graphics card, whose driver
 /// takes over ten times more memory for surfaces as small as these; see
@@ -154,8 +153,8 @@ impl Painter {
                 right: right - inset,
                 bottom: bottom - inset,
             },
-            radiusX: RADIUS,
-            radiusY: RADIUS,
+            radiusX: element.radius(),
+            radiusY: element.radius(),
         };
         let write = |text: &str, format: &IDWriteTextFormat, left: f32, right: f32| {
             let place = D2D_RECT_F {
@@ -194,11 +193,22 @@ impl Painter {
             }
             brush.SetColor(&color(element.ink));
         }
+        if let (Some(image), Some(place)) = (&element.image, element.picture()) {
+            // Its name says the same.
+            let _ = self.image(image, place);
+            return;
+        }
         let mut left = area.left + PADDING;
         let slot = element.icon_width();
         if let Some(image) = &element.image {
             // Without it the text is enough.
-            let _ = self.image(image, left, (area.top + bottom) / 2.0);
+            let place = Area {
+                left,
+                top: (area.top + bottom - IMAGE_SIZE) / 2.0,
+                width: IMAGE_SIZE,
+                height: IMAGE_SIZE,
+            };
+            let _ = self.image(image, place);
         } else if let Some(icon) = element.icon {
             let icon = icon.to_string();
             write(&icon, &self.icon, left - 2.0, left + slot.min(24.0) - 4.0);
@@ -258,24 +268,23 @@ impl Painter {
                     area.top + 0.75,
                     area.right() - 0.75,
                     area.bottom() - 0.75,
-                    RADIUS,
+                    element.radius(),
                 );
                 self.target.DrawRoundedRectangle(&outline, brush, 1.5, None);
             }
         }
     }
 
-    /// Draws a picture from `left`, around the height `middle`.
-    fn image(&self, image: &Image, left: f32, middle: f32) -> Result<()> {
+    fn image(&self, image: &Image, place: Area) -> Result<()> {
         let bytes = image.size as usize * 4;
         if image.size == 0 || image.pixels.len() != bytes * image.size as usize {
             return Ok(());
         }
         let place = D2D_RECT_F {
-            left,
-            top: middle - IMAGE_SIZE / 2.0,
-            right: left + IMAGE_SIZE,
-            bottom: middle + IMAGE_SIZE / 2.0,
+            left: place.left,
+            top: place.top,
+            right: place.right(),
+            bottom: place.bottom(),
         };
         let size = D2D_SIZE_U {
             width: image.size,
