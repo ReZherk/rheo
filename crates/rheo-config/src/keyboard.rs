@@ -48,14 +48,31 @@ const DEFAULTS: [(&str, &str); 37] = [
 const PAUSE: (&str, &str) = ("super+shift+p", "pause");
 
 /// `[keyboard]` section.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Keyboard {
     /// Use the shortcuts as soon as Rheo starts.
     pub enabled: bool,
+    /// Show the guide of shortcuts after holding SUPER alone for this time, in
+    /// milliseconds. 0 never shows it.
+    pub guide_ms: u16,
     /// Changes to the default shortcuts, as written by the user.
     pub bindings: BTreeMap<String, String>,
 }
+
+impl Default for Keyboard {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            guide_ms: 800,
+            bindings: BTreeMap::new(),
+        }
+    }
+}
+
+/// A change to the configuration file: a setting, and its value. Without one,
+/// the default returns.
+pub type Change = (String, Option<String>);
 
 /// What a shortcut does.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -83,7 +100,8 @@ pub struct Binding {
 }
 
 impl Action {
-    fn parse(text: &str) -> Result<Self, String> {
+    /// Reads an action as it is written in the file.
+    pub fn parse(text: &str) -> Result<Self, String> {
         let text = text.trim();
         if text == "browser" {
             return Ok(Self::Browser);
@@ -110,6 +128,49 @@ impl Action {
 }
 
 impl Keyboard {
+    /// Shortcuts that exist unless the user says otherwise, with their action.
+    pub fn usual() -> impl Iterator<Item = (&'static str, &'static str)> {
+        DEFAULTS.into_iter().chain([PAUSE])
+    }
+
+    /// What to change so that `to` does what `text` says, and `from` does not
+    /// any more. In this order, the action always has one of them.
+    pub fn reassign(&self, text: &str, from: Option<Chord>, to: Option<Chord>) -> Vec<Change> {
+        let mut changes = Vec::new();
+        if let Some(to) = to {
+            let usual = usual_text(to) == Some(text);
+            changes.push((self.setting(to), (!usual).then(|| text.to_owned())));
+        }
+        if let Some(from) = from.filter(|from| Some(*from) != to) {
+            let usual = usual_text(from).is_some();
+            changes.push((self.setting(from), usual.then(String::new)));
+        }
+        changes
+    }
+
+    /// What to change so that an action has only its usual shortcuts.
+    pub fn restore(&self, text: &str) -> Vec<Change> {
+        let mut changes = Vec::new();
+        for (name, written) in &self.bindings {
+            let usual = name.parse().ok().and_then(usual_text);
+            if usual == Some(text) || written.trim() == text {
+                // If that shortcut usually does another thing, it remains free.
+                let free = usual.is_some_and(|usual| usual != text);
+                changes.push((setting(name), free.then(String::new)));
+            }
+        }
+        changes
+    }
+
+    /// Where a shortcut is in the file, written as the user did.
+    fn setting(&self, chord: Chord) -> String {
+        let mut names = self.bindings.keys();
+        match names.find(|name| name.parse() == Ok(chord)) {
+            Some(name) => setting(name),
+            None => setting(&chord.to_string()),
+        }
+    }
+
     /// Shortcuts in use: the defaults with the changes of the user.
     pub fn bindings(&self) -> Result<BTreeMap<Chord, Binding>, String> {
         let mut bindings = BTreeMap::new();
@@ -145,6 +206,17 @@ impl Keyboard {
     }
 }
 
+fn setting(name: &str) -> String {
+    format!("keyboard.bindings.\"{name}\"")
+}
+
+/// What a shortcut does unless the user says otherwise.
+fn usual_text(chord: Chord) -> Option<&'static str> {
+    let mut all = Keyboard::usual();
+    all.find(|(name, _)| name.parse() == Ok(chord))
+        .map(|(_, text)| text)
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
@@ -177,6 +249,73 @@ mod tests {
         assert_eq!(get("super+e"), None);
         assert_eq!(get("super+b").unwrap().action, Action::Browser);
         assert_eq!(all.len(), DEFAULTS.len() + 1);
+    }
+
+    /// Applies changes to a file, as the engine does.
+    fn after(text: &str, changes: impl Fn(&Keyboard) -> Vec<Change>) -> (String, Keyboard) {
+        let keyboard = Config::parse(text).unwrap().keyboard;
+        let mut text = text.to_owned();
+        for (key, value) in changes(&keyboard) {
+            // Each step has to be valid by itself.
+            text = crate::edit(&text, &key, value.as_deref()).unwrap();
+        }
+        let keyboard = Config::parse(&text).unwrap().keyboard;
+        (text, keyboard)
+    }
+
+    fn chord(name: &str) -> Option<Chord> {
+        Some(name.parse().unwrap())
+    }
+
+    fn does(keyboard: &Keyboard, name: &str) -> Option<String> {
+        let all = keyboard.bindings().unwrap();
+        all.get(&name.parse().unwrap()).map(|one| one.text.clone())
+    }
+
+    #[test]
+    fn a_shortcut_moves_to_another_place_and_returns() {
+        let (text, keyboard) = after("", |keyboard| {
+            keyboard.reassign("close", chord("super+q"), chord("super+w"))
+        });
+        assert_eq!(does(&keyboard, "super+w").unwrap(), "close");
+        assert_eq!(does(&keyboard, "super+q"), None);
+
+        // Again, and the one that was not usual leaves no trace.
+        let (text, keyboard) = after(&text, |keyboard| {
+            keyboard.reassign("close", chord("super+w"), chord("super+x"))
+        });
+        assert!(!text.contains("super+w"), "{text}");
+        assert_eq!(does(&keyboard, "super+x").unwrap(), "close");
+
+        let (_, keyboard) = after(&text, |keyboard| keyboard.restore("close"));
+        assert_eq!(keyboard, Keyboard::default());
+    }
+
+    #[test]
+    fn what_the_user_wrote_in_another_order_is_found() {
+        let text = "[keyboard.bindings]\n\"Shift+Super+N\" = \"float\"\n";
+        let (_, keyboard) = after(text, |keyboard| {
+            keyboard.reassign("close", None, chord("super+shift+n"))
+        });
+        assert_eq!(does(&keyboard, "super+shift+n").unwrap(), "close");
+        let (_, keyboard) = after(text, |keyboard| {
+            keyboard.reassign("float", chord("super+shift+n"), None)
+        });
+        assert!(keyboard.bindings.is_empty());
+    }
+
+    #[test]
+    fn taking_the_place_of_another_and_going_back_to_the_usual() {
+        let (text, keyboard) = after("", |keyboard| {
+            keyboard.reassign("close", chord("super+q"), chord("super+f"))
+        });
+        assert_eq!(does(&keyboard, "super+f").unwrap(), "close");
+        let (text, keyboard) = after(&text, |keyboard| keyboard.restore("close"));
+        assert_eq!(does(&keyboard, "super+q").unwrap(), "close");
+        // It was taken from another action, which can ask for it back.
+        assert_eq!(does(&keyboard, "super+f"), None);
+        let (_, keyboard) = after(&text, |keyboard| keyboard.restore("maximize"));
+        assert_eq!(keyboard, Keyboard::default());
     }
 
     #[test]

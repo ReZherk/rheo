@@ -46,6 +46,8 @@ pub(crate) struct Service {
     keyboard: Keyboard,
     keys_enabled: bool,
     keys_configured: bool,
+    /// How long to hold SUPER to see the shortcuts, if ever.
+    guide_after: Option<Duration>,
     bindings: BTreeMap<Chord, Binding>,
     /// When the shortcuts were last requested from Windows, if in use.
     listening_since: Option<Instant>,
@@ -106,6 +108,7 @@ impl Service {
             keyboard,
             keys_enabled: loaded.config.keyboard.enabled,
             keys_configured: loaded.config.keyboard.enabled,
+            guide_after: guide_after(&loaded.config),
             bindings: bindings(&loaded.config),
             listening_since: None,
             paths,
@@ -173,6 +176,13 @@ impl Service {
         });
     }
 
+    /// Shows the shortcuts while SUPER is held, or hides them.
+    pub(crate) fn guide(&mut self, shown: bool) {
+        if let Err(error) = self.ui.guide(shown) {
+            warn!(%error, "cannot show the guide of shortcuts");
+        }
+    }
+
     /// Does what a shortcut says. Returns the command, if it was one.
     pub(crate) fn run_shortcut(&mut self, chord: Chord) -> Option<Request> {
         // Pressed just before a pause, or before the shortcuts changed.
@@ -214,7 +224,7 @@ impl Service {
         }
         match self
             .keyboard
-            .listen(self.bindings.keys().copied().collect())
+            .listen(self.bindings.keys().copied().collect(), self.guide_after)
         {
             Ok(()) => {
                 self.listening_since = Some(Instant::now());
@@ -604,6 +614,7 @@ impl Service {
                 self.bar_modules = loaded.config.bar.modules.clone();
                 self.appearance = loaded.config.appearance.clone();
                 self.bindings = bindings(&loaded.config);
+                self.guide_after = guide_after(&loaded.config);
                 let problem = self.sync_keyboard();
                 self.config_problem = None;
                 if let Some(message) = problem {
@@ -749,6 +760,11 @@ fn presets(config: &Config) -> BTreeMap<u8, Preset> {
         (number, preset)
     })
     .collect()
+}
+
+fn guide_after(config: &Config) -> Option<Duration> {
+    let time = u64::from(config.keyboard.guide_ms);
+    (time > 0).then(|| Duration::from_millis(time))
 }
 
 /// Validation guarantees that they can be read.

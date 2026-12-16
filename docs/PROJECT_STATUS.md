@@ -2,11 +2,11 @@
 
 Actualizado: 2026-12-15. Se actualiza en cada cambio relevante.
 
-**Fase actual:** la 7, empezada: hechos los temas, la ventana de ajustes y el centro de control. Terminadas la 5 (Rheo Bar) y la 6 (Rheo Launch). Fases 0, 1, 3 y 4 implementadas; de la 2 faltan los extras. El usuario usa el tiling, los atajos, los workspaces y el lanzador en su escritorio.
+**Fase actual:** la 7, empezada: hechos los temas, la ventana de ajustes, el centro de control y el asistente de atajos. Terminadas la 5 (Rheo Bar) y la 6 (Rheo Launch). Fases 0, 1, 3 y 4 implementadas; de la 2 faltan los extras. El usuario usa el tiling, los atajos, los workspaces y el lanzador en su escritorio.
 
 ## Implementado
 
-- Workspace con doce crates y cuatro ejecutables ([módulos](modules/README.md)).
+- Workspace con trece crates y cuatro ejecutables ([módulos](modules/README.md)).
 - Motor: ciclo de vida, eventos, estado, clasificación de ventanas, monitores, foco.
 - **Tiling** en varios monitores, apagado de forma predeterminada: siete layouts, uno por monitor si se quiere, separación, tamaños ajustables por orden o con el ratón, tamaños mínimos, foco direccional, mover, flotar, pantalla completa respetada.
 - **Reversión:** la posición original se anota antes de mover y se restaura siempre, también tras matar el motor.
@@ -17,16 +17,17 @@ Actualizado: 2026-12-15. Se actualiza en cada cambio relevante.
 - **Lanzador** (SUPER+Espacio o `rheoctl launcher`): aplicaciones, archivos, ajustes de Windows y acciones de Rheo en una lista con iconos, tolerante a acentos, iniciales y erratas; lo más usado, primero. Calcula y ejecuta órdenes.
 - **Ajustes** (`rheoctl settings`, la barra o el lanzador): ventana propia que cambia `config.toml` sin perder los comentarios; `rheoctl config set|reset` hace lo mismo. Temas como Windows, oscuro, claro y negro puro, y color de énfasis.
 - **Centro de control** (SUPER+A, la barra, `rheoctl control` o el lanzador): volumen general y por aplicación, brillo del portátil, red, Bluetooth, multimedia, tema y estado de Rheo ([ADR 0022](adr/0022-centro-de-control.md)).
+- **Asistente de atajos:** guía al mantener SUPER y página de los ajustes para verlos y cambiarlos, con aviso de conflictos ([ADR 0023](adr/0023-asistente-de-atajos.md)).
 - **Aviso de ventanas fuera de alcance:** la barra y `rheoctl status` dicen qué programas de administrador no se pueden ordenar, y Rheo deja de intentarlo.
 - Configuración, registro con rotación, IPC, CLI, diagnóstico, modo seguro y reparación.
-- Documentación, 22 ADR, validación local y definición de CI.
+- Documentación, 23 ADR, validación local y definición de CI.
 
 De los workspaces de la especificación faltan el fondo y el perfil (fase 7). De la barra, los menús propios de cada aplicación y las automatizaciones; las notificaciones las muestra Windows ([motivo](adr/0020-estado-del-equipo-y-paneles.md)).
 
 ## Próximas tareas
 
 1. **Probar tiling, atajos y workspaces con aplicaciones y teclado reales** ([lista](TESTING.md#solo-a-mano)) y corregir lo que aparezca. Es lo más valioso ahora.
-2. Resto de la fase 7, por este orden: asistente de atajos, perfiles y sesiones. De los temas faltan tipografía, esquinas, desenfoque, animaciones y fondos; de los ajustes, editar atajos y workspaces.
+2. Resto de la fase 7, por este orden: perfiles y sesiones. De los temas faltan tipografía, esquinas, desenfoque, animaciones y fondos; de los ajustes, editar workspaces y añadir atajos para programas.
 3. Extras pendientes de la fase 2:
    - Reglas por aplicación para flotar o elegir monitor; ventanas siempre visibles.
    - Bordes de la ventana enfocada, si DWM los permite entre procesos.
@@ -53,7 +54,7 @@ De los workspaces de la especificación faltan el fondo y el perfil (fase 7). De
 
 Realizadas el 2026-12-15 en Windows 11 Home 26200, dos monitores al 100 %:
 
-- `scripts/check.ps1` completo: formato, Clippy sin avisos, 235 pruebas (más 16 bajo demanda, que toman el foco o pulsan la tecla Windows), documentación y dependencias, en `316a1b1`. Con los cambios posteriores, lo mismo salvo las pruebas de barra y teclado (ver pendientes).
+- `scripts/check.ps1` completo: formato, Clippy sin avisos, 235 pruebas (más 16 bajo demanda, que toman el foco o pulsan la tecla Windows), documentación y dependencias, en `316a1b1`. Con el centro de control (`77edbfa`), lo mismo, con las de barra (5) y teclado (4) en el escritorio real. Con el asistente de atajos, lo mismo salvo esas nueve (ver pendientes).
 - Tiling con ventanas reales de otro proceso: activar, pausar, parar, **matar el motor**, aplicación colgada, abrir, cerrar, minimizar, maximizar, mover, flotar, foco, tamaño mínimo, arrastrar, pantalla completa y ventanas con más privilegios. Sin fallos en 30 repeticiones del conjunto y 300 de la prueba que fallaba a veces, tras corregir dos carreras que dejaban ventanas con un tamaño equivocado.
 - Workspaces con ventanas reales de otro proceso: cambiar, enviar, pausar, parar, **matar el motor y su árbol de procesos**, arrancar otro en el acto, falta del vigilante, aplicación colgada, ventana fuera de los monitores, minimizada, maximizada y con más privilegios, y envío entre los dos monitores. Las pruebas del motor, 40 repeticiones sin fallos.
 - Barra en los dos monitores: reservar y devolver el espacio, cerrar, reabrir, matar la barra, **matar el motor**, clic, UI Automation, teclado y pantalla completa con una ventana de prueba. 8 repeticiones sin fallos.
@@ -61,7 +62,7 @@ Realizadas el 2026-12-15 en Windows 11 Home 26200, dos monitores al 100 %:
 - Lanzador con ventanas de prueba: abrir y cerrar con el atajo, devolver el foco, actuar sobre la ventana de antes, teclado, clic, UI Automation, motivo de un rechazo, y reabrir tras matar su proceso. 10 repeticiones sin fallos.
 - Atajos con pulsaciones simuladas: solo se oculta lo configurado, Inicio no se abre, el foco cambia con el equipo en uso, y pausar, parar o matar el motor devuelve el teclado.
 - Motor en *release* sobre un escritorio real: 19 ventanas, clasificadas como se esperaba, y dos monitores con coordenadas negativas.
-- Ajustes y centro de control en un escritorio aparte: abrir, cambiar de página, guardar, reflejar un cambio hecho desde fuera y cerrar con Escape.
+- Ajustes, centro de control y guía de atajos en un escritorio aparte: abrir, cambiar de página, guardar, cambiar un atajo y verlo en la guía, reflejar un cambio hecho desde fuera y cerrar con Escape.
 - [Rendimiento](PERFORMANCE.md) del motor y de los ajustes medido.
 - Sondas de atajos reservados y de *cloak* entre procesos ([resultados](WINDOWS_COMPATIBILITY.md)).
 
@@ -69,7 +70,7 @@ Pendientes:
 
 - **Tiling con más aplicaciones reales:** el usuario lo activó con Edge, ChatGPT, dos Exploradores y Orca. Apareció un solape porque no cabían en una columna; corregido, y el usuario confirmó que ya se ve bien. Señaló también que arrastrar al lado izquierdo no añadía la ventana; corregido, y lo dio por bueno.
 - Juegos reales: solo se han probado equivalentes simulados. Con una ventana elevada real (el Administrador de tareas del usuario) Rheo la deja fuera y sigue con las demás.
-- **Pruebas de la barra (5) y del teclado (4) con los últimos cambios:** no se pudieron ejecutar porque el usuario estaba usando Rheo.
+- **Asistente de atajos:** falta mantener SUPER de verdad. La decisión está probada sin teclado y la guía, mostrada por su señal; la prueba que une ambas (`holding_super_shows_the_shortcuts_and_not_the_start_menu`) existe y **no se ha ejecutado**, porque pulsa la tecla Windows en el escritorio del usuario. Tampoco se han repetido las de barra (5) y teclado (4) con este cambio, que toca el hook.
 - **Ajustes y temas:** la ventana se ha probado y visto en un escritorio aparte, sin ratón ni foco reales; falta en el escritorio normal, al pasar de un monitor a otro con distinta escala, y la barra y el lanzador con los temas nuevos.
 - **Centro de control:** probado y visto en un escritorio aparte, sin barra. Falta con la barra, SUPER+A, y cambiar de verdad el brillo y el volumen de una aplicación: las pruebas no tocan los del usuario.
 - **Atajos con un teclado físico**, incluidos AltGr, Win+L y una ventana elevada enfocada.

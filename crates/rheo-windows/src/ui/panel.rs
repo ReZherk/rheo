@@ -67,6 +67,11 @@ pub trait PanelApp {
     fn press(&mut self, id: u32);
     /// The user moved a slider. It is not `done` while the mouse holds it.
     fn slide(&mut self, id: u32, amount: u8, done: bool);
+    /// The user pressed a key. Returns whether it was waiting for one, and
+    /// then it does nothing else.
+    fn key(&mut self, _code: u16) -> bool {
+        false
+    }
 }
 
 /// Size of the window of the settings, in logical units.
@@ -395,6 +400,12 @@ impl OpenPanel {
             self.scene.as_ref().and_then(|scene| scene.button_at(point))
         };
         let mut chosen = None;
+        if let Notice::Key(key) = notice
+            && app.key(key)
+        {
+            self.draw(app, painter);
+            return true;
+        }
         match notice {
             Notice::Pointer(x, y) => {
                 if let Some(id) = self.dragged {
@@ -727,6 +738,10 @@ unsafe extern "system" fn window_proc(
         WM_LBUTTONDOWN => return note(Notice::Pressed(x, y)),
         WM_LBUTTONUP => return note(Notice::Released(x, y)),
         WM_MOUSEWHEEL => return note(Notice::Wheel(wheel_steps(wparam), x, y)),
+        // Held down, Enter would press whatever comes next too.
+        WM_KEYDOWN if lparam & (1 << 30) != 0 && matches!(wparam as u16, VK_RETURN | VK_SPACE) => {
+            return 0;
+        }
         WM_KEYDOWN => return note(Notice::Key(wparam as u16)),
         // Closing this window alone would leave the bar without panels.
         WM_CLOSE => return note(Notice::Key(VK_ESCAPE)),

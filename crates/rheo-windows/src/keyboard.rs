@@ -9,7 +9,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use rheo_input::{Chord, Filter, Key, Modifiers, Verdict};
+use rheo_input::{Chord, Filter, Hold, HoldStep, Key, Modifiers, Verdict};
 use windows_sys::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::Threading::{
@@ -21,8 +21,9 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     VK_LMENU, VK_LWIN, VK_RMENU, VK_RWIN, VK_SHIFT,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CallNextHookEx, GetMessageW, HHOOK, KBDLLHOOKSTRUCT, LLKHF_UP, MSG, PM_NOREMOVE, PeekMessageW,
-    PostThreadMessageW, SetWindowsHookExW, UnhookWindowsHookEx, WH_KEYBOARD_LL, WM_APP, WM_HOTKEY,
+    CallNextHookEx, GetMessageW, HHOOK, KBDLLHOOKSTRUCT, KillTimer, LLKHF_UP, MSG, PM_NOREMOVE,
+    PeekMessageW, PostThreadMessageW, SetTimer, SetWindowsHookExW, UnhookWindowsHookEx,
+    WH_KEYBOARD_LL, WM_APP, WM_HOTKEY, WM_TIMER,
 };
 
 /// Marks the keys that Rheo presses, so that it does not react to them.
@@ -40,8 +41,20 @@ const NEUTRAL_KEY: u16 = 0xE8;
 /// A shortcut that could not run by then is forgotten: late, it would surprise.
 const PATIENCE: Duration = Duration::from_millis(500);
 
+/// While the guide is in sight, how often to look whether SUPER is still down.
+const GLANCE: Duration = Duration::from_millis(250);
+
+/// What the user wants with the keyboard.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeyboardEvent {
+    /// A shortcut was pressed.
+    Shortcut(Chord),
+    /// SUPER is held alone, or no longer is.
+    Guide(bool),
+}
+
 enum Command {
-    Listen(BTreeSet<Chord>, Sender<io::Result<()>>),
+    Listen(BTreeSet<Chord>, Option<Duration>, Sender<io::Result<()>>),
     Release,
     Quit,
 }
@@ -78,8 +91,8 @@ impl KeyboardRelease {
 
 impl Keyboard {
     /// Starts the thread, which does not look at the keyboard yet. `sink`
-    /// receives each shortcut, runs on that thread and must return at once.
-    pub fn start(sink: impl Fn(Chord) + Send + 'static) -> io::Result<Self> {
+    /// receives what happens, runs on that thread and must return at once.
+    pub fn start(sink: impl Fn(KeyboardEvent) + Send + 'static) -> io::Result<Self> {
         let (commands, received) = mpsc::channel();
         let (ready, started) = mpsc::channel();
         let slowest = Arc::new(AtomicU64::new(0));
@@ -99,6 +112,9 @@ impl Keyboard {
                     slowest: measured,
                     granted: Vec::new(),
                     pending: Vec::new(),
+                    hold: Hold::default(),
+                    patience: None,
+                    timer: 0,
                 }));
                 // SAFETY: no arguments.
                 if ready.send(unsafe { GetCurrentThreadId() }).is_ok() {
@@ -119,10 +135,11 @@ impl Keyboard {
     }
 
     /// Intercepts these shortcuts, and no others, until told otherwise.
-    /// Repeating it also recovers from Windows having removed the hook.
-    pub fn listen(&self, chords: BTreeSet<Chord>) -> io::Result<()> {
+    /// Repeating it also recovers from Windows having removed the hook. After
+    /// holding SUPER alone for `guide`, it says so.
+    pub fn listen(&self, chords: BTreeSet<Chord>, guide: Option<Duration>) -> io::Result<()> {
         let (reply, answer) = mpsc::channel();
-        self.control.send(Command::Listen(chords, reply));
+        self.control.send(Command::Listen(chords, guide, reply));
         answer
             .recv()
             .unwrap_or_else(|_| Err(io::Error::other("the keyboard thread is gone")))
@@ -151,12 +168,17 @@ impl Drop for Keyboard {
 
 struct State {
     filter: Filter,
-    sink: Box<dyn Fn(Chord)>,
+    sink: Box<dyn Fn(KeyboardEvent)>,
     slowest: Arc<AtomicU64>,
     /// Combinations of modifiers for which the neutral key is our hotkey.
     granted: Vec<Modifiers>,
     /// Shortcuts waiting for that hotkey to arrive.
     pending: Vec<(Chord, Instant)>,
+    hold: Hold,
+    /// How long SUPER has to be held to show the guide, if ever.
+    patience: Option<Duration>,
+    /// The one that measures it, or 0.
+    timer: usize,
 }
 
 impl State {
@@ -188,10 +210,57 @@ impl State {
     fn run_pending(&mut self) {
         for (chord, pressed) in self.pending.drain(..) {
             if pressed.elapsed() < PATIENCE {
-                (self.sink)(chord);
+                (self.sink)(KeyboardEvent::Shortcut(chord));
             }
         }
     }
+
+    fn set_timer(&mut self, time: Option<Duration>) {
+        if self.timer != 0 {
+            // SAFETY: created below by this thread.
+            unsafe { KillTimer(null_mut(), self.timer) };
+            self.timer = 0;
+        }
+        if let Some(time) = time {
+            // SAFETY: without a window, the messages arrive to this thread.
+            self.timer = unsafe { SetTimer(null_mut(), 0, time.as_millis() as u32, None) };
+        }
+    }
+
+    /// Does what holding SUPER asks for. Returns whether the guide appears.
+    fn follow(&mut self, step: HoldStep) -> bool {
+        match step {
+            HoldStep::Wait => self.set_timer(self.patience),
+            HoldStep::Forget => self.set_timer(None),
+            HoldStep::Show => {
+                self.set_timer(Some(GLANCE));
+                (self.sink)(KeyboardEvent::Guide(true));
+                return true;
+            }
+            HoldStep::Hide => {
+                self.set_timer(None);
+                (self.sink)(KeyboardEvent::Guide(false));
+            }
+        }
+        false
+    }
+
+    /// The timer has rung. It goes on ringing until it is told to stop.
+    fn look(&mut self, timer: usize) -> bool {
+        if timer != self.timer {
+            return false;
+        }
+        match self.hold.elapsed(is_super_held()) {
+            None | Some(HoldStep::Wait) => false,
+            Some(step) => self.follow(step),
+        }
+    }
+}
+
+fn is_super_held() -> bool {
+    // SAFETY: accepts any key code.
+    let held = |key: u16| unsafe { GetAsyncKeyState(i32::from(key)) } < 0;
+    held(VK_LWIN) || held(VK_RWIN)
 }
 
 /// The same value Windows uses for the modifiers also serves as identifier.
@@ -235,12 +304,21 @@ fn run(commands: &Receiver<Command>) {
         if message.message == WM_HOTKEY {
             with_state(State::run_pending);
         }
+        if message.message == WM_TIMER {
+            let mut appears = false;
+            with_state(|state| appears = state.look(message.wParam));
+            if appears {
+                // Or releasing SUPER would open the Start menu.
+                press_neutral_key();
+            }
+        }
         while let Ok(command) = commands.try_recv() {
             match command {
-                Command::Listen(chords, reply) => {
+                Command::Listen(chords, guide, reply) => {
                     with_state(|state| {
                         state.register(&chords);
                         state.filter.set_chords(chords);
+                        state.patience = guide;
                     });
                     // The old one, if any, goes after the new one arrives, so
                     // that no key escapes in between.
@@ -249,7 +327,12 @@ fn run(commands: &Receiver<Command>) {
                 }
                 Command::Release => {
                     hook = None;
-                    with_state(State::unregister);
+                    with_state(|state| {
+                        state.unregister();
+                        if let Some(step) = state.hold.reset() {
+                            state.follow(step);
+                        }
+                    });
                 }
                 Command::Quit => return,
             }
@@ -310,12 +393,17 @@ fn intercept(event: &KBDLLHOOKSTRUCT) -> bool {
     let down = event.flags & LLKHF_UP == 0;
     let verdict = STATE.with_borrow_mut(|state| {
         let state = state.as_mut()?;
+        if state.patience.is_some()
+            && let Some(step) = state.hold.handle(Key(code), down)
+        {
+            state.follow(step);
+        }
         let verdict = state.filter.handle(Key(code), down, modifiers);
         if let Verdict::Run(chord) = verdict {
             if state.granted.contains(&chord.modifiers) {
                 state.pending.push((chord, started));
             } else {
-                (state.sink)(chord);
+                (state.sink)(KeyboardEvent::Shortcut(chord));
             }
         }
         Some(verdict)
@@ -342,7 +430,7 @@ fn modifiers() -> Option<Modifiers> {
         return None;
     }
     Some(Modifiers {
-        logo: held(VK_LWIN) || held(VK_RWIN),
+        logo: is_super_held(),
         ctrl: held(VK_CONTROL),
         alt: held(VK_LMENU),
         shift: held(VK_SHIFT),

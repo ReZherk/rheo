@@ -3,7 +3,9 @@
 //! It shows the configuration file and asks to change it, one setting at a
 //! time, so the file and the window cannot say different things.
 
-use rheo_config::Config;
+mod shortcuts;
+
+use rheo_config::{Change, Config, Keyboard};
 use rheo_ipc::{BarModule, ThemeName};
 use rheo_layout::Layout;
 use rheo_render::{Area, Attention, Color, Element, Language, Role, Scene, Theme};
@@ -41,26 +43,23 @@ enum Page {
     Tiling,
     Bar,
     Launcher,
+    Shortcuts,
 }
 
-const PAGES: [(Page, char, &str, &str); 5] = [
+const PAGES: [(Page, char, &str, &str); 6] = [
     (Page::Start, '\u{E7E8}', "At startup", "Al iniciar"),
     (Page::Appearance, '\u{E790}', "Appearance", "Apariencia"),
     (Page::Tiling, '\u{E80A}', "Windows", "Ventanas"),
     (Page::Bar, '\u{E90E}', "Bar", "Barra"),
     (Page::Launcher, '\u{E721}', "Launcher", "Lanzador"),
+    (Page::Shortcuts, '\u{E765}', "Shortcuts", "Atajos"),
 ];
 
 /// What the user wants after using the window.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
-    /// Change a setting.
-    Set {
-        /// Its dotted name.
-        key: &'static str,
-        /// As written in the file.
-        value: String,
-    },
+    /// Change the configuration file, in this order.
+    Change(Vec<Change>),
     /// Open the configuration file.
     OpenFile,
 }
@@ -68,6 +67,7 @@ pub enum Action {
 /// What a button does.
 enum Press {
     Go(Page),
+    Shortcuts(shortcuts::Step),
     Do(Action),
 }
 
@@ -86,6 +86,7 @@ pub struct Settings {
     config: Config,
     /// Slider that the user is moving, and where it is.
     moving: Option<(&'static str, u8)>,
+    shortcuts: shortcuts::Page,
 }
 
 impl Settings {
@@ -99,6 +100,7 @@ impl Settings {
             page: Page::Start,
             config: Config::default(),
             moving: None,
+            shortcuts: shortcuts::Page::default(),
         }
     }
 
@@ -129,10 +131,25 @@ impl Settings {
         match sheet.presses.swap_remove(index)? {
             Press::Go(page) => {
                 self.page = page;
+                self.shortcuts.editing = None;
                 None
             }
-            Press::Do(action) => Some(action),
+            Press::Shortcuts(step) => {
+                self.shortcuts.follow(step);
+                None
+            }
+            Press::Do(action) => {
+                if matches!(action, Action::Change(_)) {
+                    self.shortcuts.editing = None;
+                }
+                Some(action)
+            }
         }
+    }
+
+    /// The user pressed a key. Returns whether it was for a shortcut.
+    pub fn key(&mut self, code: u16) -> bool {
+        self.shortcuts.key(code)
     }
 
     /// The user moved a slider. Nothing changes until they are `done`.
@@ -143,10 +160,7 @@ impl Settings {
         let amount = amount.clamp(least, most);
         self.problem = None;
         self.moving = Some((key, amount));
-        done.then(|| Action::Set {
-            key,
-            value: amount.to_string(),
-        })
+        done.then(|| Action::Change(vec![(key.into(), Some(amount.to_string()))]))
     }
 
     fn say(&self, english: &'static str, spanish: &'static str) -> &'static str {
@@ -203,6 +217,7 @@ impl Settings {
             Page::Tiling => self.tiling(&mut sheet),
             Page::Bar => self.bar(&mut sheet),
             Page::Launcher => self.launcher(&mut sheet),
+            Page::Shortcuts => self.shortcuts(&mut sheet),
         }
         sheet
     }
@@ -236,6 +251,15 @@ impl Settings {
             "What you change here also happens now.",
             "Lo que cambies aquí también ocurre ahora.",
         ));
+        sheet.title(self.say("While using the shortcuts", "Con los atajos encendidos"));
+        let on = config.keyboard.guide_ms > 0;
+        let text = self.say(
+            "Show them while SUPER is held",
+            "Mostrarlos al mantener SUPER",
+        );
+        let time = if on { 0 } else { Keyboard::default().guide_ms };
+        sheet.choice(text, on, set("keyboard.guide_ms", time.to_string()));
+        sheet.next_row(ROW);
     }
 
     fn appearance(&self, sheet: &mut Sheet) {
@@ -348,7 +372,7 @@ impl Settings {
 }
 
 fn set(key: &'static str, value: String) -> Press {
-    Press::Do(Action::Set { key, value })
+    Press::Do(Action::Change(vec![(key.into(), Some(value))]))
 }
 
 /// None of the texts written here needs to be escaped.
@@ -468,6 +492,33 @@ impl Sheet {
         });
     }
 
+    /// Two things in a row, the first one with this part of the width.
+    fn pair(&mut self, part: f32, first: impl FnOnce(&mut Self), second: impl FnOnce(&mut Self)) {
+        let (left, width) = (self.left, self.width);
+        self.width = width * part;
+        first(self);
+        self.left = left + self.width + GAP;
+        self.width = width - self.width - GAP;
+        second(self);
+        self.next_row(ROW);
+        (self.left, self.width) = (left, width);
+    }
+
+    /// Up to two ordinary buttons in a row.
+    fn buttons(&mut self, all: Vec<(&str, Press)>) {
+        let (left, width) = (self.left, self.width);
+        self.width = (width - GAP) / 2.0;
+        for (text, press) in all {
+            let raised = self.theme.raised;
+            let button = self.push(ROW, Role::Button, text, Some(press));
+            button.fill = Some(raised);
+            button.centered = true;
+            self.left += self.width + GAP;
+        }
+        self.next_row(ROW);
+        (self.left, self.width) = (left, width);
+    }
+
     /// Puts things side by side, in as many rows as needed.
     fn grid<T, const N: usize>(
         &mut self,
@@ -539,10 +590,13 @@ mod tests {
 
     /// Does what the engine would do.
     fn apply(settings: &mut Settings, action: Action) {
-        let Action::Set { key, value } = action else {
+        let Action::Change(changes) = action else {
             panic!("{action:?}");
         };
-        let text = edit(EXAMPLE, key, Some(&value)).unwrap();
+        let mut text = EXAMPLE.to_owned();
+        for (key, value) in changes {
+            text = edit(&text, &key, value.as_deref()).unwrap();
+        }
         settings.set_config(Config::parse(&text).unwrap());
     }
 
@@ -584,11 +638,13 @@ mod tests {
                     Role::Slider(_) => settings.clone().slide(element.id, 33, true),
                 };
                 match action {
-                    // Those of the side.
-                    None => assert!(element.id <= PAGES.len() as u32),
+                    // Those of the side, and those that only change the page.
+                    None => assert!(element.id <= PAGES.len() as u32 || page == Page::Shortcuts),
                     Some(Action::OpenFile) => {}
-                    Some(Action::Set { key, value }) => {
-                        edit(EXAMPLE, key, Some(&value)).unwrap();
+                    Some(Action::Change(changes)) => {
+                        for (key, value) in changes {
+                            edit(EXAMPLE, &key, value.as_deref()).unwrap();
+                        }
                     }
                 }
             }

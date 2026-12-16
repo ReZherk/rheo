@@ -16,7 +16,7 @@ No lee ni escribe archivos de configuración: recibe texto. De eso se encarga [r
 
 ## Arquitectura interna
 
-`lib` (esquema y validación), `keyboard` (atajos predeterminados y acciones), `workspaces` y `paths` (ubicaciones y `RHEO_HOME`).
+`lib` (esquema y validación), `keyboard` (atajos predeterminados, acciones y qué cambiar para reasignarlos), `workspaces` y `paths` (ubicaciones y `RHEO_HOME`).
 
 ## Dependencias
 
@@ -24,7 +24,7 @@ No lee ni escribe archivos de configuración: recibe texto. De eso se encarga [r
 
 ## Interfaz pública
 
-`Config::parse`, `edit` (cambia una clave y conserva el resto), `EXAMPLE`, `Config` y sus secciones, `Workspace`, `Action`, `Binding`, `ConfigError`, `Paths`, `SCHEMA_VERSION`.
+`Config::parse`, `edit` (cambia una clave y conserva el resto), `EXAMPLE`, `Config` y sus secciones, `Workspace`, `Action`, `Binding`, `Change`, `ConfigError`, `Paths`, `SCHEMA_VERSION`.
 
 ## Eventos
 

@@ -8,7 +8,7 @@ Decidir qué muestra la ventana de ajustes y qué cambia cada control.
 
 ## Responsabilidades
 
-Colocar las cinco páginas (al iniciar, apariencia, ventanas, barra y lanzador), reflejar la configuración leída y convertir cada clic o deslizador en una clave y un valor.
+Colocar las seis páginas (al iniciar, apariencia, ventanas, barra, lanzador y atajos), reflejar la configuración leída y convertir cada clic o deslizador en cambios de clave y valor.
 
 ## Límites
 
@@ -16,11 +16,11 @@ No conoce Windows, no lee ni escribe archivos y no habla con el motor: eso lo ha
 
 ## Arquitectura interna
 
-`lib`: `Settings` (estado) y `Sheet` (colocación). Los controles salen de la misma función que sus acciones, así que no pueden desajustarse.
+`lib`: `Settings` (estado) y `Sheet` (colocación). `shortcuts`: la lista de atajos y su editor ([ADR 0023](../adr/0023-asistente-de-atajos.md)). Los controles salen de la misma función que sus acciones, así que no pueden desajustarse.
 
 ## Dependencias
 
-`rheo-config`, `rheo-ipc`, `rheo-layout`, `rheo-render`.
+`rheo-config`, `rheo-input`, `rheo-ipc`, `rheo-layout`, `rheo-render`, `rheo-shortcuts`.
 
 ## Interfaz pública
 
@@ -48,7 +48,7 @@ La ventana tiene un tamaño fijo: cada página debe caber en 640 × 470 unidades
 
 ## Pruebas
 
-Nada se solapa ni se sale en ningún idioma; todo lo que piden los controles lo acepta el archivo real de ejemplo; los deslizadores solo guardan al soltarlos.
+Nada se solapa ni se sale en ningún idioma; todo lo que piden los controles lo acepta el archivo real de ejemplo; los deslizadores solo guardan al soltarlos; un atajo se cambia, se quita y vuelve al original, y se avisa de lo ocupado o imposible.
 
 ## Rendimiento
 
@@ -56,11 +56,12 @@ Colocar una página es inmediato; lo que cuesta es guardar ([medidas](../PERFORM
 
 ## Seguridad
 
-Solo puede pedir las claves escritas en su código, y el motor valida cada cambio.
+Solo puede pedir las claves de su código y las de los atajos, y el motor valida cada cambio. Solo mira una tecla cuando el usuario ha pedido elegirla.
 
 ## Estado y limitaciones
 
 En uso.
 
-- El orden de los módulos de la barra, los atajos, los workspaces y las listas de aplicaciones se cambian en el archivo.
+- Cambia atajos de acciones que ya existen; uno nuevo para abrir un programa se escribe en el archivo.
+- El orden de los módulos de la barra, los workspaces y las listas de aplicaciones se cambian en el archivo.
 - El deslizador de separación llega a 100; el archivo admite 200.

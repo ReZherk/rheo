@@ -50,6 +50,8 @@ Repetir antes de publicar una versión; anotar el resultado en [PROJECT_STATUS.m
 - [ ] Barra en contraste alto, en modo claro y con el tamaño de texto al 200 %.
 - [ ] Reiniciar Explorer con la barra a la vista: vuelve a reservar su espacio.
 - [ ] Atajos con un teclado físico: cada uno de `rheoctl keys`, y escribir `@`, `#` y `€` con AltGr.
+- [ ] Mantener SUPER: aparece la guía en el monitor del ratón, se va al soltar o al usar un atajo, e Inicio no se abre; un toque corto sí lo abre. Bloquear con Win+L mientras se ve.
+- [ ] Cambiar un atajo en los ajustes con los atajos encendidos, usarlo, y volver al original.
 - [ ] Bloquear con Win+L con los atajos activos y volver: ninguna tecla queda pulsada.
 - [ ] Atajos con una ventana elevada en primer plano: no responden, pero el teclado sí.
 - [ ] Ajustes: cambiar cada control con el ratón y con el teclado, mover la ventana a otro monitor y abrir el archivo.

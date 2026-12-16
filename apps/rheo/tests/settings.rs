@@ -14,7 +14,7 @@ use common::Home;
 use common::windows::{setup, wait};
 use rheo_core::{Platform, WindowId};
 use rheo_ipc::{Request, Response, ThemeName};
-use rheo_windows::{Desktop, PANEL_CLASS, SETTINGS_CLASS};
+use rheo_windows::{Desktop, GUIDE_CLASS, PANEL_CLASS, SETTINGS_CLASS, Signal, pipe_name};
 
 fn configure(key: &str, value: Option<&str>) -> Request {
     Request::Configure {
@@ -143,6 +143,61 @@ fn the_window_changes_the_file_and_shows_what_it_says() {
     });
 
     // Escape.
+    reader(window, &["keys", "27"]);
+    wait("the window to close", || self::window().is_none());
+    if let Some(before) = before {
+        let _ = rheo_windows::focus(before);
+    }
+    engine.stop();
+}
+
+#[test]
+#[ignore = "opens a window that takes the focus"]
+fn a_shortcut_changes_in_the_window_and_in_the_guide() {
+    let (_guard, home) = setup("");
+    let before = Desktop.foreground();
+    let engine = home.start();
+    assert_eq!(engine.ask(Request::Settings), Response::Done);
+    wait("the window", || window().is_some());
+    let window = window().unwrap();
+    let go = |names: &str| {
+        wait(names, || button(window, names).is_some());
+        press(window, names);
+    };
+    go("Shortcuts|Atajos");
+    go("Window: |Ventana: ");
+    go("Close the window: SUPER + Q|Cerrar la ventana: SUPER + Q");
+    go("Key: |Tecla: ");
+    wait("the question", || {
+        button(window, "Press only|Pulsa solo").is_some()
+    });
+    // W.
+    reader(window, &["keys", "87"]);
+    go("Save|Guardar");
+    wait("the change", || {
+        button(
+            window,
+            "Close the window: SUPER + W|Cerrar la ventana: SUPER + W",
+        )
+        .is_some()
+    });
+    let text = file(&home);
+    assert!(
+        text.contains("\"super+w\" = \"close\"") && text.contains("\"super+q\" = \"\""),
+        "{text}"
+    );
+
+    // What the engine does while SUPER is held, without the keyboard.
+    let pipe = pipe_name(Some(&home.0));
+    let signal = |what| Signal::open(&pipe, what).unwrap();
+    signal("guide").raise();
+    wait("the guide", || find(GUIDE_CLASS).is_some());
+    let shown = reader(find(GUIDE_CLASS).unwrap(), &["list"]);
+    assert!(shown.contains("|SUPER + W|"), "{shown}");
+    assert!(!shown.contains("|SUPER + Q|"), "{shown}");
+    signal("guide-end").raise();
+    wait("the guide to go", || find(GUIDE_CLASS).is_none());
+
     reader(window, &["keys", "27"]);
     wait("the window to close", || self::window().is_none());
     if let Some(before) = before {

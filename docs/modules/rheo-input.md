@@ -8,7 +8,7 @@ Decidir qué teclas forman un atajo y cuáles pasan intactas.
 
 ## Responsabilidades
 
-Leer y escribir atajos (`super+shift+left`), rechazar los peligrosos y decidir sobre cada tecla.
+Leer y escribir atajos (`super+shift+left`), rechazar los peligrosos, decidir sobre cada tecla y notar que SUPER se mantiene sola.
 
 ## Límites
 
@@ -16,7 +16,7 @@ No escucha el teclado ni sabe qué hace cada atajo. De lo primero se encarga [rh
 
 ## Arquitectura interna
 
-Un módulo: `Chord` (atajo) y `Filter` (decisión).
+`lib`: `Chord` (atajo) y `Filter` (decisión). `hold`: `Hold` (SUPER mantenida).
 
 ## Dependencias
 
@@ -24,7 +24,7 @@ Ninguna.
 
 ## Interfaz pública
 
-`Chord`, `Key`, `Modifiers`, `Filter`, `Verdict`.
+`Chord`, `Key`, `Modifiers`, `Filter`, `Verdict`, `Hold`, `HoldStep`.
 
 ## Eventos
 
@@ -32,7 +32,7 @@ No aplica.
 
 ## Ciclo de vida
 
-`Filter` solo recuerda qué teclas interceptadas siguen pulsadas.
+`Filter` solo recuerda qué teclas interceptadas siguen pulsadas; `Hold`, si lo está SUPER.
 
 ## Concurrencia
 

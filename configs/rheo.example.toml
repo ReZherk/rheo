@@ -80,6 +80,9 @@ files = true
 # Use the shortcuts as soon as Rheo starts. `rheoctl keys on|off` changes it
 # until the next start. Ctrl+Alt+Win+P always pauses and resumes Rheo.
 enabled = false
+# Hold SUPER alone for this long, in milliseconds, to see the shortcuts.
+# 0 never shows them; otherwise, from 200 to 5000.
+guide_ms = 800
 
 # Write here only what you want to change. An empty action ("") gives the
 # shortcut back to Windows. Actions are `rheoctl` commands, `browser`, or

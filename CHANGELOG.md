@@ -6,6 +6,7 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y [versio
 
 ### Añadido
 
+- **Asistente de atajos**: al mantener SUPER aparece una guía con los atajos que sirven en ese momento (`keyboard.guide_ms`, 0 para apagarla), y la página «Atajos» de los ajustes los muestra, los cambia, avisa de los que ya están ocupados y los devuelve al original.
 - **Centro de control**: SUPER+A, su botón en la barra, `rheoctl control` o el lanzador. Volumen general y de cada aplicación, brillo del portátil, red, Bluetooth, multimedia, tema, tiling, atajos y pausa, sin cerrarse al usarlo.
 - **Ventana de ajustes**: `rheoctl settings`, el menú de la barra o «ajustes» en el lanzador. Cambia `config.toml` al momento y respeta los comentarios.
 - **Temas**: como Windows, oscuro, claro y negro puro, con color de énfasis a elegir (`[appearance]`).

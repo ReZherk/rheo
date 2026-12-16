@@ -38,6 +38,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 };
 
 use super::automation::{self, Shared, View, look};
+use super::guide::{self, Glance, OpenGuide};
 use super::paint::{Canvas, Painter};
 use super::palette::{self, OpenPalette, PaletteApp, PaletteShape};
 use super::panel::{Anchor, OpenPanel, PanelApp, WindowShape, holds};
@@ -80,6 +81,8 @@ pub trait StripApp {
     fn control(&mut self, monitor: &str) -> u32;
     /// The panel is no longer open.
     fn panel_closed(&mut self);
+    /// The shortcuts that there are, to be read at a glance.
+    fn guide(&mut self) -> Option<Glance>;
 }
 
 /// Has the contents of the window of the settings.
@@ -110,6 +113,10 @@ pub struct Signals {
     pub launcher: Signal,
     /// The control center has to open, or to close.
     pub control: Signal,
+    /// The guide of shortcuts has to appear.
+    pub guide: Signal,
+    /// The guide of shortcuts has to go.
+    pub guide_end: Signal,
     /// The window of the settings has to open.
     pub settings: Signal,
 }
@@ -184,6 +191,7 @@ pub fn run_ui(
     let _com = Com::start();
     let painter = Painter::new().map_err(io::Error::other)?;
     register_class(STRIP_CLASS, window_proc)?;
+    guide::register()?;
     let mut surfaces = Surfaces {
         height,
         panel_width,
@@ -192,6 +200,7 @@ pub fn run_ui(
         palette: OpenPalette::new(shape)?,
         panel: OpenPanel::new()?,
         window: OpenPanel::window(window)?,
+        guide: None,
     };
     let outcome = surfaces.attend(app, signals, engine);
     close_all(&mut surfaces.strips);
@@ -208,6 +217,7 @@ struct Surfaces {
     panel: OpenPanel,
     /// The one of the settings.
     window: OpenPanel,
+    guide: Option<OpenGuide>,
 }
 
 impl Surfaces {
@@ -292,6 +302,14 @@ impl Surfaces {
                     Woken::Launcher => (false, true, false, false),
                     Woken::Settings => (true, false, true, false),
                     Woken::Control => (true, false, false, true),
+                    Woken::Guide(true) => {
+                        self.show_guide(app);
+                        (false, false, false, false)
+                    }
+                    Woken::Guide(false) => {
+                        self.guide = None;
+                        (false, false, false, false)
+                    }
                     Woken::Minute => (true, false, false, false),
                     Woken::Message => (false, false, false, false),
                 };
@@ -342,6 +360,18 @@ impl Surfaces {
 }
 
 impl Surfaces {
+    /// Shows the shortcuts where the mouse is. If it fails, they are still in
+    /// the settings.
+    fn show_guide(&mut self, app: &mut impl StripApp) {
+        let monitors = Desktop.monitors();
+        let cursor = Desktop.cursor();
+        let mut all = monitors.iter();
+        let here = all.find(|monitor| cursor.is_some_and(|point| holds(monitor.bounds, point)));
+        if let (Some(monitor), Some(glance)) = (here.or(monitors.first()), app.guide()) {
+            self.guide = OpenGuide::open(&glance, monitor, &self.painter).ok();
+        }
+    }
+
     /// Opens the control center where the mouse is, or closes it.
     fn toggle_control(&mut self, app: &mut (impl StripApp + PanelApp)) {
         let cursor = Desktop.cursor();
@@ -402,6 +432,8 @@ enum Woken {
     Launcher,
     Settings,
     Control,
+    /// Whether it appears or goes.
+    Guide(bool),
     Minute,
     Message,
 }
@@ -413,13 +445,18 @@ fn wait(signals: &Signals, engine: &Process, clock: bool) -> io::Result<Woken> {
     const LAUNCHER: u32 = WAIT_OBJECT_0 + 2;
     const SETTINGS: u32 = WAIT_OBJECT_0 + 3;
     const CONTROL: u32 = WAIT_OBJECT_0 + 4;
-    const MESSAGE: u32 = WAIT_OBJECT_0 + 5;
+    // In this order: if both wait, it appears and goes.
+    const GUIDE: u32 = WAIT_OBJECT_0 + 5;
+    const GUIDE_END: u32 = WAIT_OBJECT_0 + 6;
+    const MESSAGE: u32 = WAIT_OBJECT_0 + 7;
     let handles = [
         engine.handle(),
         signals.changed.handle(),
         signals.launcher.handle(),
         signals.settings.handle(),
         signals.control.handle(),
+        signals.guide.handle(),
+        signals.guide_end.handle(),
     ];
     // Every time zone in use differs from this clock in whole minutes.
     let now = SystemTime::now().duration_since(UNIX_EPOCH);
@@ -446,6 +483,8 @@ fn wait(signals: &Signals, engine: &Process, clock: bool) -> io::Result<Woken> {
         LAUNCHER => Ok(Woken::Launcher),
         SETTINGS => Ok(Woken::Settings),
         CONTROL => Ok(Woken::Control),
+        GUIDE => Ok(Woken::Guide(true)),
+        GUIDE_END => Ok(Woken::Guide(false)),
         MESSAGE => Ok(Woken::Message),
         WAIT_FAILED => Err(io::Error::last_os_error()),
         _ => Ok(Woken::Minute),

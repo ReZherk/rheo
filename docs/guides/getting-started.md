@@ -172,7 +172,11 @@ rheoctl keys         # lista completa
 
 Los demás atajos de Windows siguen igual, y todos vuelven al pausar, parar o cerrarse Rheo. Mientras está en pausa, SUPER+Shift+P no existe: reanuda con Ctrl+Alt+Win+P o `rheoctl resume`.
 
-Para cambiarlos, en `config.toml`:
+Si no recuerdas uno, **mantén SUPER** sola casi un segundo: aparece una guía con los que sirven en ese momento, y se va al soltarla. Un toque corto sigue abriendo Inicio. El tiempo se cambia con `rheoctl config set keyboard.guide_ms 500`, y con `0` no aparece nunca.
+
+Para cambiar uno, abre los ajustes, página **Atajos**, y pulsa el botón del que quieras. Marca SUPER, Ctrl, Alt o Mayús, pulsa el botón de la tecla y luego la tecla sola. Antes de guardar dice si se lo quita a otro o si Windows lo usa para algo. «Volver al original» deshace el cambio.
+
+Los que abren programas se añaden en `config.toml`:
 
 ```toml
 [keyboard]
@@ -188,7 +192,7 @@ No funcionan mientras está enfocada una ventana de administrador: Windows no pe
 
 ## Configurar
 
-Abre los ajustes con `rheoctl settings`, desde el menú de Rheo en la barra o escribiendo «ajustes» en el lanzador: tema y color, lo que se enciende al iniciar, layout, separación, módulos de la barra y lanzador. Cada cambio se aplica al momento y se guarda en `config.toml`, sin tocar lo demás que hayas escrito.
+Abre los ajustes con `rheoctl settings`, desde el menú de Rheo en la barra o escribiendo «ajustes» en el lanzador: tema y color, lo que se enciende al iniciar, layout, separación, módulos de la barra, lanzador y atajos. Cada cambio se aplica al momento y se guarda en `config.toml`, sin tocar lo demás que hayas escrito.
 
 Desde la terminal:
 
@@ -198,7 +202,7 @@ rheoctl config set appearance.accent "#DE5A55"
 rheoctl config reset appearance.accent       # vuelve al valor predeterminado
 ```
 
-Los atajos, los workspaces y las aplicaciones excluidas se cambian en el archivo. Si aún no existe, copia [rheo.example.toml](../../configs/rheo.example.toml) a `%APPDATA%\Rheo\config.toml`, edítalo y ejecuta `rheoctl reload`. Si contiene un error, Rheo lo indica y conserva la configuración anterior.
+Los atajos para abrir programas, los workspaces y las aplicaciones excluidas se cambian en el archivo. Si aún no existe, copia [rheo.example.toml](../../configs/rheo.example.toml) a `%APPDATA%\Rheo\config.toml`, edítalo y ejecuta `rheoctl reload`. Si contiene un error, Rheo lo indica y conserva la configuración anterior.
 
 ## Si algo va mal
 

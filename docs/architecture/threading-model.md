@@ -24,7 +24,7 @@ Windows añade hilos propios (por ejemplo, el de Ctrl+C) y su grupo de hilos.
 
 ## Interfaz
 
-`rheo-ui.exe` tiene un hilo propio que espera a la vez a sus ventanas, a las dos señales del motor y al fin del motor, y despierta una vez por minuto para el reloj solo si hay barra. Las aplicaciones, los archivos y los iconos del lanzador se leen en otros hilos, que avisan al terminar. Con barra, un hilo más sigue el estado del equipo: duerme hasta que Windows avisa, salvo con el módulo `performance`, que mide cada 3 s ([ADR 0020](../adr/0020-estado-del-equipo-y-paneles.md)). Windows añade hilos para dibujar y para la accesibilidad.
+`rheo-ui.exe` tiene un hilo propio que espera a la vez a sus ventanas, a las señales del motor y al fin del motor, y despierta una vez por minuto para el reloj solo si hay barra. Las aplicaciones, los archivos y los iconos del lanzador se leen en otros hilos, que avisan al terminar. Con barra, un hilo más sigue el estado del equipo: duerme hasta que Windows avisa, salvo con el módulo `performance`, que mide cada 3 s ([ADR 0020](../adr/0020-estado-del-equipo-y-paneles.md)). Windows añade hilos para dibujar y para la accesibilidad.
 
 ## Vigilante
 

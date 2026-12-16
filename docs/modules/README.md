@@ -11,6 +11,7 @@
 | [rheo-ipc](rheo-ipc.md) | Definir el contrato entre el motor y sus clientes. |
 | [rheo-launcher](rheo-launcher.md) | Decidir qué muestra el lanzador y qué hace cada resultado. |
 | [rheo-settings](rheo-settings.md) | Decidir qué muestra la ventana de ajustes y qué cambia cada control. |
+| [rheo-shortcuts](rheo-shortcuts.md) | Decir con palabras qué hace cada atajo y componer la guía que los muestra. |
 | [rheo-search](rheo-search.md) | Encontrar aplicaciones y comandos con lo que el usuario lleva escrito. |
 | [rheo-recovery](rheo-recovery.md) | Que Rheo siempre pueda arrancar en un estado utilizable. |
 | [rheo-windows](rheo-windows.md) | Ser el único punto de contacto con Win32, con una interfaz segura. |

@@ -1,5 +1,6 @@
 //! Presses a shortcut for the integration tests: `press super+f20`. Prints
-//! `hidden` if somebody intercepted its last key and `seen` otherwise.
+//! `hidden` if somebody intercepted its last key and `seen` otherwise. With
+//! `press super`, it holds only that key, for one second.
 
 #![allow(unsafe_code, clippy::unwrap_used)]
 
@@ -7,7 +8,7 @@ use std::mem::size_of;
 use std::thread;
 use std::time::Duration;
 
-use rheo_input::Chord;
+use rheo_input::{Chord, Key, Modifiers};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput,
     VK_CONTROL, VK_LMENU, VK_LWIN, VK_SHIFT,
@@ -15,9 +16,15 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
 
 fn main() {
     let name = std::env::args().nth(1).unwrap();
+    let alone = name == "super";
     let emergency = name == "emergency";
     let chord: Chord = if emergency {
         Chord::EMERGENCY
+    } else if alone {
+        Chord {
+            modifiers: Modifiers::default(),
+            key: Key(VK_LWIN as u8),
+        }
     } else {
         name.parse().unwrap()
     };
@@ -37,7 +44,7 @@ fn main() {
 
     // One call each way: what the user types meanwhile is not mixed in.
     send(keys.iter().map(|key| (*key, 0)));
-    thread::sleep(Duration::from_millis(20));
+    thread::sleep(Duration::from_millis(if alone { 1000 } else { 20 }));
     // SAFETY: accepts any key code.
     let seen = unsafe { GetAsyncKeyState(i32::from(chord.key.0)) } < 0;
     send(keys.iter().rev().map(|key| (*key, KEYEVENTF_KEYUP)));

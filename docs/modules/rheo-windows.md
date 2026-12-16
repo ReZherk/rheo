@@ -16,7 +16,7 @@ No toma decisiones ni conoce la configuración. Mueve lo que se le pide; anotar 
 
 ## Arquitectura interna
 
-`apps` (aplicaciones instaladas), `files` (nombres de los archivos del usuario), `icons` (iconos), `computer` (volumen, red, Bluetooth, multimedia y rendimiento, en un hilo propio), con `mixer` (volumen por aplicación) y `brightness` (brillo), `desktop` (implementa `Platform`), `placement` (capturar, colocar, ocultar, mostrar, restaurar, enfocar), `process` (observar otro proceso), `events` (hilo con bucle de mensajes), `keyboard` (hook y tecla neutra), `launch` (abrir programas), `pipe` (E/S solapada con plazos), `signal` (avisar a otro proceso), `ui` (ventanas de la barra, sus paneles y el lanzador, dibujo, accesibilidad y preferencias del usuario), `system` (DPI, versión, procesos, privilegios, consola).
+`apps` (aplicaciones instaladas), `files` (nombres de los archivos del usuario), `icons` (iconos), `computer` (volumen, red, Bluetooth, multimedia y rendimiento, en un hilo propio), con `mixer` (volumen por aplicación) y `brightness` (brillo), `desktop` (implementa `Platform`), `placement` (capturar, colocar, ocultar, mostrar, restaurar, enfocar), `process` (observar otro proceso), `events` (hilo con bucle de mensajes), `keyboard` (hook, tecla neutra y tiempo que se mantiene SUPER), `launch` (abrir programas), `pipe` (E/S solapada con plazos), `signal` (avisar a otro proceso), `ui` (ventanas de la barra, sus paneles, el lanzador, los ajustes y la guía de atajos, dibujo, accesibilidad y preferencias del usuario), `system` (DPI, versión, procesos, privilegios, consola).
 
 ## Dependencias
 
@@ -24,7 +24,7 @@ No toma decisiones ni conoce la configuración. Mueve lo que se le pide; anotar 
 
 ## Interfaz pública
 
-`Desktop`, `capture`, `place`, `restore`, `relocate`, `hide`, `show`, `identify`, `still_exists`, `focus`, `focus_desktop`, `Process`, `close`, `toggle_maximized`, `Keyboard`, `KeyboardRelease`, `launch`, `default_browser`, `installed_apps`, `App`, `EventSource`, `SourceEvent`, `Signal`, `Signals`, `run_ui`, `Wanted`, `StripApp`, `Strip`, `PaletteApp`, `PaletteShape`, `FieldColors`, `preferences`, `language`, `clock`, `power`, `app_name`, `PipeServer`, `Stopper`, `call`, `pipe_name` y funciones de sistema.
+`Desktop`, `capture`, `place`, `restore`, `relocate`, `hide`, `show`, `identify`, `still_exists`, `focus`, `focus_desktop`, `Process`, `close`, `toggle_maximized`, `Keyboard`, `KeyboardEvent`, `KeyboardRelease`, `Glance`, `launch`, `default_browser`, `installed_apps`, `App`, `EventSource`, `SourceEvent`, `Signal`, `Signals`, `run_ui`, `Wanted`, `StripApp`, `Strip`, `PaletteApp`, `PaletteShape`, `FieldColors`, `preferences`, `language`, `clock`, `power`, `app_name`, `PipeServer`, `Stopper`, `call`, `pipe_name` y funciones de sistema.
 
 ## Eventos
 

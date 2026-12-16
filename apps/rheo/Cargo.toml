@@ -20,6 +20,7 @@ rheo-launcher.workspace = true
 rheo-recovery.workspace = true
 rheo-render.workspace = true
 rheo-settings.workspace = true
+rheo-shortcuts.workspace = true
 rheo-windows.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true

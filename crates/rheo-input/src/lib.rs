@@ -3,9 +3,13 @@
 //! Nothing here remembers what was typed. The only state is which of the
 //! *intercepted* keys are still held down.
 
+mod hold;
+
 use std::collections::BTreeSet;
 use std::fmt;
 use std::str::FromStr;
+
+pub use hold::{Hold, HoldStep};
 
 /// Modifiers held while a key is pressed.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
@@ -56,6 +60,12 @@ impl Key {
         }
         let number: u8 = name.strip_prefix('f')?.parse().ok()?;
         (1..=24).contains(&number).then(|| Self(F1 + number - 1))
+    }
+
+    /// A key that may be part of a shortcut, from its virtual-key code.
+    pub fn from_code(code: u8) -> Option<Self> {
+        let key = Self(code);
+        (Self::from_name(&key.to_string()) == Some(key)).then_some(key)
     }
 
     /// Keys F13 to F24, which no ordinary keyboard has.

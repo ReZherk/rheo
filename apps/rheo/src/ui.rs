@@ -117,6 +117,24 @@ impl Ui {
         Ok(())
     }
 
+    /// Shows the guide of shortcuts, or hides it.
+    pub(crate) fn guide(&mut self, shown: bool) -> io::Result<()> {
+        if shown {
+            self.run()?;
+            // As with the settings.
+            self.launcher = true;
+        }
+        if let Some(signals) = &self.signals {
+            let signal = if shown {
+                &signals.guide
+            } else {
+                &signals.guide_end
+            };
+            signal.raise();
+        }
+        Ok(())
+    }
+
     /// The configuration has changed, whoever is looking at it.
     pub(crate) fn announce(&self) {
         if let Some(signals) = &self.signals {
@@ -133,6 +151,8 @@ impl Ui {
                 launcher: Signal::create(&pipe, "launcher")?,
                 settings: Signal::create(&pipe, "settings")?,
                 control: Signal::create(&pipe, "control")?,
+                guide: Signal::create(&pipe, "guide")?,
+                guide_end: Signal::create(&pipe, "guide-end")?,
             });
         }
         if !self.bar && !self.launcher {

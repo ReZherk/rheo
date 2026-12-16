@@ -85,6 +85,7 @@ dependencies = [
  "rheo-recovery",
  "rheo-render",
  "rheo-settings",
+ "rheo-shortcuts",
  "rheo-windows",
  "tracing",
  "tracing-subscriber",
@@ -171,9 +172,23 @@ name = "rheo-settings"
 version = "0.1.0"
 dependencies = [
  "rheo-config",
+ "rheo-input",
  "rheo-ipc",
  "rheo-layout",
  "rheo-render",
+ "rheo-shortcuts",
+]
+
+[[package]]
+name = "rheo-shortcuts"
+version = "0.1.0"
+dependencies = [
+ "rheo-config",
+ "rheo-input",
+ "rheo-ipc",
+ "rheo-layout",
+ "rheo-render",
+ "rheo-search",
 ]
 
 [[package]]

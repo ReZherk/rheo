@@ -16,7 +16,7 @@ use rheo_layout::Layout;
 use serde::Deserialize;
 
 pub use edit::edit;
-pub use keyboard::{Action, Binding, Keyboard};
+pub use keyboard::{Action, Binding, Change, Keyboard};
 pub use paths::Paths;
 pub use workspaces::{Workspace, Workspaces};
 
@@ -329,6 +329,12 @@ impl Config {
             ));
         }
         workspaces::validate(&self.workspaces).map_err(ConfigError::Invalid)?;
+        let guide = self.keyboard.guide_ms;
+        if guide != 0 && !(200..=5000).contains(&guide) {
+            return invalid(format!(
+                "keyboard.guide_ms must be 0, or between 200 and 5000, not {guide}"
+            ));
+        }
         let bindings = self.keyboard.bindings();
         bindings.map_or_else(
             |problem| invalid(format!("keyboard: {problem}")),

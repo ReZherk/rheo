@@ -28,7 +28,7 @@ pub use desktop::Desktop;
 pub use events::{EventSource, SourceEvent};
 pub use files::{UserFile, user_files};
 pub use icons::icon;
-pub use keyboard::{Keyboard, KeyboardRelease};
+pub use keyboard::{Keyboard, KeyboardEvent, KeyboardRelease};
 pub use launch::{default_browser, launch};
 pub use pipe::{PipeServer, Stopper, call, pipe_name};
 pub use placement::{
@@ -41,9 +41,9 @@ pub use system::{
     enable_dpi_awareness, is_elevated, on_console_close, os_build, running_processes,
 };
 pub use ui::{
-    FieldColors, PALETTE_CLASS, PANEL_CLASS, PaletteApp, PaletteShape, PanelApp, Power,
-    Preferences, SETTINGS_CLASS, STRIP_CLASS, Signals, Strip, StripApp, Wanted, WindowApp,
-    WindowShape, app_name, clock, copy_text, language, power, preferences, run_ui,
+    FieldColors, GUIDE_CLASS, Glance, PALETTE_CLASS, PANEL_CLASS, PaletteApp, PaletteShape,
+    PanelApp, Power, Preferences, SETTINGS_CLASS, STRIP_CLASS, Signals, Strip, StripApp, Wanted,
+    WindowApp, WindowShape, app_name, clock, copy_text, language, power, preferences, run_ui,
 };
 
 /// Null-terminated UTF-16 copy of `text`.

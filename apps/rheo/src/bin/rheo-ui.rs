@@ -9,17 +9,18 @@ use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use rheo_bar::{Action, Battery, CONTROL, Content, HEIGHT, PANEL_WIDTH, Panel};
-use rheo_config::{Config, Paths};
+use rheo_config::{Binding, Config, Paths};
 use rheo_core::{Computer, Layout, Platform, Rect, WindowId};
 use rheo_ipc::{BarModule, Request, Response, Status, ThemeName, decode, encode};
 use rheo_launcher::{Choice, FIELD, Launcher, WIDTH};
 use rheo_recovery::{load_usage, save_usage};
 use rheo_render::{Attention, Color, Image, Language, Scene, Theme};
 use rheo_settings::Settings;
+use rheo_shortcuts::{Around, guide};
 use rheo_windows::{
-    ComputerWatch, Desktop, FieldColors, PaletteApp, PaletteShape, PanelApp, Parts, Process,
-    Signal, Signals, Strip, StripApp, Wanted, WindowApp, WindowShape, allow_focus_change, app_name,
-    call, clock, copy_text, enable_dpi_awareness, icon, installed_apps, language, launch,
+    ComputerWatch, Desktop, FieldColors, Glance, PaletteApp, PaletteShape, PanelApp, Parts,
+    Process, Signal, Signals, Strip, StripApp, Wanted, WindowApp, WindowShape, allow_focus_change,
+    app_name, call, clock, copy_text, enable_dpi_awareness, icon, installed_apps, language, launch,
     pipe_name, power, preferences, run_ui, user_files,
 };
 
@@ -57,6 +58,8 @@ fn run(pid: u32) -> Result<(), String> {
         launcher: Signal::open(&pipe, "launcher").map_err(say)?,
         settings: Signal::open(&pipe, "settings").map_err(say)?,
         control: Signal::open(&pipe, "control").map_err(say)?,
+        guide: Signal::open(&pipe, "guide").map_err(say)?,
+        guide_end: Signal::open(&pipe, "guide-end").map_err(say)?,
     };
     // Without it everything would be blurred, but still useful.
     let _ = enable_dpi_awareness();
@@ -550,6 +553,29 @@ impl StripApp for App {
         CONTROL
     }
 
+    fn guide(&mut self) -> Option<Glance> {
+        // Without bars nobody says when something changes.
+        self.refresh();
+        let Response::Keys { bindings, .. } = self.ask(&Request::Keys).ok()? else {
+            return None;
+        };
+        let bindings = bindings.into_iter().filter_map(|(chord, text)| {
+            let action = rheo_config::Action::parse(&text).ok()?;
+            Some((chord.parse().ok()?, Binding { action, text }))
+        });
+        let status = self.content.as_ref().map(|content| &content.status);
+        let around = Around {
+            tiling: status.is_some_and(|status| status.tiling),
+            bar: status.is_some_and(|status| status.bar),
+        };
+        let guide = guide(&bindings.collect(), around, self.theme(), language());
+        (!guide.scene.elements.is_empty()).then_some(Glance {
+            scene: guide.scene,
+            width: guide.width,
+            height: guide.height,
+        })
+    }
+
     fn panel_closed(&mut self) {
         self.panel = None;
         self.from_control = false;
@@ -657,15 +683,14 @@ impl Adjust {
                 let file = format!("\"{}\"", self.file.display());
                 let _ = launch("notepad.exe".into(), file, drop);
             }
-            Some(rheo_settings::Action::Set { key, value }) => {
-                let request = Request::Configure {
-                    key: key.into(),
-                    value: Some(value),
-                };
-                let outcome = match ask(&self.pipe, &request) {
-                    Ok(Response::Error { message }) | Err(message) => Err(message),
-                    Ok(_) => Ok(()),
-                };
+            Some(rheo_settings::Action::Change(changes)) => {
+                // Each one is valid by itself, so it can stop at any of them.
+                let outcome = changes.into_iter().try_for_each(|(key, value)| {
+                    match ask(&self.pipe, &Request::Configure { key, value }) {
+                        Ok(Response::Error { message }) | Err(message) => Err(message),
+                        Ok(_) => Ok(()),
+                    }
+                });
                 self.read();
                 if let Err(message) = outcome {
                     let said = match self.settings.language {
@@ -701,6 +726,10 @@ impl PanelApp for Adjust {
     fn slide(&mut self, id: u32, amount: u8, done: bool) {
         let action = self.settings.slide(id, amount, done);
         self.perform(action);
+    }
+
+    fn key(&mut self, code: u16) -> bool {
+        self.settings.key(code)
     }
 }
 

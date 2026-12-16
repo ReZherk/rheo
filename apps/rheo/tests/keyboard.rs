@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use common::{Engine, Home, press};
 use rheo_core::Platform;
 use rheo_ipc::{Request, Response};
-use rheo_windows::Desktop;
+use rheo_windows::{Desktop, GUIDE_CLASS};
 
 /// There is a single keyboard.
 static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
@@ -145,6 +145,31 @@ fn super_works_without_opening_the_start_menu_and_the_emergency_key_toggles() {
     press("emergency");
     wait("the return", || engine.status().keyboard);
     assert!(press("super+f20"));
+    engine.stop();
+}
+
+#[test]
+#[ignore = "holds the Windows key"]
+fn holding_super_shows_the_shortcuts_and_not_the_start_menu() {
+    let (_guard, home) = setup(false, "");
+    let text = config(true, "f20 = \"layout next\"");
+    home.write_config(&text.replace("[keyboard]\n", "[keyboard]\nguide_ms = 300\n"));
+    let engine = home.start();
+    let guide = || {
+        let windows = Desktop.windows();
+        windows.iter().any(|window| window.class == GUIDE_CLASS)
+    };
+    let before = Desktop.foreground();
+    // A shortcut does not bring it.
+    assert!(press("f20"));
+    assert!(!guide());
+    std::thread::scope(|scope| {
+        scope.spawn(|| press("super"));
+        wait("the guide", guide);
+    });
+    wait("the guide to go", || !guide());
+    std::thread::sleep(Duration::from_millis(700));
+    assert_eq!(Desktop.foreground(), before, "something opened");
     engine.stop();
 }
 

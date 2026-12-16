@@ -13,12 +13,11 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use rheo_config::{Config, Paths};
-use rheo_input::Chord;
 use rheo_ipc::{Request, Response};
 use rheo_recovery::{Journal, LoadedConfig, STABLE_AFTER, Source, WindowJournal, load_config};
 use rheo_windows::{
-    EventSource, Keyboard, PipeServer, SourceEvent, enable_dpi_awareness, on_console_close,
-    pipe_name,
+    EventSource, Keyboard, KeyboardEvent, PipeServer, SourceEvent, enable_dpi_awareness,
+    on_console_close, pipe_name,
 };
 use tracing::{debug, error, info, warn};
 
@@ -38,7 +37,7 @@ Runs the Rheo engine until `rheoctl stop` or Ctrl+C.
 /// Everything that can wake the engine.
 enum Message {
     Source(SourceEvent),
-    Shortcut(Chord),
+    Keyboard(KeyboardEvent),
     Request(Request, Sender<Response>),
     Shutdown,
 }
@@ -112,8 +111,8 @@ fn run(started: Instant, safe_mode_requested: bool) -> Result<(), String> {
         warn!(%error, "Ctrl+C will not exit cleanly");
     }
     // Subscribe before the first enumeration so that no change falls between.
-    let on_shortcut = sender.clone();
-    let keyboard = Keyboard::start(move |chord| drop(on_shortcut.send(Message::Shortcut(chord))))
+    let on_key = sender.clone();
+    let keyboard = Keyboard::start(move |event| drop(on_key.send(Message::Keyboard(event))))
         .map_err(|e| format!("cannot start the keyboard thread: {e}"))?;
     let release = keyboard.control();
     let on_event = sender.clone();
@@ -202,7 +201,10 @@ fn run_loop(
                 service.handle(event);
             }
             Some(Message::Source(SourceEvent::Emergency)) => service.toggle_pause(),
-            Some(Message::Shortcut(chord)) => {
+            Some(Message::Keyboard(KeyboardEvent::Guide(shown))) => {
+                service.guide(shown);
+            }
+            Some(Message::Keyboard(KeyboardEvent::Shortcut(chord))) => {
                 // Not logged: it would tell what the user presses and when.
                 if service.run_shortcut(chord) == Some(Request::Stop) {
                     return Ok(());

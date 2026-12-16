@@ -1,0 +1,18 @@
+[package]
+name = "rheo-shortcuts"
+description = "What each shortcut does, in words, and the guide that shows them"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+rheo-config.workspace = true
+rheo-input.workspace = true
+rheo-ipc.workspace = true
+rheo-layout.workspace = true
+rheo-render.workspace = true
+rheo-search.workspace = true
