@@ -20,7 +20,7 @@ cargo build --release
 .\target\release\rheoctl.exe stop
 ```
 
-No necesita configuración ni permisos de administrador, y sin instalar no modifica el sistema. Anota cómo deshacer cada cambio antes de mover u ocultar una ventana. Más en la [guía de uso](docs/guides/getting-started.md).
+No necesita configuración ni permisos de administrador, y sin instalar no modifica el sistema. Anota cómo deshacer cada cambio antes de mover u ocultar una ventana. Empieza por [Rheo en una página](docs/guides/quick-start.md).
 
 ## Documentación
 

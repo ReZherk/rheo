@@ -2,7 +2,7 @@
 
 Actualizado: 2026-12-15. Se actualiza en cada cambio relevante.
 
-**Fase actual:** la 9. Instalador, inicio con Windows y desinstalador, hechos y probados aislados; falta que el usuario los use de verdad. De la 8 está hecho el dock, que el usuario ha probado; ocultar la barra de tareas queda pendiente de que lo pida. La 7 se cerró con temas, ventana de ajustes, centro de control y asistente de atajos; el resto está [aplazado](../ROADMAP.md). Fases 0, 1, 3, 4, 5 y 6 implementadas; de la 2 faltan los extras. El usuario usa el tiling, los atajos, los workspaces y el lanzador en su escritorio.
+**Fase actual:** la 10. Hechos la revisión completa del código y sus correcciones, la guía corta y la publicación en GitHub con licencia MIT. Faltan 7 días de uso real sin fallos y ver Rheo abrirse al iniciar sesión: el usuario lo instaló y marcó la casilla el 2026-12-15. De la 8 está hecho el dock, que el usuario ha probado; ocultar la barra de tareas queda pendiente de que lo pida. La 7 se cerró con temas, ventana de ajustes, centro de control y asistente de atajos; el resto está [aplazado](../ROADMAP.md). Fases 0, 1, 3, 4, 5 y 6 implementadas; de la 2 faltan los extras. El usuario usa el tiling, los atajos, los workspaces y el lanzador en su escritorio.
 
 ## Implementado
 
@@ -30,7 +30,7 @@ De los workspaces de la especificación faltan el fondo y el perfil (aplazados).
 
 1. **Probar tiling, atajos y workspaces con aplicaciones y teclado reales** ([lista](TESTING.md#solo-a-mano)) y corregir lo que aparezca. Es lo más valioso ahora.
 2. Dock: preguntar al usuario antes de ocultar la barra de tareas con el ocultado automático oficial, que debe volver siempre. Está por decidir si los iconos crecen al pasar el ratón.
-3. Que el usuario instale Rheo con `dist\Rheo-Setup-0.1.0.exe` (`scripts/package.ps1`) y deje de usar `target\release`. Después, la fase 10.
+3. Que el usuario actualice con `dist\Rheo-Setup-0.1.0.exe` (`scripts/package.ps1`) y lo use 7 días. CI falló en la primera publicación porque el cargo de GitHub deja los ejemplos en otra carpeta; corregido en `crates/rheo-windows/tests/desktop.rs`, por confirmar allí.
 4. Extras pendientes de la fase 2:
    - Reglas por aplicación para flotar o elegir monitor; ventanas siempre visibles.
    - Bordes de la ventana enfocada, si DWM los permite entre procesos.
@@ -44,6 +44,9 @@ De los workspaces de la especificación faltan el fondo y el perfil (aplazados).
 
 ## Problemas conocidos
 
+- Si un programa multimedia no contesta nunca a Windows, la barra deja de actualizar también volumen, red y Bluetooth. Visto al leer el código, nunca en la práctica.
+- Otro usuario con sesión abierta en el mismo equipo podría ocupar antes el nombre del pipe: Rheo diría que ya está en marcha.
+- Al pasar una ventana a un monitor con otra escala, sus bordes se calculan con la anterior: puede quedar un hueco de unos píxeles.
 - Maximizar, mover por programa o salir de pantalla completa no actualiza el estado hasta el siguiente aviso; `rheoctl windows` sí es exacto.
 - Los layouts y tamaños elegidos con la CLI o el ratón se pierden al parar el motor.
 - Un motor bloqueado, no caído, hay que terminarlo a mano; `rheoctl recover` muestra antes las ventanas ocultas.
@@ -72,7 +75,8 @@ Realizadas el 2026-12-15 en Windows 11 Home 26200, dos monitores al 100 %:
 
 Pendientes:
 
-- **Instalador en el sitio real:** nunca se ha instalado en `%LOCALAPPDATA%\Programs`, ni se ha visto en el menú Inicio o en «Aplicaciones instaladas», ni se ha probado el inicio con Windows en un inicio de sesión. Tampoco el aviso de SmartScreen ni otros antivirus.
+- **Instalador en el sitio real:** el usuario instaló y todo quedó en su sitio. Falta el inicio con Windows en un inicio de sesión, desinstalar de verdad, SmartScreen y otros antivirus.
+- **Correcciones de la revisión:** con pruebas las del motor, el pipe, el registro de ventanas, la configuración, los ajustes y el instalador. Sin prueba automática: escalas distintas, pantalla completa, Alt+F4, Shift+F10, lector de pantalla real y contraste alto.
 - **Tiling con más aplicaciones reales:** el usuario lo activó con Edge, ChatGPT, dos Exploradores y Orca. Apareció un solape porque no cabían en una columna; corregido, y el usuario confirmó que ya se ve bien. Señaló también que arrastrar al lado izquierdo no añadía la ventana; corregido, y lo dio por bueno.
 - Juegos reales: solo se han probado equivalentes simulados. Con una ventana elevada real (el Administrador de tareas del usuario) Rheo la deja fuera y sigue con las demás.
 - **Asistente de atajos:** el usuario confirmó con su teclado que la guía aparece al mantener SUPER, se va al soltarla o al usar un atajo, e Inicio solo se abre con un toque corto. Falta bloquear el equipo con la guía a la vista, ejecutar la prueba automática que pulsa la tecla Windows y repetir las de barra (5) y teclado (4), porque el cambio toca el hook.

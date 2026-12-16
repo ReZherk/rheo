@@ -42,7 +42,7 @@ Es la autorización explícita que pedía el [ADR 0006](0006-reversibilidad.md) 
 - Sin firma, Windows avisa al abrir un instalador descargado. La firma depende de publicar el proyecto.
 - La suma detecta una descarga dañada, no a quien quiera engañar.
 - Un corte de corriente en el instante de cambiar los archivos puede mezclar versiones; instalar otra vez lo arregla.
-- Si el inicio se desactiva desde el Administrador de tareas, la casilla sigue marcada: quitarla y ponerla lo vuelve a activar.
+- Lo que anota el Administrador de tareas al desactivar el inicio no está documentado. Si cambiara, la casilla podría mostrar un estado falso; marcarla lo seguiría activando.
 
 No hay actualizaciones por internet: exigen publicar Rheo y firmarlas. Tampoco migraciones, porque solo existe la versión 1 de la configuración.
 

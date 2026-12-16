@@ -8,7 +8,7 @@ Abre `Rheo-Setup-<versión>.exe` y pulsa «Instalar». Es solo para tu usuario y
 
 «Rheo» queda en el menú Inicio: lo pone en marcha si hace falta y abre sus ajustes. Para actualizar, abre el instalador nuevo: conserva tus ajustes y, si la versión nueva no arranca, deja la anterior.
 
-**Abrir Rheo con Windows** es la primera casilla de los ajustes, apagada hasta que la marques. Si lo desactivas desde el Administrador de tareas, para volver a activarlo quita la marca y ponla otra vez.
+**Abrir Rheo con Windows** es la primera casilla de los ajustes, apagada hasta que la marques.
 
 ## Arrancar y parar
 

@@ -48,7 +48,7 @@ Windows 11. Con `RHEO_HOME`, programas, menú y registro van a lugares aislados,
 
 ## Pruebas
 
-El instalador real, aislado: instalar, actualizar con Rheo en marcha, versión que no arranca, instalador dañado, desinstalar conservando y borrando los ajustes, y archivos ajenos en la carpeta.
+El instalador real, aislado: instalar, actualizar con Rheo en marcha, versión que no arranca, versión que no contesta, instalador dañado, desinstalar conservando y borrando los ajustes, y archivos ajenos en la carpeta.
 
 ## Rendimiento
 

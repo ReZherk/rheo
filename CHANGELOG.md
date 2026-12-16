@@ -43,9 +43,30 @@ Formato de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y [versio
 
 ### Cambiado
 
+- Licencia MIT.
+- Con un acento que no se distingue del fondo, la guía de atajos, la barra y el dock usan el color del texto.
+- En contraste alto, la barra escribe entre paréntesis los workspaces vacíos y dice si Bluetooth está apagado.
+
 - `rheo.exe` funciona en segundo plano, sin ventana de consola: se para con `rheoctl stop`, ya no con Ctrl+C.
 
 ### Corregido
+
+- Una actualización que se queda colgada vuelve a la versión anterior; antes podía mezclar las dos.
+- Un cliente que se iba mientras Rheo arrancaba dejaba el motor sin control hasta reiniciarlo.
+- Encender el tiling justo después de apagarlo podía perder la posición original de una ventana.
+- Pausar o parar ya no reabre programas que el usuario cerró a la bandeja.
+- Una ventana soltada o sacada del mosaico en otro monitor se queda en él.
+- Tras pausar con SUPER+Shift+P, la siguiente «p» que se escribía al reanudar se perdía.
+- Un programa ocupado al abrirse se vuelve a consultar por su tamaño mínimo.
+- `rheoctl recover` coloca bien las ventanas con escalas distintas del 100 %, y aparta el registro de ventanas que no puede leer en vez de borrarlo.
+- Devolver un ajuste a su valor predeterminado conserva los comentarios del archivo.
+- «Abrir Rheo con Windows» refleja si se desactivó en el Administrador de tareas.
+- Ajustes: pulsar Enter dos veces ya no cambia otra opción, y el aviso de archivo roto no desaparece hasta arreglarlo.
+- Dock: un clic ya no minimiza el programa que estaba detrás de los ajustes.
+- La barra no vuelve a ponerse sobre una aplicación a pantalla completa, no repite al mantener Enter y no se cierra con Alt+F4; Shift+F10 abre el menú.
+- El lanzador ya no vuelve a listar las aplicaciones cada minuto.
+- Los lectores de pantalla reciben los avisos de error y de «sin resultados».
+- Desinstalar con los ajustes borra solo los archivos de Rheo de la carpeta de registros.
 
 - Con el equipo ocupado, algunos iconos del lanzador no llegaban a aparecer.
 - Recargar la configuración tras cambiar, por ejemplo, la separación apagaba el tiling encendido a mano y olvidaba los layouts elegidos.

@@ -18,12 +18,13 @@ Aspiraciones, no garantías.
 | Recuperar ventanas tras matar el motor | Sin objetivo | 36 ms hasta ver las 10 (una medida) |
 | Decidir sobre un atajo | < 1 s, límite de Windows | 0,9 ms la más lenta observada, en compilación de desarrollo |
 | Animaciones propias | 60–144 FPS | Sin implementar |
-| Paleta de comandos visible | < 100 ms | **Sin medir** en *release* |
 | Abrir el lanzador | < 100 ms | 29 ms mediana · 44 ms máximo en 5 aperturas, incluido arrancar `rheoctl`. La primera, 152 ms |
 | Ventana de ajustes | Dentro de los 80 MB | `rheo-ui` con ella abierta y sin barra, 12,8 MB privada, estable tras abrirla 5 veces; 16 ms de CPU en 30 s. Visible en 26 a 258 ms desde `rheoctl`; la primera vez, 406 ms |
 | Centro de control | Dentro de los 80 MB | `rheo-ui` sin barra, de 17,6 a 19,5 MB privada en 60 aperturas, sin crecer; 31 ms de CPU en 30 s abierto. Visible en 23 a 37 ms desde `rheoctl`; la primera vez, 476 ms |
 | Guía de atajos | Sin objetivo | Visible 8 ms (mediana) después de la señal del motor, 111 ms máximo en 150 veces; no incluye el retardo elegido ni el paso por el hook. `rheo-ui` pasó de 15,9 a 16,5 MB privada en ellas |
 | Dock | Dentro de los 80 MB; 0 % de CPU en reposo | Con la barra, `rheo-ui` pasa de 12,9 a 16,8 MB privada; solo con el dock, 16,1 MB. 0 ms de CPU en 15 s en los tres casos. Pasar el ratón de un icono a otro, 1,8 ms de CPU cada vez (1000 veces). En un escritorio aparte, con 7 iconos y 4 ventanas de prueba |
+| Barra, dock y lanzador en reserva, en reposo | ≈ 0 % | 141 ms de CPU en 180 s (0,08 %), por el reloj; 14,3 MB privada. Antes de corregir la lista de aplicaciones, 266 ms. En un escritorio aparte |
+| Uso real instalado | Dentro de los 80 MB | Unos 25 minutos en el equipo del usuario con la versión anterior: `rheo-ui` hasta 21,9 MB y el motor 1,7 MB; sin tocar el equipo, 127 ms de CPU por minuto (0,2 %) |
 | Guardar y aplicar un ajuste | Sin objetivo | 57 ms mediana · 81 ms máximo en 20 cambios con `rheoctl`, sin ventanas que recolocar |
 | Lanzador en reserva, sin barra | Dentro de los 80 MB | 5,5 MB privada · 0 ms de CPU en 60 s. Arrancar y listar las aplicaciones, 330 ms de CPU una vez |
 
