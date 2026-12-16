@@ -18,10 +18,10 @@ pub const ICON: f32 = SLOT - 2.0 * Element::PICTURE_MARGIN;
 
 const LABEL: f32 = 26.0;
 const LABEL_GAP: f32 = 6.0;
-const PLATE: f32 = 60.0;
+const PLATE: f32 = 54.0;
 const MARGIN: f32 = 6.0;
 /// Place of an icon.
-const SLOT: f32 = 48.0;
+const SLOT: f32 = 42.0;
 /// With many applications they get closer, and smaller only until here.
 const SMALLEST: f32 = 30.0;
 const BETWEEN: f32 = 2.0;

@@ -126,7 +126,7 @@ impl Element {
     /// Roundness of its corners: more in what is large.
     pub fn radius(&self) -> f32 {
         match self.area.height {
-            height if height >= 56.0 => 16.0,
+            height if height >= 50.0 => 16.0,
             height if height >= 40.0 => 10.0,
             _ => 6.0,
         }

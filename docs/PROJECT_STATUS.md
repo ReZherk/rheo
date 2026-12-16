@@ -2,7 +2,7 @@
 
 Actualizado: 2026-12-15. Se actualiza en cada cambio relevante.
 
-**Fase actual:** la 8, cambiada por el creador: primero un dock propio (hecho, por probar en su escritorio) y, solo si le gusta, ocultar la barra de tareas. La 7 se cerró con temas, ventana de ajustes, centro de control y asistente de atajos; el resto está [aplazado](../ROADMAP.md). Fases 0, 1, 3, 4, 5 y 6 implementadas; de la 2 faltan los extras. El usuario usa el tiling, los atajos, los workspaces y el lanzador en su escritorio.
+**Fase actual:** la 8, cambiada por el creador: primero un dock propio (hecho; lo ha visto en su escritorio y solo pidió iconos algo más pequeños) y, si lo aprueba, ocultar la barra de tareas. La 7 se cerró con temas, ventana de ajustes, centro de control y asistente de atajos; el resto está [aplazado](../ROADMAP.md). Fases 0, 1, 3, 4, 5 y 6 implementadas; de la 2 faltan los extras. El usuario usa el tiling, los atajos, los workspaces y el lanzador en su escritorio.
 
 ## Implementado
 
@@ -28,7 +28,7 @@ De los workspaces de la especificación faltan el fondo y el perfil (aplazados).
 ## Próximas tareas
 
 1. **Probar tiling, atajos y workspaces con aplicaciones y teclado reales** ([lista](TESTING.md#solo-a-mano)) y corregir lo que aparezca. Es lo más valioso ahora.
-2. Dock: que el usuario lo pruebe. Si le gusta, preguntarle antes de ocultar la barra de tareas con el ocultado automático oficial, que debe volver siempre. Está por decidir si los iconos crecen al pasar el ratón.
+2. Dock: preguntar al usuario antes de ocultar la barra de tareas con el ocultado automático oficial, que debe volver siempre. Está por decidir si los iconos crecen al pasar el ratón.
 3. Fase 9, en este orden: instalador, inicio automático opcional y desinstalador. Está por confirmar con el usuario.
 4. Extras pendientes de la fase 2:
    - Reglas por aplicación para flotar o elegir monitor; ventanas siempre visibles.

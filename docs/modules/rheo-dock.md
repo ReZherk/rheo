@@ -44,7 +44,7 @@ No produce. Sin icono se ve la inicial.
 
 ## Restricciones
 
-Los iconos encogen de 48 a 30 unidades cuando no caben; después, los últimos abiertos no se muestran.
+Los iconos encogen de 42 a 30 unidades cuando no caben; después, los últimos abiertos no se muestran.
 
 ## Pruebas
 
