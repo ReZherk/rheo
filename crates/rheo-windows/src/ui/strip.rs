@@ -18,7 +18,7 @@ use windows_sys::Win32::System::Threading::INFINITE;
 use windows_sys::Win32::UI::Accessibility::UiaRootObjectId;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     GetKeyState, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent, VK_APPS, VK_DOWN, VK_END, VK_ESCAPE,
-    VK_HOME, VK_LEFT, VK_RETURN, VK_RIGHT, VK_SHIFT, VK_SPACE, VK_TAB, VK_UP,
+    VK_F10, VK_HOME, VK_LEFT, VK_RETURN, VK_RIGHT, VK_SHIFT, VK_SPACE, VK_TAB, VK_UP,
 };
 use windows_sys::Win32::UI::Shell::{
     ABE_BOTTOM, ABE_TOP, ABM_ACTIVATE, ABM_NEW, ABM_QUERYPOS, ABM_REMOVE, ABM_SETPOS,
@@ -28,13 +28,13 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, HWND_BOTTOM, HWND_TOPMOST,
     IDC_ARROW, LoadCursorW, MA_NOACTIVATE, MSG, MWMO_INPUTAVAILABLE, MsgWaitForMultipleObjectsEx,
     PBT_APMPOWERSTATUSCHANGE, PM_REMOVE, PeekMessageW, PostMessageW, QS_ALLINPUT, RegisterClassExW,
-    RegisterWindowMessageW, SW_HIDE, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE,
+    RegisterWindowMessageW, SC_CLOSE, SW_HIDE, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE,
     SWP_NOOWNERZORDER, SWP_NOSIZE, SetWindowPos, ShowWindow, TranslateMessage, WM_ACTIVATE, WM_APP,
     WM_CLOSE, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_GETOBJECT, WM_KEYDOWN, WM_KILLFOCUS,
     WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_POWERBROADCAST,
-    WM_RBUTTONUP, WM_SETFOCUS, WM_SETTINGCHANGE, WM_SYSCOLORCHANGE, WM_TIMECHANGE,
-    WM_WINDOWPOSCHANGED, WNDCLASSEXW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
-    WS_EX_TOPMOST, WS_POPUP,
+    WM_RBUTTONUP, WM_SETFOCUS, WM_SETTINGCHANGE, WM_SYSCOLORCHANGE, WM_SYSCOMMAND, WM_SYSKEYDOWN,
+    WM_TIMECHANGE, WM_WINDOWPOSCHANGED, WNDCLASSEXW, WS_EX_LAYERED, WS_EX_NOACTIVATE,
+    WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
 };
 
 use super::automation::{self, Shared, View, look};
@@ -153,6 +153,8 @@ pub struct Signals {
 /// Something that happened to a window.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Notice {
+    /// The user closed the window, not what is in it.
+    Dismiss,
     Pointer(i32, i32),
     PointerLeft,
     Pressed(i32, i32),
@@ -639,6 +641,8 @@ struct OpenStrip {
     pressed: Option<u32>,
     /// It has to be drawn again.
     stale: bool,
+    /// Something full screen is in front.
+    covered: bool,
     /// Window that had the focus before the bar.
     before: Option<WindowId>,
 }
@@ -699,6 +703,7 @@ impl OpenStrip {
             attention: Attention::default(),
             pressed: None,
             stale: true,
+            covered: false,
             before: None,
         })
     }
@@ -784,8 +789,16 @@ impl OpenStrip {
         };
         let flags = SWP_NOACTIVATE | SWP_NOOWNERZORDER;
         // SAFETY: the window belongs to this thread.
-        unsafe { SetWindowPos(self.window, HWND_TOPMOST, x, top, width, height, flags) };
+        unsafe { SetWindowPos(self.window, self.depth(), x, top, width, height, flags) };
         look(&self.view).origin = (x, top);
+    }
+
+    fn depth(&self) -> HWND {
+        if self.covered {
+            HWND_BOTTOM
+        } else {
+            HWND_TOPMOST
+        }
     }
 
     /// Returns what the user did to a button, if anything.
@@ -831,16 +844,17 @@ impl OpenStrip {
             Notice::Focused(false) => attention.focused = None,
             Notice::Key(key) => activated = self.key(key, &mut attention),
             Notice::Covered(covered) => {
-                let order = if covered { HWND_BOTTOM } else { HWND_TOPMOST };
+                self.covered = covered;
                 let flags = SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_NOOWNERZORDER;
                 // SAFETY: the window belongs to this thread.
-                unsafe { SetWindowPos(self.window, order, 0, 0, 0, 0, flags) };
+                unsafe { SetWindowPos(self.window, self.depth(), 0, 0, 0, 0, flags) };
             }
             Notice::Reposition => self.reposition(),
             // These are for all the bars, and the loop deals with them.
             Notice::Refresh | Notice::Rebuild | Notice::Explorer | Notice::Close => {}
             // Bars have no text field and no sliders, and only Windows moves them.
             Notice::Typed | Notice::Slide(..) | Notice::Moved(..) | Notice::Scale(..) => {}
+            Notice::Dismiss => {}
         }
         if attention != self.attention {
             self.attention = attention;
@@ -851,8 +865,7 @@ impl OpenStrip {
 
     /// Returns the button that the key activates, if any.
     fn key(&mut self, key: u16, attention: &mut Attention) -> Option<u32> {
-        // SAFETY: plain value.
-        let shift = unsafe { GetKeyState(i32::from(VK_SHIFT)) } < 0;
+        let shift = is_shift_held();
         let step = match key {
             VK_TAB if shift => Step::Previous,
             VK_RIGHT | VK_DOWN | VK_TAB => Step::Next,
@@ -1001,6 +1014,16 @@ pub(super) fn wheel_steps(parameter: WPARAM) -> i32 {
     rest / STEP
 }
 
+fn is_shift_held() -> bool {
+    // SAFETY: plain value.
+    unsafe { GetKeyState(i32::from(VK_SHIFT)) < 0 }
+}
+
+/// Whether Enter or the space bar is still down from before.
+pub(super) fn is_repeated_press(key: WPARAM, details: LPARAM) -> bool {
+    details & (1 << 30) != 0 && matches!(key as u16, VK_RETURN | VK_SPACE)
+}
+
 /// Writes down a notice from inside of a window procedure.
 pub(super) fn note(window: HWND, notice: Notice) -> LRESULT {
     NOTICES.with_borrow_mut(|notices| notices.push_back((window as isize, notice)));
@@ -1049,7 +1072,14 @@ unsafe extern "system" fn window_proc(
         WM_LBUTTONUP => return note(Notice::Released(x, y)),
         WM_RBUTTONUP => return note(Notice::Menu(x, y)),
         WM_MOUSEWHEEL => return note(Notice::Wheel(wheel_steps(wparam), x, y)),
+        // Held down, it would turn things on and off again and again.
+        WM_KEYDOWN if is_repeated_press(wparam, lparam) => return 0,
         WM_KEYDOWN => return note(Notice::Key(wparam as u16)),
+        WM_SYSKEYDOWN if wparam as u16 == VK_F10 && is_shift_held() => {
+            return note(Notice::Key(VK_APPS));
+        }
+        // With Alt+F4. The bar is turned off in other places.
+        WM_SYSCOMMAND if wparam as u32 & 0xFFF0 == SC_CLOSE => return 0,
         WM_SETFOCUS => return note(Notice::Focused(true)),
         WM_KILLFOCUS => return note(Notice::Focused(false)),
         // A click must not take the focus from the application in use.

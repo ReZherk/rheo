@@ -102,10 +102,11 @@ impl Content {
     /// no longer anything to show.
     pub fn panel(&self, panel: Panel, monitor: &str, attention: Attention) -> Option<Scene> {
         let rows = self.rows(panel, monitor, attention)?;
-        Some(Scene {
+        let scene = Scene {
             background: self.theme.opaque().surface,
             elements: rows.elements,
-        })
+        };
+        Some(scene.with_clear_focus(self.theme.focus))
     }
 
     /// What a button of a panel does.

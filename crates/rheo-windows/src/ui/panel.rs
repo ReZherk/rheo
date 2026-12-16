@@ -19,7 +19,7 @@ use windows_sys::Win32::Graphics::Gdi::{
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::HiDpi::AdjustWindowRectExForDpi;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-    GetKeyState, ReleaseCapture, SetCapture, VK_DOWN, VK_END, VK_ESCAPE, VK_HOME, VK_LEFT,
+    GetKeyState, ReleaseCapture, SetCapture, VK_DOWN, VK_END, VK_ESCAPE, VK_F10, VK_HOME, VK_LEFT,
     VK_RETURN, VK_RIGHT, VK_SHIFT, VK_SPACE, VK_TAB, VK_UP,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
@@ -27,15 +27,16 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     SW_SHOW, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetWindowPos,
     SetWindowTextW, ShowWindow, WA_INACTIVE, WM_ACTIVATE, WM_CLOSE, WM_DPICHANGED, WM_ERASEBKGND,
     WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_MOVE, WM_PAINT,
-    WM_SETTINGCHANGE, WM_SYSCOLORCHANGE, WS_CAPTION, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
-    WS_MINIMIZEBOX, WS_POPUP, WS_SYSMENU,
+    WM_SETTINGCHANGE, WM_SYSCOLORCHANGE, WM_SYSKEYDOWN, WS_CAPTION, WS_EX_TOOLWINDOW,
+    WS_EX_TOPMOST, WS_MINIMIZEBOX, WS_POPUP, WS_SYSMENU,
 };
 
 use super::automation::{self, Shared, View, look};
 use super::paint::{Canvas, Painter};
 use super::preferences::preferences;
 use super::strip::{
-    Notice, VIEWS, WM_MOUSELEAVE, describe, halves, note, notice_exit, register_class, wheel_steps,
+    Notice, VIEWS, WM_MOUSELEAVE, describe, halves, is_repeated_press, note, notice_exit,
+    register_class, wheel_steps,
 };
 use crate::{Desktop, allow_focus_change, focus, wide};
 
@@ -451,7 +452,7 @@ impl OpenPanel {
                     self.push(id, steps.saturating_mul(WHEEL), app);
                 }
             }
-            Notice::Key(VK_ESCAPE) => {
+            Notice::Key(VK_ESCAPE) | Notice::Dismiss => {
                 self.close();
                 return false;
             }
@@ -751,12 +752,12 @@ unsafe extern "system" fn window_proc(
         WM_LBUTTONUP => return note(Notice::Released(x, y)),
         WM_MOUSEWHEEL => return note(Notice::Wheel(wheel_steps(wparam), x, y)),
         // Held down, Enter would press whatever comes next too.
-        WM_KEYDOWN if lparam & (1 << 30) != 0 && matches!(wparam as u16, VK_RETURN | VK_SPACE) => {
-            return 0;
-        }
+        WM_KEYDOWN if is_repeated_press(wparam, lparam) => return 0,
         WM_KEYDOWN => return note(Notice::Key(wparam as u16)),
+        // Windows keeps it for the menus, and here there are none.
+        WM_SYSKEYDOWN if wparam as u16 == VK_F10 => return note(Notice::Key(VK_F10)),
         // Closing this window alone would leave the bar without panels.
-        WM_CLOSE => return note(Notice::Key(VK_ESCAPE)),
+        WM_CLOSE => return note(Notice::Dismiss),
         WM_ACTIVATE if wparam as u32 & 0xFFFF == WA_INACTIVE => {
             note(Notice::Focused(false));
         }

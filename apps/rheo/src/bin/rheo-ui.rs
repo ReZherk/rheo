@@ -628,12 +628,12 @@ impl App {
             .map_or(Theme::DARK, |content| content.theme)
     }
 
-    /// Name of the application in use. The bar itself does not count.
+    /// Name of the application in use. What Rheo shows over it does not count.
     fn app_in_use(&mut self) -> String {
         let window = Desktop.foreground().and_then(|id| Desktop.inspect(id));
         match window {
-            Some(window) if window.pid == std::process::id() => {}
-            Some(window) if !window.system_surface => {
+            Some(window) if window.pid == std::process::id() && window.tool_window => {}
+            Some(window) if !window.system_surface && window.pid != std::process::id() => {
                 if self.app.0 != window.id.0 {
                     self.app = (window.id.0, app_name(window.id).unwrap_or_default());
                 }
@@ -656,7 +656,8 @@ impl StripApp for App {
             (false, false, true) => Wanted::Launcher,
             (bars, dock, _) => Wanted::Strips { bars, dock },
         };
-        if status.launcher {
+        // Each time it opens, it looks for new ones.
+        if status.launcher && self.listed.is_none() {
             self.list_apps();
         }
         self.obey(status.launcher_history, status.launcher_files);
@@ -890,13 +891,7 @@ impl Adjust {
         let config = text.and_then(|text| Config::parse(&text).map_err(|e| e.to_string()));
         match config {
             Ok(config) => self.settings.set_config(config),
-            Err(_) => {
-                let text = match self.settings.language {
-                    Language::English => "The configuration file has a mistake. Open it to fix it.",
-                    Language::Spanish => "El archivo de configuración tiene un error. Ábrelo.",
-                };
-                self.settings.problem = Some(text.into());
-            }
+            Err(_) => self.settings.broken = true,
         }
     }
 

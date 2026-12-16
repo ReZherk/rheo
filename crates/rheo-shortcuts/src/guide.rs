@@ -78,7 +78,8 @@ pub fn guide(
         let (side, line) = (index / half.max(1), index % half.max(1));
         let left = MARGIN + side as f32 * (column + BETWEEN);
         let top = MARGIN + line as f32 * LINE;
-        add(left, top, KEYS, &row.keys, theme.accent);
+        let ink = theme.accent_over(theme.opaque().surface, 4.5);
+        add(left, top, KEYS, &row.keys, ink);
         add(left + KEYS, top, WORDS, &row.words, theme.text);
     }
     let mut bottom = MARGIN + half as f32 * LINE;

@@ -160,6 +160,10 @@ impl Element {
     }
 }
 
+/// Identifier of a text that says how something went. Screen readers say it
+/// as soon as it appears or changes.
+pub const NOTICE: u32 = 0x7FFF_FFF0;
+
 /// Everything on a surface, in reading order.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Scene {
@@ -167,6 +171,22 @@ pub struct Scene {
     pub background: Color,
     /// Its parts.
     pub elements: Vec<Element>,
+}
+
+impl Scene {
+    /// Makes the border of what has the focus visible also over the accent,
+    /// where the usual one may not be.
+    #[must_use]
+    pub fn with_clear_focus(mut self, focus: Color) -> Self {
+        for element in &mut self.elements {
+            if element.border == Some(focus)
+                && element.fill.is_some_and(|fill| contrast(focus, fill) < 3.0)
+            {
+                element.border = Some(element.ink);
+            }
+        }
+        self
+    }
 }
 
 /// A movement of the keyboard focus.

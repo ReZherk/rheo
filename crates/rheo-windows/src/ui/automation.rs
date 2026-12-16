@@ -4,7 +4,7 @@
 use std::ptr::null_mut;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use rheo_render::{Element, Role};
+use rheo_render::{Element, NOTICE, Role};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, SAFEARRAY};
 use windows::Win32::System::Ole::{SafeArrayCreateVector, SafeArrayPutElement};
@@ -16,7 +16,8 @@ use windows::Win32::UI::Accessibility::{
     IRawElementProviderSimple, IRawElementProviderSimple_Impl, Name_Property_GUID,
     NavigateDirection, NavigateDirection_FirstChild, NavigateDirection_LastChild,
     NavigateDirection_NextSibling, NavigateDirection_Parent, NavigateDirection_PreviousSibling,
-    ProviderOptions, ProviderOptions_ServerSideProvider, ProviderOptions_UseComThreading,
+    NotificationKind_Other, NotificationProcessing_MostRecent, ProviderOptions,
+    ProviderOptions_ServerSideProvider, ProviderOptions_UseComThreading,
     StructureChangeType_ChildrenInvalidated, UIA_AutomationFocusChangedEventId,
     UIA_ButtonControlTypeId, UIA_CONTROLTYPE_ID, UIA_ControlTypePropertyId,
     UIA_E_ELEMENTNOTAVAILABLE, UIA_HasKeyboardFocusPropertyId, UIA_InvokePatternId,
@@ -24,7 +25,7 @@ use windows::Win32::UI::Accessibility::{
     UIA_PATTERN_ID, UIA_PROPERTY_ID, UIA_RangeValuePatternId, UIA_RangeValueValuePropertyId,
     UIA_SliderControlTypeId, UIA_TextControlTypeId, UiaClientsAreListening,
     UiaHostProviderFromHwnd, UiaRaiseAutomationEvent, UiaRaiseAutomationPropertyChangedEvent,
-    UiaRaiseStructureChangedEvent, UiaRect,
+    UiaRaiseNotificationEvent, UiaRaiseStructureChangedEvent, UiaRect,
 };
 use windows::Win32::UI::WindowsAndMessaging::OBJID_CLIENT;
 use windows::core::{BOOL, BSTR, Error, HRESULT, HSTRING, IUnknown, Interface, Result, implement};
@@ -62,6 +63,15 @@ pub(super) fn root(view: &Shared) -> IRawElementProviderSimple {
 
 /// Shows clients the new contents, and tells them what has changed.
 pub(super) fn publish(view: &Shared, elements: &[Element], focused: Option<u32>) {
+    // Marks and lines say nothing.
+    let says = |element: &&Element| element.role != Role::Text || !element.name.is_empty();
+    let elements: Vec<Element> = elements.iter().filter(says).cloned().collect();
+    let elements = elements.as_slice();
+    let said = |elements: &[Element]| {
+        let notice = elements.iter().find(|element| element.id == NOTICE);
+        notice.map(|notice| notice.name.clone())
+    };
+    let news = said(elements).filter(|news| said(&look(view).elements).as_ref() != Some(news));
     let (renamed, refocused, moved) = {
         let mut view = look(view);
         let same = |a: &Element, b: &Element| a.id == b.id && a.name == b.name;
@@ -89,6 +99,9 @@ pub(super) fn publish(view: &Shared, elements: &[Element], focused: Option<u32>)
     }
     if refocused {
         focus_changed(view);
+    }
+    if let Some(news) = news {
+        announce(view, &news);
     }
     for (id, before, now) in moved {
         amount_changed(view, id, before, now);
@@ -122,6 +135,22 @@ fn focus_changed(view: &Shared) {
         if UiaClientsAreListening().as_bool() {
             let provider: IRawElementProviderSimple = Part::new(view, id).into();
             let _ = UiaRaiseAutomationEvent(&provider, UIA_AutomationFocusChangedEventId);
+        }
+    }
+}
+
+/// Asks screen readers to say something that does not have the focus.
+fn announce(view: &Shared, text: &str) {
+    // SAFETY: as above, with live values.
+    unsafe {
+        if UiaClientsAreListening().as_bool() {
+            let _ = UiaRaiseNotificationEvent(
+                &root(view),
+                NotificationKind_Other,
+                NotificationProcessing_MostRecent,
+                &BSTR::from(text),
+                &BSTR::from("rheo-notice"),
+            );
         }
     }
 }

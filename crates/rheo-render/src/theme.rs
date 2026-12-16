@@ -18,6 +18,16 @@ impl Color {
         Self { opacity, ..self }
     }
 
+    /// How it is seen over an opaque color.
+    fn over(self, background: Self) -> Self {
+        let ([r, g, b, opacity], behind) = (self.channels(), background.channels());
+        let mix = |top: f32, below: f32| top * opacity + below * (1.0 - opacity);
+        let mixed = [mix(r, behind[0]), mix(g, behind[1]), mix(b, behind[2])];
+        Self::rgb(mixed.iter().fold(0, |rgb, channel| {
+            rgb << 8 | (channel * 255.0).round() as u32
+        }))
+    }
+
     /// Red, green, blue and opacity, from 0 to 1.
     pub fn channels(self) -> [f32; 4] {
         let channel = |shift: u32| ((self.rgb >> shift) & 0xFF) as f32 / 255.0;
@@ -113,6 +123,18 @@ impl Theme {
         }
     }
 
+    /// The accent to draw something over `surface` and whatever is behind it, or
+    /// the color of the text if it would not be told apart well enough.
+    pub fn accent_over(self, surface: Color, least: f32) -> Color {
+        let behind = [0x000000, 0xFFFFFF].map(|rgb| surface.over(Color::rgb(rgb)));
+        let legible = behind.map(|behind| contrast(self.accent, behind) >= least);
+        if legible == [true; 2] {
+            self.accent
+        } else {
+            self.text
+        }
+    }
+
     /// For those who turned transparency off.
     pub fn opaque(self) -> Self {
         Self {
@@ -145,12 +167,7 @@ mod tests {
 
     /// `color` over an opaque background.
     fn over(color: Color, background: Color) -> Color {
-        let ([r, g, b, opacity], behind) = (color.channels(), background.channels());
-        let mix = |top: f32, below: f32| top * opacity + below * (1.0 - opacity);
-        let mixed = [mix(r, behind[0]), mix(g, behind[1]), mix(b, behind[2])];
-        Color::rgb(mixed.iter().fold(0, |rgb, channel| {
-            rgb << 8 | (channel * 255.0).round() as u32
-        }))
+        color.over(background)
     }
 
     #[test]
@@ -192,6 +209,21 @@ mod tests {
             let ratio = contrast(theme.on_accent, theme.accent);
             assert!(ratio >= 4.5, "{accent:?}: {ratio}");
         }
+    }
+
+    #[test]
+    fn the_accent_is_drawn_only_where_it_is_seen() {
+        for theme in [Theme::DARK, Theme::LIGHT, Theme::AMOLED] {
+            for accent in [theme.accent, theme.surface, Color::rgb(0x808080)] {
+                let ink = theme.with_accent(accent).accent_over(theme.surface, 3.0);
+                for wallpaper in [0x000000, 0xFFFFFF] {
+                    let surface = over(theme.surface, Color::rgb(wallpaper));
+                    assert!(contrast(over(ink, ink), surface) >= 3.0);
+                }
+            }
+        }
+        let accent = Theme::DARK.accent;
+        assert_eq!(Theme::DARK.accent_over(Theme::DARK.surface, 4.5), accent);
     }
 
     #[test]

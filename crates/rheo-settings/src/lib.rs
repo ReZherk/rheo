@@ -8,7 +8,7 @@ mod shortcuts;
 use rheo_config::{Change, Config, Keyboard};
 use rheo_ipc::{BarModule, ThemeName};
 use rheo_layout::Layout;
-use rheo_render::{Area, Attention, Color, Element, Language, Role, Scene, Theme};
+use rheo_render::{Area, Attention, Color, Element, Language, NOTICE, Role, Scene, Theme};
 
 /// Width of the window, in logical units.
 pub const WIDTH: f32 = 640.0;
@@ -19,6 +19,8 @@ const MARGIN: f32 = 14.0;
 const SIDE: f32 = 160.0;
 const GAP: f32 = 6.0;
 const ROW: f32 = 34.0;
+/// Identifier of the button that opens the file, after those of the pages.
+const OPEN_FILE: u32 = 50;
 const LINE: f32 = 24.0;
 
 const CHECK: char = '\u{E73E}';
@@ -82,6 +84,8 @@ pub struct Settings {
     pub language: Language,
     /// Something that went wrong.
     pub problem: Option<String>,
+    /// The file cannot be understood, so what is shown may not be true.
+    pub broken: bool,
     /// There is a configuration file, which can be opened.
     pub has_file: bool,
     /// Whether Rheo opens when the user signs in.
@@ -100,6 +104,7 @@ impl Settings {
             theme: Theme::DARK,
             language,
             problem: None,
+            broken: false,
             has_file: false,
             autostart: false,
             page: Page::Start,
@@ -112,6 +117,7 @@ impl Settings {
     /// The configuration file says this now.
     pub fn set_config(&mut self, config: Config) {
         self.config = config;
+        self.broken = false;
         self.moving = None;
     }
 
@@ -121,6 +127,7 @@ impl Settings {
             background: self.theme.opaque().surface,
             elements: self.sheet(attention).elements,
         }
+        .with_clear_focus(self.theme.focus)
     }
 
     /// Name of the window.
@@ -190,7 +197,7 @@ impl Settings {
             left: MARGIN,
             width: SIDE,
             top: MARGIN,
-            first: 1,
+            next: 1,
             elements: Vec::new(),
             presses: Vec::new(),
             sliders: Vec::new(),
@@ -203,19 +210,26 @@ impl Settings {
         }
         if self.has_file {
             sheet.top = HEIGHT - MARGIN - ROW;
+            sheet.next = OPEN_FILE;
             let text = self.say("Open the file", "Abrir el archivo");
             let press = Press::Do(Action::OpenFile);
             sheet.push(ROW, Role::Button, text, Some(press)).icon = Some(FILE);
         }
         sheet.left = MARGIN + SIDE + MARGIN;
         sheet.width = WIDTH - MARGIN - sheet.left;
-        if let Some(problem) = &self.problem {
+        let broken = self.say(
+            "The configuration file has a mistake. Open it to fix it.",
+            "El archivo de configuración tiene un error. Ábrelo.",
+        );
+        let broken = self.broken.then_some(broken);
+        if let Some(problem) = self.problem.as_deref().or(broken) {
             sheet.top = HEIGHT - MARGIN - LINE;
+            sheet.next = NOTICE;
             sheet.push(LINE, Role::Text, problem, None);
         }
         sheet.top = MARGIN;
         // The same place in another page is another thing.
-        sheet.first = 100 * (self.page as u32 + 1);
+        sheet.next = 100 * (self.page as u32 + 1);
         match self.page {
             Page::Start => self.start(&mut sheet),
             Page::Appearance => self.appearance(&mut sheet),
@@ -427,8 +441,9 @@ struct Sheet {
     left: f32,
     width: f32,
     top: f32,
-    /// Added to the position of the element to make its identifier.
-    first: u32,
+    /// Identifier of the next element. The focus stays with it, so it cannot
+    /// depend on what comes and goes before it.
+    next: u32,
     elements: Vec<Element>,
     presses: Vec<Option<Press>>,
     /// Setting of each slider, with its least and its most.
@@ -437,7 +452,8 @@ struct Sheet {
 
 impl Sheet {
     fn push(&mut self, height: f32, role: Role, text: &str, press: Option<Press>) -> &mut Element {
-        let id = self.first + self.elements.len() as u32;
+        let id = self.next;
+        self.next += 1;
         let hovered = self.attention.hovered == Some(id);
         let border = if self.attention.focused == Some(id) {
             Some(self.theme.focus)
@@ -685,6 +701,52 @@ mod tests {
         settings.autostart = true;
         let button = id(&settings, "Abrir Rheo con Windows: encendido");
         assert_eq!(settings.press(button), Some(Action::Autostart(false)));
+    }
+
+    #[test]
+    fn what_comes_and_goes_does_not_move_the_focus() {
+        let mut settings = settings();
+        let names = |settings: &Settings| {
+            let elements = settings.scene(Attention::default()).elements;
+            let buttons = elements.into_iter().filter(|e| e.role == Role::Button);
+            buttons.map(|e| (e.id, e.name)).collect::<Vec<_>>()
+        };
+        for (page, ..) in PAGES {
+            go(&mut settings, page);
+            settings.has_file = false;
+            let before = names(&settings);
+            settings.has_file = true;
+            settings.problem = Some("No se pudo".into());
+            let after = names(&settings);
+            assert!(before.iter().all(|button| after.contains(button)));
+        }
+        // It is another thing, even in the same place.
+        go(&mut settings, Page::Shortcuts);
+        let list = names(&settings);
+        let (row, _) = list
+            .iter()
+            .find(|(_, name)| name.contains("SUPER"))
+            .unwrap();
+        settings.press(*row);
+        let shared = names(&settings);
+        let shared = shared.iter().filter(|(id, _)| *id >= 100);
+        assert!(
+            shared
+                .clone()
+                .all(|(id, _)| list.iter().all(|(other, _)| other != id))
+        );
+    }
+
+    #[test]
+    fn a_broken_file_is_said_until_it_is_fixed() {
+        let mut settings = settings();
+        settings.broken = true;
+        go(&mut settings, Page::Bar);
+        let scene = settings.scene(Attention::default());
+        assert!(scene.element(NOTICE).unwrap().name.contains("error"));
+        settings.set_config(Config::default());
+        let scene = settings.scene(Attention::default());
+        assert!(scene.element(NOTICE).is_none());
     }
 
     #[test]

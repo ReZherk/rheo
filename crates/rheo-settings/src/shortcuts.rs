@@ -156,7 +156,11 @@ impl Settings {
         // What cannot be read never gets here.
         let bindings = keyboard.bindings().unwrap_or_default();
         match &self.shortcuts.editing {
-            Some(editing) => self.editor(sheet, keyboard, &bindings, editing),
+            Some(editing) => {
+                // What was under the focus in the list is not here.
+                sheet.next = 1000;
+                self.editor(sheet, keyboard, &bindings, editing);
+            }
             None => self.list(sheet, &bindings),
         }
     }
@@ -290,6 +294,7 @@ impl Settings {
         let chord = editing.chord();
         let possible = chord.filter(|(_, valid)| *valid).map(|(chord, _)| chord);
         let top = sheet.top;
+        let after = sheet.next + 10;
         if editing.refused {
             sheet.line(self.say(
                 "That key cannot be used: it changes with the keyboard",
@@ -335,6 +340,7 @@ impl Settings {
         }
         // The buttons do not move when there is more or less to say.
         sheet.top = top + 4.0 * (LINE + GAP);
+        sheet.next = after;
 
         let mut buttons = Vec::new();
         let change = |changes| Press::Do(Action::Change(changes));

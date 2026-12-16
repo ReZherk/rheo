@@ -18,9 +18,12 @@ struct Helper(Child, WindowId);
 impl Helper {
     /// Starts `examples/test_window.rs`, which `cargo test` builds.
     fn start() -> Self {
-        let tests = std::env::current_exe().unwrap();
-        let target = tests.ancestors().nth(2).unwrap();
-        let mut child = Command::new(target.join("examples/test_window.exe"))
+        // The folder of this test depends on the version of cargo.
+        let test = std::env::current_exe().unwrap();
+        let example = |folder: &std::path::Path| folder.join("examples/test_window.exe");
+        let mut folders = test.ancestors().map(example);
+        let program = folders.find(|program| program.exists()).unwrap();
+        let mut child = Command::new(program)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()

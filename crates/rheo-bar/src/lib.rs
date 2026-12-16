@@ -173,19 +173,26 @@ impl Content {
             background: self.theme.surface,
             elements,
         }
+        .with_clear_focus(self.theme.focus)
     }
 
     fn workspace(&self, workspace: &Workspace, monitor: &str, painter: &Painter<'_>) -> Element {
         let number = workspace.number;
         let text = label(workspace);
         let here = workspace.visible && workspace.monitor.as_deref() == Some(monitor);
-        let mut element = painter.element(u32::from(number), Role::Button, &text, None, here);
-        if !here && workspace.windows == 0 {
+        let empty = !here && workspace.windows == 0;
+        let shown = match empty && self.only_shapes() {
+            true => format!("({text})"),
+            false => text.clone(),
+        };
+        let id = u32::from(number);
+        let mut element = painter.element(id, Role::Button, &shown, None, here);
+        if empty {
             element.ink = self.theme.muted;
         }
         // On another monitor. It is not filled, so color is not the only sign.
         if workspace.visible && !here && element.border.is_none() {
-            element.border = Some(self.theme.accent);
+            element.border = Some(self.theme.accent_over(self.theme.surface, 3.0));
         }
         let windows = workspace.windows;
         let count = match (self.language, windows) {
@@ -203,6 +210,11 @@ impl Content {
         };
         element.name = format!("Workspace {text}, {count}{place}");
         element
+    }
+
+    /// In high contrast there is only one color for texts.
+    fn only_shapes(&self) -> bool {
+        self.theme.muted == self.theme.text
     }
 
     /// Layout of a monitor.
@@ -313,7 +325,12 @@ impl Content {
                 };
                 let icon = Some(bluetooth_icon());
                 let name = format!("Bluetooth: {state}");
-                let mut element = part(BLUETOOTH, Role::Button, "", icon, name)?;
+                let text = if !bluetooth.on && self.only_shapes() {
+                    state
+                } else {
+                    ""
+                };
+                let mut element = part(BLUETOOTH, Role::Button, text, icon, name)?;
                 if !bluetooth.on {
                     // The panel says it in words.
                     element.ink = self.theme.muted;

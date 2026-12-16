@@ -5,7 +5,7 @@ use std::ptr::{null, null_mut};
 use std::sync::{Arc, Mutex};
 
 use rheo_core::{Monitor, Platform, WindowId};
-use rheo_render::{Area, Attention, Color, Scene, Step};
+use rheo_render::{Area, Attention, Color, Role, Scene, Step};
 use windows::Win32::UI::Accessibility::UIA_PaneControlTypeId;
 use windows_sys::Win32::Foundation::{COLORREF, GlobalFree, HWND, LPARAM, LRESULT, WPARAM};
 use windows_sys::Win32::Graphics::Dwm::{
@@ -421,8 +421,16 @@ impl OpenPalette {
             return;
         }
         let mut scene = app.palette(self.attention);
-        // There is always something selected, so that Enter is enough.
-        let selected = self.attention.focused.filter(|id| scene.has_button(*id));
+        // There is always something selected, so that Enter is enough. If the
+        // list changes by itself, it is still the same thing.
+        let before = self.scene.as_ref().zip(self.attention.focused);
+        let before = before.and_then(|(scene, id)| scene.element(id));
+        let same = before.and_then(|before| {
+            let mut elements = scene.elements.iter();
+            elements.find(|now| now.role == Role::Button && now.name == before.name)
+        });
+        let selected = same.map(|element| element.id).or(self.attention.focused);
+        let selected = selected.filter(|id| scene.has_button(*id));
         let selected = selected.or_else(|| scene.step(None, Step::First));
         if selected != self.attention.focused {
             self.attention.focused = selected;

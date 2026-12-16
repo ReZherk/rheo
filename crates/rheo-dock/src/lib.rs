@@ -219,6 +219,12 @@ impl Dock {
             border: None,
         };
         let top = LABEL + LABEL_GAP;
+        let see_through = theme.surface.opacity < 100;
+        let plate_color = if see_through {
+            theme.surface.with_opacity(75)
+        } else {
+            theme.surface
+        };
         let plate = |length: f32| {
             let area = Area {
                 left: (width - length) / 2.0,
@@ -227,12 +233,7 @@ impl Dock {
                 height: PLATE,
             };
             let mut plate = part(PLATE_ID, area, Role::Text, "Dock");
-            let see_through = theme.surface.opacity < 100;
-            plate.fill = Some(if see_through {
-                theme.surface.with_opacity(75)
-            } else {
-                theme.surface
-            });
+            plate.fill = Some(plate_color);
             // In high contrast, what is raised has the usual background.
             plate.border = Some(if theme.raised == theme.surface {
                 theme.text
@@ -325,7 +326,11 @@ impl Dock {
                     height: DOT,
                 };
                 let mut mark = part(MARK + id, area, Role::Text, "");
-                mark.fill = Some(if in_use { theme.accent } else { theme.text });
+                mark.fill = Some(if in_use {
+                    theme.accent_over(plate_color, 3.0)
+                } else {
+                    theme.text
+                });
                 elements.push(mark);
             }
             if pointed == Some(id) {

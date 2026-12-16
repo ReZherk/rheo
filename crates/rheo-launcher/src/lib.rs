@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use rheo_ipc::Request;
-use rheo_render::{Area, Attention, Element, Image, Language, Role, Scene, Theme};
+use rheo_render::{Area, Attention, Element, Image, Language, NOTICE, Role, Scene, Theme};
 use rheo_search::{Entry, SETTINGS, commands, search, search_surely};
 
 /// Width of the launcher, in logical units.
@@ -51,7 +51,6 @@ const RUN: char = '\u{E768}';
 
 // Results use their position, from 1, as identifier.
 const LABEL: u32 = 100;
-const MESSAGE: u32 = 101;
 
 /// What the user chose.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -233,7 +232,7 @@ impl Launcher {
             None => Some(self.say("Nothing found", "Sin resultados").into()),
         };
         if let Some(message) = message {
-            elements.push(plain(MESSAGE, row(0), &message, None));
+            elements.push(plain(NOTICE, row(0), &message, None));
             return Scene {
                 background: theme.surface,
                 elements,
